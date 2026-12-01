@@ -305,6 +305,7 @@ BEGIN_MESSAGE_MAP(CMainFrame, CFrameWnd)
 	ON_COMMAND(ID_VIEW_PRESETS_NORMAL, OnViewNormal)
 	ON_COMMAND(ID_VIEW_FULLSCREEN, OnViewFullscreen)
 	ON_COMMAND(ID_VIEW_FULLSCREEN_2, OnViewFullscreenSecondary)
+	ON_COMMAND(ID_VIEW_WINDOW_FULLSCREEN, OnViewWindowFullscreen)
 
 	ON_COMMAND(ID_WINDOW_TO_PRIMARYSCREEN, OnMoveWindowToPrimaryScreen)
 
@@ -7711,6 +7712,26 @@ void CMainFrame::OnViewFullscreen()
 		ToggleD3DFullscreen(true);
 	} else {
 		ToggleFullscreen(true, true);
+	}
+}
+
+void CMainFrame::OnViewWindowFullscreen()
+{
+	if (IsD3DFullScreenMode()) {
+		ToggleD3DFullscreen(false);
+		return;
+	}
+
+	if (m_bFullScreen) {
+		// Leave fullscreen only. The previous windowed placement is restored by ToggleFullscreen.
+		ToggleFullscreen(false, false);
+		return;
+	}
+
+	if (IsIconic() || IsZoomed()) {
+		ShowWindow(SW_RESTORE);
+	} else {
+		ShowWindow(SW_MAXIMIZE);
 	}
 }
 
