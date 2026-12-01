@@ -322,10 +322,12 @@ bool CFFAudioDecoder::Init(enum AVCodecID codecID, CMediaType* mediaType)
 		if (codec_id == AV_CODEC_ID_AMR_NB) {
 			channels = 1;
 			samplerate  = 8000;
-		}
-		else if (codec_id == AV_CODEC_ID_AMR_WB) {
+		} else if (codec_id == AV_CODEC_ID_AMR_WB) {
 			channels = 1;
 			samplerate = 16000;
+		// in ffmpeg for Opus: packet lengths samples at 48 kHz whatever the sample rate of the stream.
+		} else if (codec_id == AV_CODEC_ID_OPUS) {
+			samplerate = 48000;
 		}
 
 		getExtraData(mediaType->Format(), &mediaType->formattype, mediaType->cbFormat, nullptr, &extralen);
