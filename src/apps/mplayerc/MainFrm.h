@@ -1345,6 +1345,8 @@ private:
 	bool		m_bLeftLongPressSpeedDelayedClick = false;
 	bool		m_bLeftClickDefer = false;
 	bool		m_bLeftClickPending = false;
+	bool		m_bLeftClickDispatched = false;
+	DWORD		m_dwLeftClickDownTick = 0;
 	UINT		m_nLeftClickFlags = 0;
 	CPoint		m_ptLeftClick;
 	CPoint		m_leftLongPressSpeedPoint;

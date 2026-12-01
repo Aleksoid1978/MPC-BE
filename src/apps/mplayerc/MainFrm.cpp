@@ -3027,6 +3027,7 @@ void CMainFrame::OnTimer(UINT_PTR nIDEvent)
 			KillTimer(TIMER_MOUSE_LEFT_CLICK);
 			if (m_bLeftClickPending) {
 				m_bLeftClickPending = false;
+				m_bLeftClickDispatched = true;
 				MouseMessage(MOUSE_CLICK_LEFT, m_nLeftClickFlags, m_ptLeftClick);
 			}
 		}
@@ -3844,6 +3845,12 @@ void CMainFrame::CancelPendingLeftClick()
 	}
 }
 
+// Use a short recognition window, but respect a faster Windows setting.
+static UINT LeftClickWindowMs()
+{
+	return std::min<UINT>(250, GetDoubleClickTime());
+}
+
 void CMainFrame::ScheduleOrFireLeftClick(UINT nFlags, CPoint point)
 {
 	if (!AssignedMouseToCmd(MOUSE_CLICK_LEFT, nFlags)) {
@@ -3855,14 +3862,28 @@ void CMainFrame::ScheduleOrFireLeftClick(UINT nFlags, CPoint point)
 		return;
 	}
 
+	const UINT elapsed = GetTickCount() - m_dwLeftClickDownTick;
+	const UINT window = LeftClickWindowMs();
+	if (elapsed >= window) {
+		m_bLeftClickDispatched = true;
+		MouseMessage(MOUSE_CLICK_LEFT, nFlags, point);
+		return;
+	}
+
 	m_bLeftClickPending = true;
 	m_nLeftClickFlags = nFlags;
 	m_ptLeftClick = point;
-	SetTimer(TIMER_MOUSE_LEFT_CLICK, GetDoubleClickTime(), nullptr);
+	SetTimer(TIMER_MOUSE_LEFT_CLICK, window - elapsed, nullptr);
 }
 
 void CMainFrame::OnLButtonDown(UINT nFlags, CPoint point)
 {
+	if (m_bLeftClickPending) {
+		OnTimer(TIMER_MOUSE_LEFT_CLICK);
+	}
+	m_bLeftClickDispatched = false;
+	m_dwLeftClickDownTick = GetTickCount();
+
 	if (m_bIsMPCVRExclusiveMode && m_OSD.OnLButtonDown(nFlags, point)) {
 		return;
 	}
@@ -3880,9 +3901,6 @@ void CMainFrame::OnLButtonDown(UINT nFlags, CPoint point)
 		}
 	}
 
-	if (m_bLeftClickPending) {
-		OnTimer(TIMER_MOUSE_LEFT_CLICK);
-	}
 	m_bLeftClickDefer = false;
 	m_bLeftMouseDown = TRUE;
 	BeginLeftLongPressSpeed(nFlags, point);
@@ -3970,6 +3988,15 @@ void CMainFrame::OnLButtonUp(UINT nFlags, CPoint point)
 
 void CMainFrame::OnLButtonDblClk(UINT nFlags, CPoint point)
 {
+	// Windows may report a double-click after our shorter recognition window.
+	// Treat that second press as a new single click, not as a second action
+	// for a first click that has already been dispatched.
+	if (ShouldDeferLeftClick() && (m_bLeftClickDispatched ||
+		(m_bLeftClickPending && GetTickCount() - m_dwLeftClickDownTick >= LeftClickWindowMs()))) {
+		OnLButtonDown(nFlags, point);
+		return;
+	}
+
 	CancelLeftLongPressSpeed(true);
 	m_bLeftLongPressSpeedDelayedClick = false;
 	CancelPendingLeftClick();
