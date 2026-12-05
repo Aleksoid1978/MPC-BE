@@ -43,7 +43,7 @@
 #define GDR_IS_RECOVERED(s)  (s->gdr_recovery_point_poc == INV_POC)
 #define GDR_SET_RECOVERED(s) (s->gdr_recovery_point_poc =  INV_POC)
 
-#define LMCS_MAX_BIT_DEPTH  12
+#define LMCS_MAX_BIT_DEPTH  16
 #define LMCS_MAX_LUT_SIZE   (1 << LMCS_MAX_BIT_DEPTH)
 #define LMCS_MAX_BIN_SIZE   16
 #define LADF_MAX_INTERVAL   5
@@ -81,7 +81,7 @@ typedef struct VVCSPS {
     uint32_t    ladf_interval_lower_bound[LADF_MAX_INTERVAL];       ///< SpsLadfIntervalLowerBound[]
     uint8_t     log2_parallel_merge_level;                          ///< sps_log2_parallel_merge_level_minus2 + 2;
     uint8_t     log2_transform_range;                               ///< Log2TransformRange
-    int8_t      chroma_qp_table[3][VVC_MAX_POINTS_IN_QP_TABLE];     ///< ChromaQpTable
+    int8_t      chroma_qp_table[3][VVC_MAX_POINTS_IN_QP_TABLE + 1]; ///< ChromaQpTable
 } VVCSPS;
 
 typedef struct DBParams {
@@ -207,7 +207,7 @@ typedef struct VVCLMCS {
         uint16_t u16[LMCS_MAX_LUT_SIZE]; ///< for high bit-depth
     } fwd_lut, inv_lut;
 
-    uint16_t pivot[LMCS_MAX_BIN_SIZE + 1];
+    uint32_t pivot[LMCS_MAX_BIN_SIZE + 1];
     uint16_t chroma_scale_coeff[LMCS_MAX_BIN_SIZE];
 } VVCLMCS;
 

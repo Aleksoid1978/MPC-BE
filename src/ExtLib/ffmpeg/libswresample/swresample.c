@@ -214,6 +214,23 @@ av_cold int swr_init(struct SwrContext *s){
 
     if (!av_channel_layout_check(&s->used_ch_layout))
         av_channel_layout_default(&s->used_ch_layout, s->in.ch_count);
+    if (swri_check_chlayout(s, &s->used_ch_layout, "used"))
+        return AVERROR(EINVAL);
+
+    if (!s->channel_map && s->used_ch_layout.nb_channels != s->in.ch_count) {
+        av_log(s, AV_LOG_ERROR, "Used channel layout of %d channels needs a "
+                                "channel map for %d input channels\n",
+               s->used_ch_layout.nb_channels, s->in.ch_count);
+        return AVERROR(EINVAL);
+    }
+    for (int i = 0; s->channel_map && i < s->used_ch_layout.nb_channels; i++) {
+        if (s->channel_map[i] >= s->in.ch_count) {
+            av_log(s, AV_LOG_ERROR, "Channel map selects channel %d of %d "
+                                    "input channels\n",
+                   s->channel_map[i], s->in.ch_count);
+            return AVERROR(EINVAL);
+        }
+    }
 
     if (s->used_ch_layout.nb_channels != s->in_ch_layout.nb_channels)
         av_channel_layout_uninit(&s->in_ch_layout);
@@ -248,6 +265,10 @@ av_cold int swr_init(struct SwrContext *s){
         mixing = swri_rematrix_build(s);
         if (mixing < 0)
             return mixing;
+    }
+    if (mixing && s->out_sample_fmt == AV_SAMPLE_FMT_DSD) {
+        av_log(s, AV_LOG_ERROR, "DSD channels can only be selected, not mixed\n");
+        return AVERROR(EINVAL);
     }
 
     if(s->int_sample_fmt == AV_SAMPLE_FMT_NONE){
@@ -363,9 +384,13 @@ av_assert0(s->out.ch_count);
     if ((ret = swri_dither_init(s, s->out_sample_fmt, s->int_sample_fmt)) < 0)
         goto fail;
 
-    if(!s->resample && !s->rematrix && !s->channel_map && !s->dither.method){
+    /* DSD has no format in between, so its full conversion also copies the
+     * channels that the matrix and the channel map select */
+    if(!s->resample && !s->dither.method &&
+       (s->out_sample_fmt == AV_SAMPLE_FMT_DSD || !s->rematrix && !s->channel_map)){
         s->full_convert = swri_audio_convert_alloc(s->out_sample_fmt,
-                                                   s-> in_sample_fmt, s-> in.ch_count, NULL, 0);
+                                                   s-> in_sample_fmt, s->out.ch_count,
+                                                   s->rematrix ? s->copy_map : s->channel_map, 0);
         // fall through to the generic path for conversions that have no
         // direct implementation (e.g. DSD input to non-float output)
         if (s->full_convert)

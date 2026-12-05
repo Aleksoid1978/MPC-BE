@@ -317,20 +317,20 @@ static void derive_qp(const VVCLocalContext *lc, const TransformUnit *tu, Transf
     tb->bd_offset = (1 << tb->bd_shift) >> 1;
 }
 
-static const uint8_t rem6[63 + 8 * 6 + 1] = {
+static const uint8_t rem6[63 + 8 * 6 + 2] = {
     0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,
     0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,
     0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,
     0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,
-    0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,
+    0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,  5,  0,  1,  2,  3,  4,
 };
 
-static const uint8_t div6[63 + 8 * 6 + 1] = {
+static const uint8_t div6[63 + 8 * 6 + 2] = {
     0,  0,  0,  0,  0,  0,  1,  1,  1,  1,  1,  1,  2,  2,  2,  2,  2,  2,  3,  3,  3,  3,  3,  3,
     4,  4,  4,  4,  4,  4,  5,  5,  5,  5,  5,  5,  6,  6,  6,  6,  6,  6,  7,  7,  7,  7,  7,  7,
     8,  8,  8,  8,  8,  8,  9,  9,  9,  9,  9,  9, 10, 10, 10, 10, 10, 10, 11, 11, 11, 11, 11, 11,
    12, 12, 12, 12, 12, 12, 13, 13, 13, 13, 13, 13, 14, 14, 14, 14, 14, 14, 15, 15, 15, 15, 15, 15,
-   16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 17, 17, 18, 18, 18, 18,
+   16, 16, 16, 16, 16, 16, 17, 17, 17, 17, 17, 17, 18, 18, 18, 18, 18,
 };
 
 const static int level_scale[2][6] = {
@@ -400,9 +400,10 @@ static const uint8_t* derive_scale_m(const VVCLocalContext *lc, const TransformB
 static av_always_inline int scale_coeff(const TransformBlock *tb, int coeff,
     const int scale, const int scale_m, const int log2_transform_range)
 {
-    coeff = ((int64_t) coeff * scale * scale_m + tb->bd_offset) >> tb->bd_shift;
-    coeff = av_clip_intp2(coeff, log2_transform_range);
-    return coeff;
+    const int64_t scaled = ((int64_t) coeff * scale * scale_m + tb->bd_offset) >> tb->bd_shift;
+    const int64_t max = (INT64_C(1) << log2_transform_range) - 1;
+
+    return av_clip64(scaled, -max - 1, max);
 }
 
 static void dequant(const VVCLocalContext *lc, const TransformUnit *tu, TransformBlock *tb)
@@ -449,13 +450,24 @@ static void itx_2d(const VVCFrameContext *fc, TransformBlock *tb, const enum VVC
         return;
     }
 
-    for (int x = 0; x < nzw; x++)
-        fc->vvcdsp.itx.itx[trv][tb->log2_tb_height - 1](tb->coeffs + x, w, nzh);
-    scale_clip(tb->coeffs, nzw, w, h, shift[0], sps->log2_transform_range);
+    if (h == 64 && sps->log2_transform_range > 18) {
+        for (int x = 0; x < nzw; x++)
+            ff_vvc_inv_dct2_64_scaled(tb->coeffs + x, w, nzh,
+                                     shift[0], sps->log2_transform_range);
+    } else {
+        for (int x = 0; x < nzw; x++)
+            fc->vvcdsp.itx.itx[trv][tb->log2_tb_height - 1](tb->coeffs + x, w, nzh);
+        scale_clip(tb->coeffs, nzw, w, h, shift[0], sps->log2_transform_range);
+    }
 
-    for (int y = 0; y < h; y++)
-        fc->vvcdsp.itx.itx[trh][tb->log2_tb_width - 1](tb->coeffs + y * w, 1, nzw);
-    scale(tb->coeffs, tb->coeffs, w, h, shift[1]);
+    if (w == 64 && sps->log2_transform_range > 18) {
+        for (int y = 0; y < h; y++)
+            ff_vvc_inv_dct2_64_scaled(tb->coeffs + y * w, 1, nzw, shift[1], 0);
+    } else {
+        for (int y = 0; y < h; y++)
+            fc->vvcdsp.itx.itx[trh][tb->log2_tb_width - 1](tb->coeffs + y * w, 1, nzw);
+        scale(tb->coeffs, tb->coeffs, w, h, shift[1]);
+    }
 }
 
 static void itx_1d(const VVCFrameContext *fc, TransformBlock *tb, const enum VVCTxType trh, const enum VVCTxType trv)
@@ -477,11 +489,16 @@ static void itx_1d(const VVCFrameContext *fc, TransformBlock *tb, const enum VVC
         return;
     }
 
-    if (w > 1)
-        fc->vvcdsp.itx.itx[trh][tb->log2_tb_width - 1](tb->coeffs, 1, nzw);
-    else
-        fc->vvcdsp.itx.itx[trv][tb->log2_tb_height - 1](tb->coeffs, 1, nzh);
-    scale(tb->coeffs, tb->coeffs, w, h, 6 + sps->log2_transform_range - sps->bit_depth);
+    if ((w == 64 || h == 64) && sps->log2_transform_range > 18) {
+        ff_vvc_inv_dct2_64_scaled(tb->coeffs, 1, w > 1 ? nzw : nzh,
+                                 6 + sps->log2_transform_range - sps->bit_depth, 0);
+    } else {
+        if (w > 1)
+            fc->vvcdsp.itx.itx[trh][tb->log2_tb_width - 1](tb->coeffs, 1, nzw);
+        else
+            fc->vvcdsp.itx.itx[trv][tb->log2_tb_height - 1](tb->coeffs, 1, nzh);
+        scale(tb->coeffs, tb->coeffs, w, h, 6 + sps->log2_transform_range - sps->bit_depth);
+    }
 }
 
 static void transform_bdpcm(TransformBlock *tb, const VVCLocalContext *lc, const CodingUnit *cu)

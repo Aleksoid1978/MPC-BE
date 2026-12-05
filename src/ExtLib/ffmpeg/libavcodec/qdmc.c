@@ -280,6 +280,7 @@ static av_cold int qdmc_decode_init(AVCodecContext *avctx)
         s->frame_bits = 11;
     }
     s->frame_size = 1 << s->frame_bits;
+    avctx->frame_size = s->frame_size;
     s->subframe_size = s->frame_size >> 5;
 
     if (avctx->ch_layout.nb_channels == 2)
@@ -409,6 +410,9 @@ static void add_tone(QDMCContext *s, int group, int offset, int freq, int stereo
 {
     const int index = s->nb_tones[group];
 
+    if (amplitude <= 0)
+        return;
+
     if (index >= FF_ARRAY_ELEMS(s->tones[group])) {
         av_log(s->avctx, AV_LOG_WARNING, "Too many tones already in buffer, ignoring tone!\n");
         return;
@@ -534,9 +538,9 @@ static void add_noise(QDMCContext *s, int ch, int current_subframe)
         float rnd_re, rnd_im;
 
         s->rndval = 214013U * s->rndval + 2531011;
-        rnd_im = ((s->rndval & 0x7FFF) - 16384.0f) * 0.000030517578f * s->noise2_buffer[j];
+        rnd_im = (((s->rndval >> 16) & 0x7FFF) - 16384.0f) * 0.000030517578f * s->noise2_buffer[j];
         s->rndval = 214013U * s->rndval + 2531011;
-        rnd_re = ((s->rndval & 0x7FFF) - 16384.0f) * 0.000030517578f * s->noise2_buffer[j];
+        rnd_re = (((s->rndval >> 16) & 0x7FFF) - 16384.0f) * 0.000030517578f * s->noise2_buffer[j];
         im[j  ] += rnd_im;
         re[j  ] += rnd_re;
         im[j+1] -= rnd_im;
@@ -694,6 +698,7 @@ static av_cold void qdmc_flush(AVCodecContext *avctx)
     memset(s->fft_buffer, 0, sizeof(s->fft_buffer));
     s->fft_offset = 0;
     s->buffer_offset = 0;
+    s->rndval = 0;
 }
 
 static int qdmc_decode_frame(AVCodecContext *avctx, AVFrame *frame,

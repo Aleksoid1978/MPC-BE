@@ -157,18 +157,10 @@ static int parse_setup_header(AVVorbisParseContext *s,
                               "sample from an unknown encoder)",
                               last_mode_count);
     }
-    /* We're limiting the mode count to 63 so that we know that the previous
-     * block flag will be in the first packet byte. */
-    if (last_mode_count > 63) {
-        av_log(s, AV_LOG_ERROR, "Unsupported mode count: %d\n",
-               last_mode_count);
-        ret = AVERROR_INVALIDDATA;
-        goto bad_header;
-    }
     s->mode_count = mode_count = last_mode_count;
     /* Determine the number of bits required to code the mode and turn that
      * into a bitmask to directly access the mode from the first frame byte. */
-    s->mode_mask = ((1 << (av_log2(mode_count - 1) + 1)) - 1) << 1;
+    s->mode_mask = ((1 << av_ceil_log2(mode_count)) - 1) << 1;
     /* The previous window flag is the next bit after the mode */
     s->prev_mask = (s->mode_mask | 0x1) + 1;
 

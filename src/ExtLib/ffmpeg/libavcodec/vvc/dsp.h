@@ -59,16 +59,18 @@ typedef struct VVCInterDSPContext {
 
     void (*put_scaled[2 /* luma, chroma */][7 /* log2(width) - 1 */])(
         int16_t *dst, const uint8_t *src, ptrdiff_t src_stride, int src_height,
-        int x, int y, int dx, int dy, int height, const int8_t *hf, const int8_t *vf, int width);
+        int x, int y, int dx, int dy, int height, const int8_t *hf, const int8_t *vf, int width,
+        uint8_t *tmp);
 
     void (*put_uni_scaled[2 /* luma, chroma */][7 /* log2(width) - 1 */])(
         uint8_t *dst, const ptrdiff_t dst_stride, const uint8_t *src, ptrdiff_t src_stride, int src_height,
-        int x, int y, int dx, int dy, int height, const int8_t *hf, const int8_t *vf, int width);
+        int x, int y, int dx, int dy, int height, const int8_t *hf, const int8_t *vf, int width,
+        uint8_t *tmp);
 
     void (*put_uni_w_scaled[2 /* luma, chroma */][7 /* log2(width) - 1 */])(
         uint8_t *dst, const ptrdiff_t dst_stride, const uint8_t *src, ptrdiff_t src_stride, int src_height,
         int x, int y, int dx, int dy, int height, int denom, int wx, int ox, const int8_t *hf, const int8_t *vf,
-        int width);
+        int width, uint8_t *tmp);
 
     void (*avg)(uint8_t *dst, ptrdiff_t dst_stride,
         const int16_t *src0, const int16_t *src1, int width, int height);
@@ -165,6 +167,7 @@ typedef struct VVCALFDSPContext {
         int vb_pos, int *gradient_tmp);
     void (*recon_coeff_and_clip)(int16_t *coeff, int16_t *clip, const int *class_idx, const int *transpose_idx, int size,
         const int16_t *coeff_set, const uint8_t *clip_idx_set, const uint8_t *class_to_filt);
+    void (*get_clip_from_idx)(int16_t *clip, const uint8_t *clip_idx);
 } VVCALFDSPContext;
 
 typedef struct VVCDSPContext {
