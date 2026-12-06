@@ -108,6 +108,7 @@ SRCS_LC = \
 	libavcodec/aacpsdsp_fixed.c \
 	libavcodec/aacpsdsp_float.c \
 	libavcodec/aacsbr.c \
+	libavcodec/aacsbr_common.c \
 	libavcodec/aacsbr_fixed.c \
 	libavcodec/aactab.c \
 	libavcodec/ac3.c \

@@ -28,10 +28,20 @@
 
 SECTION_RODATA
 
-pw_88:      times 8 dw 0x2008
+; w1_12, w2_12 and w3_12 don't fit into a signed word
+; and therefore need special handling in pmaddwd.
+%assign w1_12 45451-65536
+%assign w2_12 42813-65536
+%assign w3_12 38531-65536
+%assign w4_12 32767
+%assign w5_12 25746
+%assign w6_12 17734
+%assign w7_12 9041
+
 cextern pw_1
 cextern pw_4
 cextern pw_1019
+cextern pd_8192
 ; Below are defined in simple_idct10.asm built from selecting idctdsp
 cextern w4_plus_w2_hi
 cextern w4_min_w2_hi
@@ -50,25 +60,24 @@ cextern w7_min_w5
 
 %if HAVE_AVX2_EXTERNAL
 align 32
-pd_w1_12: times 8 dd 45451
-align 32
-pd_w2_12: times 8 dd 42813
-align 32
-pd_w3_12: times 8 dd 38531
-align 32
-pd_w4_12: times 8 dd 32767
-align 32
-pd_w5_12: times 8 dd 25746
-align 32
-pd_w6_12: times 8 dd 17734
-align 32
-pd_w7_12: times 8 dd  9041
-align 32
+pw_16384_0:   times 8 dw 16384, 0    ; could also be used as pd_16384
 pd_round_row12: times 8 dd 1<<(16-1)
-pw_col_bias_12: times 8 dw 8192
-pd_col_round12: times 8 dd 2
+
+w4_plus_w2_12:  times 8 dw w4_12,  w2_12
+w4_minus_w2_12: times 8 dw w4_12, -w2_12
+w4_plus_w6_12:  times 8 dw w4_12,  w6_12
+w4_minus_w6_12: times 8 dw w4_12, -w6_12
+
+w1_plus_w5_12:  times 8 dw w1_12,  w5_12
+w3_minus_w1_12: times 8 dw w3_12, -w1_12
+w5_plus_w7_12:  times 8 dw w5_12,  w7_12
+w7_plus_w3_12:  times 8 dw w7_12,  w3_12
+
+pd_col_round_12: times 8 dd (2*w4_12)
+
 pw_4091:    times 8 dw 4091
 %endif
+pw_88:      times 8 dw 0x2008
 
 SECTION .text
 
@@ -88,217 +97,141 @@ idct_fn
 %endif
 
 %if HAVE_AVX2_EXTERNAL
-%macro AB_TERMS_12_AVX2 1
-    pmulld      m0, [pd_w4_12]
-%if %1
-    paddd       m8, m0, [pd_round_row12]
-%endif
-    pmulld      m9, m2, [pd_w2_12]
-%if %1
-    paddd       m8, m9
-%else
-    paddd       m8, m0, m9
-%endif
-    pmulld      m9, m4, [pd_w4_12]
-    paddd       m8, m9
-    pmulld      m9, m6, [pd_w6_12]
-    paddd       m8, m9
-
-    pmulld      m9, m2, [pd_w6_12]
-%if %1
-    paddd       m10, m0, [pd_round_row12]
-    paddd       m10, m9
-%else
-    paddd       m10, m9, m0
-%endif
-    pmulld      m9, m4, [pd_w4_12]
-    psubd       m10, m9
-    pmulld      m9, m6, [pd_w2_12]
-    psubd       m10, m9
-
-    pmulld      m9, m2, [pd_w6_12]
-%if %1
-    paddd       m11, m0, [pd_round_row12]
-    psubd       m11, m9
-%else
-    psubd       m11, m0, m9
-%endif
-    pmulld      m9, m4, [pd_w4_12]
-    psubd       m11, m9
-    pmulld      m9, m6, [pd_w2_12]
-    paddd       m11, m9
-
-    pmulld      m9, m2, [pd_w2_12]
-%if %1
-    paddd       m12, m0, [pd_round_row12]
-    psubd       m12, m9
-%else
-    psubd       m12, m0, m9
-%endif
-    pmulld      m9, m4, [pd_w4_12]
-    paddd       m12, m9
-    pmulld      m9, m6, [pd_w6_12]
-    psubd       m12, m9
-
-    pmulld      m13, m1, [pd_w1_12]
-    pmulld      m9,  m3, [pd_w3_12]
-    paddd       m13, m9
-    pmulld      m9,  m5, [pd_w5_12]
-    paddd       m13, m9
-    pmulld      m9,  m7, [pd_w7_12]
-    paddd       m13, m9
-
-    pmulld      m14, m1, [pd_w3_12]
-    pmulld      m9,  m3, [pd_w7_12]
-    psubd       m14, m9
-    pmulld      m9,  m5, [pd_w1_12]
-    psubd       m14, m9
-    pmulld      m9,  m7, [pd_w5_12]
-    psubd       m14, m9
-
-    pmulld      m15, m1, [pd_w5_12]
-    pmulld      m9,  m3, [pd_w1_12]
-    psubd       m15, m9
-    pmulld      m9,  m5, [pd_w7_12]
-    paddd       m15, m9
-    pmulld      m9,  m7, [pd_w3_12]
-    paddd       m15, m9
-
-    pmulld      m0, m1, [pd_w7_12]
-    pmulld      m9, m3, [pd_w5_12]
-    psubd       m0, m9
-    pmulld      m9, m5, [pd_w3_12]
-    paddd       m0, m9
-    pmulld      m9, m7, [pd_w1_12]
-    psubd       m0, m9
+%macro AB_TERMS_12_AVX2 2
+    mova        m9, [%1]
+    pmaddwd     m4, m0, [w4_plus_w2_12]  ; a0 = w4*r0 + (w2-65536)*r2
+    pmaddwd     m7, m0, [w4_minus_w2_12] ; a3 = w4*r0 - (w2-65536)*r2
+    pmaddwd     m5, m0, [w4_plus_w6_12]  ; a1 = w4*r0 + w6*r2
+    pmaddwd     m6, m0, [w4_minus_w6_12] ; a2 = w4*r0 - w6*r2
+    pblendw     m0, m13, m0, 10101010b   ; r0 words zeroed, equals r2 << 16 as dword
+    pmaddwd     m8, m2, [w4_plus_w2_12]
+    paddd       m4, m9
+    paddd       m7, m9
+    paddd       m5, m9
+    paddd       m6, m9
+    pmaddwd     m9, m2, [w4_minus_w2_12]
+    paddd       m4, m0
+    psubd       m7, m0
+    pmaddwd     m0, m2, [w4_plus_w6_12]
+    psubd       m5, m8                   ; a1 -= w4*r4 + (w2-65536)*r6
+    pmaddwd     m8, m2, [w4_minus_w6_12]
+    psubd       m6, m9                   ; a2 -= w4*r4 - (w2-65536)*r6
+    pmaddwd     m9, m1, [w1_plus_w5_12]  ; b0 = (w1-65536)*r1 + w5*r5
+    pblendw     m2, m13, m2, 10101010b   ; r4 words zeroed, equals r6 << 16 as dword
+    paddd       m4, m0                   ; a0 += w4*r4 + w6_r6
+    pmaddwd     m0, m1, [w3_minus_w1_12] ; b1 = (w3-65536)*r1 - (w1-65536)*r5
+    psubd       m5, m2                   ; a1 -= 65536*r6
+    paddd       m7, m8                   ; a3 += w4*r4 - w6*r6
+    pmaddwd     m8, m1, [w5_plus_w7_12]  ; b2 = w5*r1 + w7*r5
+    paddd       m6, m2                   ; a2 += 65536*r6
+    pmaddwd     m2, m1, [w7_plus_w3_12]  ; b3 = w7*r1 + (w3-65536)*r5
+    pslld      m12, m1, 16               ; 65536*r1 as dword
+    pblendw     m1, m13, m1, 10101010b   ; 65536*r5 as dword
+    paddd       m9, m12
+    paddd       m0, m12
+    pmaddwd    m12, m3, [w3_minus_w1_12]
+    psubd       m0, m1
+    paddd       m2, m1
+    pmaddwd     m1, m3, [w1_plus_w5_12]
+    paddd       m8, m12                  ; b2 += -(w1-65536)*r3 + (w3-65536)*r7
+    pmaddwd    m12, m3, [w7_plus_w3_12]
+    psubd       m2, m1                   ; b3 -= w5*r3 + (w1-65536)*r7
+    pmaddwd     m1, m3, [w5_plus_w7_12]
+    paddd       m9, m12                  ; b0 += (w3-65536)*r3 + w7*r7
+    pslld      m12, m3, 16               ; 65536*r7 as dword
+    pblendw     m3, m13, m3, 10101010b   ; 65536*r3 as dword
+    psubd       m2, m12                  ; final b3
+    paddd       m9, m3                   ; final b0
+    psubd       m0, m1                   ; b1 -= w7*r3 + w5*r7, final b1
+    paddd       m8, m12
+    psubd       m8, m3                   ; final b2
 %endmacro
 
-%macro COMBINE_PACK_ROW_REG_12 6
-    paddd        m%4, %1, %2
-    psrad        m%4, %3
-    psubd        m%5, %1, %2
-    psrad        m%5, %3
-    vextracti128 xm%6, m%4, 1
-    packssdw     xm%4, xm%6
-    vextracti128 xm%6, m%5, 1
-    packssdw     xm%5, xm%6
+%macro COMBINE_PACK_ROW_REG_12 7
+    %7          %1, %3, %4
+    %7          %2, %5, %6
+    psrad       %1, 16
+    pblendw     %2, %1, 01010101b
 %endmacro
 
-%macro COMBINE_PACK_CLIP_PUT_12 5
-    paddd        m1, %1, %2
-    psubd        m2, %1, %2
-    psrad        m1, %3
-    psrad        m2, %3
-    vextracti128 xm3, m1, 0
-    vextracti128 xm4, m1, 1
-    packssdw     xm3, xm4
-    pmaxsw       xm3, [pw_4]
-    pminsw       xm3, [pw_4091]
-    imul         r4, lsizeq, %4
-    mova         [pixelsq+r4], xm3
-    vextracti128 xm3, m2, 0
-    vextracti128 xm4, m2, 1
-    packssdw     xm3, xm4
-    pmaxsw       xm3, [pw_4]
-    pminsw       xm3, [pw_4091]
-    imul         r4, lsizeq, %5
-    mova         [pixelsq+r4], xm3
+%macro COMBINE_PACK_CLIP_PUT_12 9
+    %7          m%1, %3, %4
+    %7          m%2, %5, %6
+    psrad       m%1, %8
+    psrad       m%2, %8
+    packssdw    m%1, m%2
+    vpermq      m%1, m%1, q3120
+    pmaxsw      m%1, m11
+    pminsw      m%1, m10
+    mova  [pixelsq], xm%1
+    add     pixelsq, lsizeq
+    vextracti128 [pixelsq], m%1, 1
+%ifn %9
+    add     pixelsq, lsizeq
+%endif
 %endmacro
 
 INIT_YMM avx2
-cglobal prores_idct_put_12, 4, 5, 16, 32, pixels, lsize, block, qmat
-    movu        xm0,[blockq+0*16]
-    pmullw      xm0,[qmatq+0*16]
-    movu        xm1,[blockq+1*16]
-    pmullw      xm1,[qmatq+1*16]
-    movu        xm2,[blockq+2*16]
-    pmullw      xm2,[qmatq+2*16]
-    movu        xm3,[blockq+3*16]
-    pmullw      xm3,[qmatq+3*16]
-    movu        xm4,[blockq+4*16]
-    pmullw      xm4,[qmatq+4*16]
-    movu        xm5,[blockq+5*16]
-    pmullw      xm5,[qmatq+5*16]
-    movu        xm6,[blockq+6*16]
-    pmullw      xm6,[qmatq+6*16]
-    movu        xm7,[blockq+7*16]
-    pmullw      xm7,[qmatq+7*16]
+cglobal prores_idct_put_12, 4, 4, 14, pixels, lsize, block, qmat
+    mova         m0, [blockq + 0*32]
+    pmullw       m0, [qmatq  + 0*32]
+    mova         m1, [blockq + 1*32]
+    pmullw       m1, [qmatq  + 1*32]
+    mova         m2, [blockq + 2*32]
+    pmullw       m2, [qmatq  + 2*32]
+    mova         m3, [blockq + 3*32]
+    pmullw       m3, [qmatq  + 3*32]
 
-    por         xm14, xm1, xm2
-    por         xm14, xm14, xm3
-    por         xm14, xm14, xm4
-    por         xm14, xm14, xm5
-    por         xm14, xm14, xm6
-    por         xm14, xm14, xm7
-    pxor        xm9, xm9
-    pcmpeqw     xm14, xm9
-    paddw       xm15, xm0, [pw_1]
-    psraw       xm15, 1
-    mova        [rsp+0], xm14
-    mova        [rsp+16], xm15
+    pxor       xm13, xm13
+    pblendw      m7, m13, m0, 10101010b ; even-numbered words contain DC coeffs
+    por          m5, m2, m3
+    por          m6, m1, m7
+    por          m5, m6
+    pcmpeqd     m10, m13, m5
+    pmulhrsw    m11, m0, [pw_16384_0]
 
-    vpmovsxwd   m0, xm0
-    vpmovsxwd   m1, xm1
-    vpmovsxwd   m2, xm2
-    vpmovsxwd   m3, xm3
-    vpmovsxwd   m4, xm4
-    vpmovsxwd   m5, xm5
-    vpmovsxwd   m6, xm6
-    vpmovsxwd   m7, xm7
+    AB_TERMS_12_AVX2 pd_round_row12, 1
 
-    AB_TERMS_12_AVX2 1
+    COMBINE_PACK_ROW_REG_12  m1, m3, m4, m9, m5, m0, paddd
+    COMBINE_PACK_ROW_REG_12 m12, m1, m6, m8, m7, m2, paddd
+    COMBINE_PACK_ROW_REG_12  m7, m2, m7, m2, m6, m8, psubd
+    COMBINE_PACK_ROW_REG_12  m7, m0, m5, m0, m4, m9, psubd
+    SWAP                      0,3
 
-    COMBINE_PACK_ROW_REG_12 m8, m13, 16, 9, 7, 3
-    COMBINE_PACK_ROW_REG_12 m10,m14, 16, 1, 6, 3
-    COMBINE_PACK_ROW_REG_12 m11,m15, 16, 2, 5, 3
-    COMBINE_PACK_ROW_REG_12 m12,m0,  16, 3, 4, 0
+    pslldq       m5, m11, 2
+    por          m5, m11
+    pand         m5, m10
+    pandn        m0, m10, m0
+    pandn        m1, m10, m1
+    por          m0, m5
+    por          m1, m5
+    pandn        m2, m10, m2
+    pandn        m3, m10, m3
+    por          m2, m5
+    por          m3, m5
+    SBUTTERFLY   dq, 0, 1, 4
+    SBUTTERFLY   dq, 2, 3, 4
+    vperm2i128   m4, m0, m2, 0x31
+    vperm2i128   m5, m1, m3, 0x31
+    vinserti128  m0, m0, xm2, 1
+    vinserti128  m1, m1, xm3, 1
+    punpcklwd    m6, m0, m1        ; 0,2 interleaved
+    punpcklwd    m2, m4, m5        ; 4,6 interleaved
+    punpckhwd    m3, m5, m1        ; 7,3 interleaved
+    punpckhwd    m1, m0, m4        ; 1,5 interleaved
+    SWAP          0, 6
 
-    mova        xm8, [rsp+0]
-    mova        xm10,[rsp+16]
-    pand        xm10, xm8
-    pandn       xm9, xm8, xm9
-    por         xm9, xm10
-    pandn       xm1, xm8, xm1
-    por         xm1, xm10
-    pandn       xm2, xm8, xm2
-    por         xm2, xm10
-    pandn       xm3, xm8, xm3
-    por         xm3, xm10
-    pandn       xm4, xm8, xm4
-    por         xm4, xm10
-    pandn       xm5, xm8, xm5
-    por         xm5, xm10
-    pandn       xm6, xm8, xm6
-    por         xm6, xm10
-    pandn       xm7, xm8, xm7
-    por         xm7, xm10
-    SWAP          0, 9
+    paddw        m0, [pd_8192]     ; bias 0 entries by 8192
 
-    SAVE_MM_PERMUTATION
-    INIT_XMM avx2
-    LOAD_MM_PERMUTATION
-    TRANSPOSE8x8W 0,1,2,3,4,5,6,7,8
-    SAVE_MM_PERMUTATION
-    INIT_YMM avx2
-    LOAD_MM_PERMUTATION
+    AB_TERMS_12_AVX2 pd_col_round_12, 0
 
-    paddw       xm0,[pw_col_bias_12]
-    vpmovsxwd   m0, xm0
-    paddd       m0, [pd_col_round12]
-    vpmovsxwd   m1, xm1
-    vpmovsxwd   m2, xm2
-    vpmovsxwd   m3, xm3
-    vpmovsxwd   m4, xm4
-    vpmovsxwd   m5, xm5
-    vpmovsxwd   m6, xm6
-    vpmovsxwd   m7, xm7
+    vbroadcasti128 m10, [pw_4091]
+    vbroadcasti128 m11, [pw_4]
 
-    AB_TERMS_12_AVX2 0
-
-    COMBINE_PACK_CLIP_PUT_12 m8, m13, 17, 0, 7
-    COMBINE_PACK_CLIP_PUT_12 m10,m14, 17, 1, 6
-    COMBINE_PACK_CLIP_PUT_12 m11,m15, 17, 2, 5
-    COMBINE_PACK_CLIP_PUT_12 m12,m0,  17, 3, 4
+    COMBINE_PACK_CLIP_PUT_12 1, 3, m4, m9, m5, m0, paddd, 17, 0
+    COMBINE_PACK_CLIP_PUT_12 1, 3, m6, m8, m7, m2, paddd, 17, 0
+    COMBINE_PACK_CLIP_PUT_12 1, 3, m7, m2, m6, m8, psubd, 17, 0
+    COMBINE_PACK_CLIP_PUT_12 1, 3, m5, m0, m4, m9, psubd, 17, 1
     RET
 %endif
 
