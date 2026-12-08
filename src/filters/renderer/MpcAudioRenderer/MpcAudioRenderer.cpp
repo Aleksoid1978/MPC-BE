@@ -296,6 +296,8 @@ CMpcAudioRenderer::CMpcAudioRenderer(LPUNKNOWN punk, HRESULT *phr)
 
 	m_BufferDuration = discard(m_BufferDuration, 50, { 0, 50, 100 });
 
+	m_Resampler.SetOptions(1.0, 1.0, false, !!m_bDummyChannels);
+
 	if (phr) {
 		*phr = E_FAIL;
 	}
@@ -1116,7 +1118,7 @@ STDMETHODIMP CMpcAudioRenderer::CreatePage(const GUID& guid, IPropertyPage** ppP
 }
 
 // === IMpcAudioRendererFilter
-STDMETHODIMP CMpcAudioRenderer::Apply()
+STDMETHODIMP CMpcAudioRenderer::SaveSettings()
 {
 #ifdef REGISTER_FILTER
 	CRegKey key;
@@ -1388,7 +1390,13 @@ STDMETHODIMP_(BOOL) CMpcAudioRenderer::GetCrossFeed()
 STDMETHODIMP CMpcAudioRenderer::SetDummyChannels(BOOL bValue)
 {
 	CAutoLock cAutoLock(&m_csProps);
-	m_bDummyChannels = bValue;
+	if (m_bDummyChannels != bValue) {
+		m_bDummyChannels = bValue;
+
+		CAutoLock cResamplerLock(&m_csResampler);
+		m_Resampler.SetOptions(1.0, 1.0, false, !!m_bDummyChannels);
+	}
+	
 	return S_OK;
 }
 
@@ -1599,7 +1607,6 @@ HRESULT CMpcAudioRenderer::Transform(IMediaSample *pMediaSample)
 
 			CAutoLock cResamplerLock(&m_csResampler);
 
-			m_Resampler.SetOptions(1.0, 1.0, false, !!m_bDummyChannels);
 			m_Resampler.UpdateInput(m_input_params.sf, m_input_params.layout, m_input_params.samplerate);
 			m_Resampler.UpdateOutput(m_output_params.sf, m_output_params.layout, m_output_params.samplerate);
 			out_samples = m_Resampler.CalcOutSamples(in_samples);

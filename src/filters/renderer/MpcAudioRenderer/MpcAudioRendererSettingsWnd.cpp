@@ -186,7 +186,7 @@ bool CMpcAudioRendererSettingsWnd::OnApply()
 		if (idx >= 0) {
 			m_pMAR->SetDeviceId(m_deviceList[idx].deviceId, m_deviceList[idx].deviceName);
 		}
-		m_pMAR->Apply();
+		m_pMAR->SaveSettings();
 	}
 
 	return true;

@@ -163,7 +163,7 @@ public:
 	STDMETHODIMP CreatePage(const GUID& guid, IPropertyPage** ppPage) override;
 
 	// === IMpcAudioRendererFilter
-	STDMETHODIMP                  Apply() override;
+	STDMETHODIMP                  SaveSettings() override;
 	STDMETHODIMP                  SetWasapiMode(INT nValue) override;
 	STDMETHODIMP_(INT)            GetWasapiMode() override;
 	STDMETHODIMP                  SetWasapiMethod(INT nValue) override;
