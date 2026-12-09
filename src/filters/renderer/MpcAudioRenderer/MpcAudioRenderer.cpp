@@ -1576,8 +1576,6 @@ HRESULT CMpcAudioRenderer::Transform(IMediaSample *pMediaSample)
 
 	auto pInputBufferPointer = pMediaBuffer;
 
-	std::unique_ptr<BYTE[]> pChangedBuffer;
-
 	if (m_bUpdateBalanceMask) {
 		SetBalanceMask(m_output_params.layout);
 		m_bUpdateBalanceMask = false;
@@ -1615,8 +1613,8 @@ HRESULT CMpcAudioRenderer::Transform(IMediaSample *pMediaSample)
 			}
 
 			REFERENCE_TIME delay = m_Resampler.GetDelay();
-			pChangedBuffer.reset(DNew BYTE[out_samples * m_output_params.channels * get_bytes_per_sample(m_output_params.sf)]);
-			out_samples = m_Resampler.Mixing(pChangedBuffer.get(), out_samples, pMediaBuffer, in_samples);
+			m_TempBuffer.ExtendSize(out_samples * m_output_params.channels * get_bytes_per_sample(m_output_params.sf));
+			out_samples = m_Resampler.Mixing(m_TempBuffer.Data(), out_samples, pMediaBuffer, in_samples);
 			if (!out_samples) {
 				return E_INVALIDARG;
 			}
@@ -1633,23 +1631,23 @@ HRESULT CMpcAudioRenderer::Transform(IMediaSample *pMediaSample)
 #endif
 
 			lSize = out_samples * m_output_params.channels * get_bytes_per_sample(m_output_params.sf);
-			pChangedBuffer.reset(DNew BYTE[lSize]);
+			m_TempBuffer.ExtendSize(lSize);
 
 			HRESULT hr = E_INVALIDARG;
 			switch (m_output_params.sf) {
 				case SAMPLE_FMT_S16:
 					m_DitherInt16.UpdateInput(m_input_params.sf, m_output_params.channels);
-					m_DitherInt16.Process(reinterpret_cast<int16_t*>(pChangedBuffer.get()), pMediaBuffer, out_samples);
+					m_DitherInt16.Process(reinterpret_cast<int16_t*>(m_TempBuffer.Data()), pMediaBuffer, out_samples);
 					hr = S_OK;
 					break;
 				case SAMPLE_FMT_S24:
-					hr = convert_to_int24(m_input_params.sf, m_output_params.channels, out_samples, pMediaBuffer, pChangedBuffer.get());
+					hr = convert_to_int24(m_input_params.sf, m_output_params.channels, out_samples, pMediaBuffer, m_TempBuffer.Data());
 					break;
 				case SAMPLE_FMT_S32:
-					hr = convert_to_int32(m_input_params.sf, m_output_params.channels, out_samples, pMediaBuffer, reinterpret_cast<int32_t*>(pChangedBuffer.get()));
+					hr = convert_to_int32(m_input_params.sf, m_output_params.channels, out_samples, pMediaBuffer, reinterpret_cast<int32_t*>(m_TempBuffer.Data()));
 					break;
 				case SAMPLE_FMT_FLT:
-					hr = convert_to_float(m_input_params.sf, m_output_params.channels, out_samples, pMediaBuffer, reinterpret_cast<float*>(pChangedBuffer.get()));
+					hr = convert_to_float(m_input_params.sf, m_output_params.channels, out_samples, pMediaBuffer, reinterpret_cast<float*>(m_TempBuffer.Data()));
 					break;
 			}
 
@@ -1658,7 +1656,7 @@ HRESULT CMpcAudioRenderer::Transform(IMediaSample *pMediaSample)
 			}
 		}
 
-		pInputBufferPointer	= pChangedBuffer.get();
+		pInputBufferPointer	= m_TempBuffer.Data();
 	}
 
 	if (m_bs2b_active) {
@@ -3228,13 +3226,13 @@ void CMpcAudioRenderer::WaitFinish()
 		if (out_samples > 0 && m_pWaveFormatExOutput) {
 			REFERENCE_TIME rtStart = m_rtNextRenderedSampleTime;
 			for (;;) {
-				BYTE* buff = DNew BYTE[out_samples * m_output_params.channels * get_bytes_per_sample(m_output_params.sf)];
-				out_samples = m_Resampler.Receive(buff, out_samples);
+				m_TempBuffer.ExtendSize(out_samples * m_output_params.channels * get_bytes_per_sample(m_output_params.sf));
+				out_samples = m_Resampler.Receive(m_TempBuffer.Data(), out_samples);
 				if (out_samples) {
 					std::unique_ptr<CPacket> p(DNew CPacket());
 					p->rtStart = rtStart;
 					p->rtStop  = rtStart + SamplesToTime(out_samples, m_pWaveFormatExOutput);
-					p->SetData(buff, out_samples * m_output_params.channels * get_bytes_per_sample(m_output_params.sf));
+					p->SetData(m_TempBuffer.Data(), out_samples * m_output_params.channels * get_bytes_per_sample(m_output_params.sf));
 
 					rtStart = p->rtStop;
 
@@ -3253,8 +3251,6 @@ void CMpcAudioRenderer::WaitFinish()
 						PushToQueue(p);
 					}
 				}
-
-				delete [] buff;
 
 				if (!out_samples) {
 					break;
