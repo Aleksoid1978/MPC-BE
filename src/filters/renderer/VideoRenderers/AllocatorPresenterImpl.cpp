@@ -24,6 +24,7 @@
 #include "SubPic/XySubPicQueueImpl.h"
 #include "SubPic/XySubPicProvider.h"
 #include <dxva2api.h>
+#include "Variables.h"
 
 CAllocatorPresenterImpl::CAllocatorPresenterImpl(HWND hWnd, HRESULT& hr, CString *_pError)
 	: CUnknown(L"CAllocatorPresenterImpl", nullptr)
@@ -138,6 +139,153 @@ HRESULT CAllocatorPresenterImpl::AlphaBlt(const CRect& windowRect, const CRect& 
 	}
 
 	return hr;
+}
+
+bool CAllocatorPresenterImpl::ReadStereoProperties(IBaseFilter* pRenderer)
+{
+	bool bBaseViewR = false;
+	std::vector<int> offset_ids;
+	CComQIPtr<IAMStreamSelect> pSS;
+	bool bConnected = false;
+
+	if (pRenderer) {
+		CComPtr<IBaseFilter> pBF = pRenderer;
+		while (pBF = GetUpStreamFilter(pBF)) {
+			bConnected = true;
+			if (CComQIPtr<IPropertyBag> pPB = pBF.p) {
+				CComVariant var;
+
+				if (SUCCEEDED(pPB->Read(L"STEREOSCOPIC3DMODE", &var, nullptr)) && var.vt == VT_BSTR) {
+					CString mode(var.bstrVal); mode.MakeLower();
+					bBaseViewR = mode == L"mvc_rl";
+				}
+				var.Clear();
+
+				if (SUCCEEDED(pPB->Read(L"stereo_subtitle_offset_ids", &var, nullptr)) && var.vt == VT_BSTR) {
+					const CString ids(var.bstrVal);
+					std::list<CString> list;
+					Explode(ids, list, L',');
+					for (const auto& str : list) {
+						offset_ids.emplace_back(_wtoi(str));
+					}
+				}
+			}
+
+			pSS = pBF;
+		}
+	}
+
+	std::unique_lock<std::mutex> lock(m_mutexOffsetQueue);
+	m_bMVC_Base_View_R_flag = bBaseViewR;
+	m_stereo_subtitle_offset_ids = std::move(offset_ids);
+	m_pSS = pSS;
+
+	return bConnected;
+}
+
+void CAllocatorPresenterImpl::UpdateSubtitlesStream()
+{
+	CComQIPtr<IAMStreamSelect> pSS;
+	{
+		std::unique_lock<std::mutex> lock(m_mutexOffsetQueue);
+		pSS = m_pSS;
+	}
+
+	// Get the selected subtitles stream
+	DWORD cStreams = 0;
+	if (pSS && SUCCEEDED(pSS->Count(&cStreams)) && cStreams > 0) {
+		int selectedStream = 0;
+		for (long i = 0; i < (long)cStreams; i++) {
+			DWORD dwFlags = DWORD_MAX;
+			DWORD dwGroup = DWORD_MAX;
+
+			if (FAILED(pSS->Info(i, nullptr, &dwFlags, nullptr, &dwGroup, nullptr, nullptr, nullptr))) {
+				continue;
+			}
+
+			if (dwGroup != 2) {
+				continue;
+			}
+
+			if (dwFlags & (AMSTREAMSELECTINFO_ENABLED | AMSTREAMSELECTINFO_EXCLUSIVE)) {
+				std::unique_lock<std::mutex> lock(m_mutexOffsetQueue);
+				m_nCurrentSubtitlesStream = selectedStream;
+				break;
+			}
+
+			selectedStream++;
+		}
+	}
+}
+
+void CAllocatorPresenterImpl::UpdateStereoProperties(IBaseFilter* pRenderer)
+{
+	if (!m_bStereoPropertyGet) {
+		m_bStereoPropertyGet = ReadStereoProperties(pRenderer);
+	}
+	UpdateSubtitlesStream();
+}
+
+HRESULT CAllocatorPresenterImpl::AddMediaOffset3D(const BYTE* pData, size_t size)
+{
+	CheckPointer(pData, E_POINTER);
+	if (size != sizeof(MediaOffset3D)) {
+		return E_INVALIDARG;
+	}
+
+	MediaOffset3D offset3D;
+	memcpy(&offset3D, pData, size);
+	offset3D.timestamp += g_tSegmentStart;
+
+	std::unique_lock<std::mutex> lock(m_mutexOffsetQueue);
+	// Entries that are not earlier than the new one are left from before a seek back
+	while (!m_mediaOffsetQueue.empty() && m_mediaOffsetQueue.back().timestamp >= offset3D.timestamp) {
+		m_mediaOffsetQueue.pop_back();
+	}
+	if (m_mediaOffsetQueue.size() >= 1000) {
+		m_mediaOffsetQueue.pop_front();
+	}
+	m_mediaOffsetQueue.push_back(offset3D);
+
+	return S_OK;
+}
+
+void CAllocatorPresenterImpl::ClearMediaOffsets()
+{
+	std::unique_lock<std::mutex> lock(m_mutexOffsetQueue);
+	m_mediaOffsetQueue.clear();
+}
+
+int CAllocatorPresenterImpl::GetStereoSubtitlesOffset(REFERENCE_TIME rtNow)
+{
+	std::unique_lock<std::mutex> lock(m_mutexOffsetQueue);
+
+	// Keep the offsets that are not due yet: the same frame may be painted several times
+	MediaOffset3D offset3D = { INVALID_TIME };
+	auto it = m_mediaOffsetQueue.begin();
+	for (; it != m_mediaOffsetQueue.end() && it->timestamp <= rtNow; ++it) {
+		offset3D = *it;
+	}
+	m_mediaOffsetQueue.erase(m_mediaOffsetQueue.begin(), it);
+
+	if (m_Stereo3DSets.iMode != SUBPIC_STEREO_SIDEBYSIDE
+			&& m_Stereo3DSets.iMode != SUBPIC_STEREO_TOPANDBOTTOM
+			&& m_Stereo3DSets.iTransform != STEREO3D_HalfOverUnder_to_Interlace) {
+		return 0;
+	}
+
+	if (offset3D.timestamp != INVALID_TIME) {
+		int idx = m_nCurrentSubtitlesStream;
+		if (!m_stereo_subtitle_offset_ids.empty() && (size_t)m_nCurrentSubtitlesStream < m_stereo_subtitle_offset_ids.size()) {
+			idx = m_stereo_subtitle_offset_ids[m_nCurrentSubtitlesStream];
+		}
+		if (idx >= 0 && idx < offset3D.offset.offset_count && (size_t)idx < std::size(offset3D.offset.offset)
+				&& offset3D.offset.offset[idx]) {
+			m_nStereoOffsetInPixels = offset3D.offset.offset[idx];
+		}
+	}
+
+	return (m_bMVC_Base_View_R_flag != m_Stereo3DSets.bSwapLR) ? -m_nStereoOffsetInPixels : m_nStereoOffsetInPixels;
 }
 
 // IAllocatorPresenter

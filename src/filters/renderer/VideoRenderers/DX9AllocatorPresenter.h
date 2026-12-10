@@ -222,16 +222,6 @@ namespace DSObjects
 
 		CFocusThread*			m_FocusThread = nullptr;
 
-		bool					m_bMVC_Base_View_R_flag = false;
-		int						m_nStereoOffsetInPixels = 4;
-
-		CComQIPtr<IAMStreamSelect> m_pSS;
-		int                        m_nCurrentSubtitlesStream = 0;
-		std::vector<int>           m_stereo_subtitle_offset_ids;
-		std::deque<MediaOffset3D>  m_mediaOffsetQueue;
-		std::mutex                 m_mutexOffsetQueue;
-		bool                       m_bStereoPropertyGet = false;
-
 		bool                       m_bDisplayChanged = false;
 
 		CDX9AllocatorPresenter(HWND hWnd, bool bFullscreen, HRESULT& hr, CString &_Error);

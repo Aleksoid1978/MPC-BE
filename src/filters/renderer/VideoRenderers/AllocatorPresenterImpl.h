@@ -22,6 +22,10 @@
 
 #include "IAllocatorPresenter.h"
 #include <SubRenderIntf.h>
+#include <MediaOffset3D.h>
+#include <deque>
+#include <mutex>
+#include <vector>
 
 class CAllocatorPresenterImpl
 	: public CUnknown
@@ -56,6 +60,22 @@ protected:
 	CComPtr<ISubPicProvider>  m_pSubPicProvider;
 	CComPtr<ISubPicAllocator> m_pSubPicAllocator;
 	CComPtr<ISubPicQueue>     m_pSubPicQueue;
+
+	bool                       m_bMVC_Base_View_R_flag = false;
+	int                        m_nStereoOffsetInPixels = 4;
+	CComQIPtr<IAMStreamSelect> m_pSS;
+	int                        m_nCurrentSubtitlesStream = 0;
+	std::vector<int>           m_stereo_subtitle_offset_ids;
+	std::deque<MediaOffset3D>  m_mediaOffsetQueue;
+	std::mutex                 m_mutexOffsetQueue;
+	bool                       m_bStereoPropertyGet = false;
+
+	bool    ReadStereoProperties(IBaseFilter* pRenderer);
+	void    UpdateSubtitlesStream();
+	void    UpdateStereoProperties(IBaseFilter* pRenderer);
+	HRESULT AddMediaOffset3D(const BYTE* pData, size_t size);
+	void    ClearMediaOffsets();
+	int     GetStereoSubtitlesOffset(REFERENCE_TIME rtNow);
 
 	void InitMaxSubtitleTextureSize(const int maxWidth, const CSize& desktopSize);
 	HRESULT AlphaBltSubPic(const CRect& windowRect, const CRect& videoRect, int xOffsetInPixels = 0);

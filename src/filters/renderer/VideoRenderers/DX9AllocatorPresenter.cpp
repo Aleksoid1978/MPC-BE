@@ -1343,40 +1343,7 @@ STDMETHODIMP_(bool) CDX9AllocatorPresenter::Paint(bool fAll)
 
 	// paint subtitles on the backbuffer
 	if (m_bEnableSubPic) {
-		MediaOffset3D offset3D = { INVALID_TIME };
-		{
-			std::unique_lock<std::mutex> lock(m_mutexOffsetQueue);
-			if (!m_mediaOffsetQueue.empty()) {
-				auto selected = m_mediaOffsetQueue.begin();
-				for (auto it = m_mediaOffsetQueue.begin(); it != m_mediaOffsetQueue.end(); ++it) {
-					if (it->timestamp > m_rtNow) {
-						break;
-					}
-
-					offset3D = *it;
-					selected = it;
-				}
-				m_mediaOffsetQueue.erase(m_mediaOffsetQueue.begin(), ++selected);
-			}
-		}
-
-		int xOffsetInPixels = 0;
-		if (m_Stereo3DSets.iMode == SUBPIC_STEREO_SIDEBYSIDE
-				|| m_Stereo3DSets.iMode == SUBPIC_STEREO_TOPANDBOTTOM
-				|| m_Stereo3DSets.iTransform == STEREO3D_HalfOverUnder_to_Interlace) {
-			if (offset3D.timestamp != INVALID_TIME) {
-				int idx = m_nCurrentSubtitlesStream;
-				if (!m_stereo_subtitle_offset_ids.empty() && (size_t)m_nCurrentSubtitlesStream < m_stereo_subtitle_offset_ids.size()) {
-					idx = m_stereo_subtitle_offset_ids[m_nCurrentSubtitlesStream];
-				}
-				if (idx < offset3D.offset.offset_count && offset3D.offset.offset[idx]) {
-					m_nStereoOffsetInPixels = offset3D.offset.offset[idx];
-				}
-			}
-
-			xOffsetInPixels = (m_bMVC_Base_View_R_flag != m_Stereo3DSets.bSwapLR) ? -m_nStereoOffsetInPixels : m_nStereoOffsetInPixels;
-		}
-		AlphaBltSubPic(rSrcPri, rDstVid, xOffsetInPixels);
+		AlphaBltSubPic(rSrcPri, rDstVid, GetStereoSubtitlesOffset(m_rtNow));
 	}
 
 	if (m_bAlphaBitmapEnable && m_pAlphaBitmapTexture) {
