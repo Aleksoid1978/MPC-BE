@@ -89,8 +89,7 @@ CPPageFileInfoRes::CPPageFileInfoRes(const CStringW& fn, IFilterGraph* pFG, CDPI
 					r.name = name;
 					r.desc = desc;
 					r.mime = mime;
-					r.data.resize(len);
-					memcpy(r.data.data(), pData, r.data.size());
+					r.data.assign(pData, pData + len);
 					CoTaskMemFree(pData);
 					m_resources.emplace_back(r);
 				}

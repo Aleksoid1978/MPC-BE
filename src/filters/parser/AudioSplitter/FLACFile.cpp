@@ -288,8 +288,7 @@ void CFLACFile::UpdateFromMetadata(void* pBuffer)
 				cover.desc = AltUTF8ToWStr((char*)pic.description);
 			}
 			cover.mime = pic.mime_type;
-			cover.picture.resize(pic.data_length);
-			memcpy(cover.picture.data(), pic.data, pic.data_length);
+			cover.picture.assign(pic.data, pic.data + pic.data_length);
 			m_covers.emplace_back(cover);
 		}
 	} else if (pMetadata->type == FLAC__METADATA_TYPE_CUESHEET) {
