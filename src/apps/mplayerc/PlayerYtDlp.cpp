@@ -901,7 +901,7 @@ UINT YT_DLP::GetVideo(
 			if (bHighFps && sel.fps > fmt.fps) {
 				break;
 			}
-			if (bHDR && sel.hdr > sel.hdr) {
+			if (bHDR && sel.hdr > fmt.hdr) {
 				break;
 			}
 			if (bHighBitrate && sel.bitrate > fmt.bitrate) {
