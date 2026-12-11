@@ -974,8 +974,7 @@ HRESULT CRealMediaSplitterOutputPin::DeliverPacket(std::unique_ptr<CPacket> p)
 
 			std::unique_ptr<segment> s(DNew segment);
 			s->offset = packetoffset;
-			s->data.resize(len2);
-			memcpy(s->data.data(), pIn, len2);
+			s->data.assign(pIn, pIn + len2);
 			m_segments.emplace_back(std::move(s));
 
 			pIn += len2;

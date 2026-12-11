@@ -1,6 +1,6 @@
 /*
  * (C) 2003-2006 Gabest
- * (C) 2006-2025 see Authors.txt
+ * (C) 2006-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -300,11 +300,10 @@ STDMETHODIMP IDSMResourceBagImpl::ResSet(DWORD iIndex, LPCWSTR pName, LPCWSTR pD
 	if (pMime) {
 		r.mime = pMime;
 	}
-	if (pData || len == 0) {
-		r.data.resize(len);
-		if (pData) {
-			memcpy(r.data.data(), pData, r.data.size());
-		}
+	if (pData && len) {
+		r.data.assign(pData, pData + len);
+	} else {
+		r.data.clear();
 	}
 	r.tag = tag;
 

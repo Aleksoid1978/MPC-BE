@@ -110,8 +110,7 @@ CPPageFileInfoRes::CPPageFileInfoRes(const CStringW& fn, IFilterGraph* pFG, CDPI
 					r.name = ID3v2PictureTypeToStr(wmpicture->bPictureType);
 					r.mime = wmpicture->pwszMIMEType;
 					r.desc = wmpicture->pwszDescription;
-					r.data.resize(wmpicture->dwDataLen);
-					memcpy(r.data.data(), wmpicture->pbData, wmpicture->dwDataLen);
+					r.data.assign(wmpicture->pbData, wmpicture->pbData + wmpicture->dwDataLen);
 					m_resources.emplace_back(r);
 				}
 			}

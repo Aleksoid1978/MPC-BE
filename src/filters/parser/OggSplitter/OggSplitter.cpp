@@ -1,6 +1,6 @@
 /*
  * (C) 2003-2006 Gabest
- * (C) 2006-2025 see Authors.txt
+ * (C) 2006-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -864,9 +864,7 @@ HRESULT COggSplitterOutputPin::UnpackPage(OggPage& page)
 			}
 
 			if (!m_lastPacketData.empty()) {
-				const size_t old_size = m_lastPacketData.size();
-				m_lastPacketData.resize(old_size + size);
-				memcpy(m_lastPacketData.data() + old_size, start, size);
+				m_lastPacketData.insert(m_lastPacketData.cend(), start, start + size);
 
 				HandlePacket(page.m_hdr.bitstream_serial_number, m_lastPacketData.data(), m_lastPacketData.size());
 				m_lastPacketData.clear();
@@ -880,9 +878,7 @@ HRESULT COggSplitterOutputPin::UnpackPage(OggPage& page)
 	}
 
 	if (size) {
-		const size_t old_size = m_lastPacketData.size();
-		m_lastPacketData.resize(old_size + size);
-		memcpy(m_lastPacketData.data() + old_size, start, size);
+		m_lastPacketData.insert(m_lastPacketData.cend(), start, start + size);
 	}
 
 	return S_OK;
