@@ -303,7 +303,8 @@ namespace GothSync
 		public IEVRTrustedVideoPlugin,
 		public ISyncClockAdviser,
 		public ID3DFullscreenControl,
-		public IPlaybackNotify
+		public IPlaybackNotify,
+		public IMediaSideData
 	{
 	private:
 		HMODULE m_hDxva2Lib = nullptr;
@@ -413,6 +414,10 @@ namespace GothSync
 
 		// IPlaybackNotify
 		STDMETHODIMP Stop();
+
+		// IMediaSideData
+		STDMETHODIMP SetSideData(GUID guidType, const BYTE* pData, size_t size);
+		STDMETHODIMP GetSideData(GUID guidType, const BYTE** pData, size_t* pSize);
 
 	protected:
 		void OnResetDevice();

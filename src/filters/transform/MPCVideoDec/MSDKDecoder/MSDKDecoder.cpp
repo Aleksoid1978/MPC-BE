@@ -474,7 +474,8 @@ void CMSDKDecoder::GetOffsetSideData(IMediaSample* pSample, mfxU64 timestamp, co
     CComPtr<IMediaSideData> pMediaSideData;
     if (SUCCEEDED(pSample->QueryInterface(&pMediaSideData))) {
       pMediaSideData->SetSideData(IID_MediaSideData3DOffset, (const BYTE*)&offset, sizeof(offset));
-    } else if (m_pMediaSideData) {
+    }
+    if (m_pMediaSideData) {
       const MediaOffset3D offset3D = { sampletimestamp, offset };
       m_pMediaSideData->SetSideData(IID_MediaOffset3D, (const BYTE*)&offset3D, sizeof(offset3D));
     }

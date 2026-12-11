@@ -32,6 +32,7 @@ namespace DSObjects
 		: public CAllocatorPresenterImpl
 		, ISubRenderCallback4
 		, ISubRender11Callback
+		, IMediaSideData
 	{
 		CComPtr<IUnknown> m_pMPCVR;
 		bool m_bMPCVRFullscreenControl = false;
@@ -42,6 +43,10 @@ namespace DSObjects
 
 		DECLARE_IUNKNOWN
 		STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void** ppv) override;
+
+		// IMediaSideData
+		STDMETHODIMP SetSideData(GUID guidType, const BYTE* pData, size_t size) override;
+		STDMETHODIMP GetSideData(GUID guidType, const BYTE** pData, size_t* pSize) override;
 
 		// ISubRenderCallback
 		STDMETHODIMP SetDevice(IDirect3DDevice9* pD3DDev) override;
@@ -101,5 +106,6 @@ namespace DSObjects
 		STDMETHODIMP_(bool) IsRendering() override;
 		STDMETHODIMP_(void) SetStereo3DSettings(Stereo3DSettings* pStereo3DSets) override;
 		STDMETHODIMP_(void) SetExtraSettings(ExtraRendererSettings* pExtraSets) override;
+		STDMETHODIMP_(void) SetSubPicProvider(ISubPicProvider* pSubPicProvider) override;
 	};
 }

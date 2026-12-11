@@ -26,7 +26,7 @@
 
 namespace DSObjects
 {
-	class CmadVRAllocatorPresenter : public CAllocatorPresenterImpl, ISubRenderCallback4
+	class CmadVRAllocatorPresenter : public CAllocatorPresenterImpl, ISubRenderCallback4, IMediaSideData
 	{
 		CComPtr<IUnknown> m_pMVR;
 
@@ -36,6 +36,10 @@ namespace DSObjects
 
 		DECLARE_IUNKNOWN
 		STDMETHODIMP NonDelegatingQueryInterface(REFIID riid, void** ppv) override;
+
+		// IMediaSideData
+		STDMETHODIMP SetSideData(GUID guidType, const BYTE* pData, size_t size) override;
+		STDMETHODIMP GetSideData(GUID guidType, const BYTE** pData, size_t* pSize) override;
 
 		// ISubRenderCallback
 		STDMETHODIMP SetDevice(IDirect3DDevice9* pD3DDev) override;
@@ -81,5 +85,6 @@ namespace DSObjects
 		STDMETHODIMP ClearPixelShaders(int target) override;
 		STDMETHODIMP AddPixelShader(int target, LPCWSTR name, LPCSTR profile, LPCSTR sourceCode) override;
 		STDMETHODIMP_(bool) IsRendering() override;
+		STDMETHODIMP_(void) SetSubPicProvider(ISubPicProvider* pSubPicProvider) override;
 	};
 }

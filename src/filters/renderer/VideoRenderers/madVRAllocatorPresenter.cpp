@@ -54,6 +54,10 @@ CmadVRAllocatorPresenter::~CmadVRAllocatorPresenter()
 
 STDMETHODIMP CmadVRAllocatorPresenter::NonDelegatingQueryInterface(REFIID riid, void** ppv)
 {
+	if (riid == __uuidof(IMediaSideData)) {
+		return GetInterface((IMediaSideData*)this, ppv);
+	}
+
 	if (riid != IID_IUnknown && m_pMVR) {
 		if (SUCCEEDED(m_pMVR->QueryInterface(riid, ppv))) {
 			return S_OK;
@@ -136,11 +140,47 @@ HRESULT CmadVRAllocatorPresenter::RenderEx3(REFERENCE_TIME rtStart,
 		m_pSubPicQueue->SetFPS(m_fps);
 	}
 
+	const int stereoOffset = GetStereoSubtitlesOffset(rtStart);
+	if (!xOffsetInPixels) {
+		xOffsetInPixels = stereoOffset;
+	}
+
 	AlphaBltSubPic(viewportRect, croppedVideoRect, xOffsetInPixels);
 	return S_OK;
 }
 
+// IMediaSideData
+
+STDMETHODIMP CmadVRAllocatorPresenter::SetSideData(GUID guidType, const BYTE* pData, size_t size)
+{
+	if (guidType == IID_MediaOffset3D) {
+		return AddMediaOffset3D(pData, size);
+	}
+
+	if (CComQIPtr<IMediaSideData> pMediaSideData = m_pMVR.p) {
+		return pMediaSideData->SetSideData(guidType, pData, size);
+	}
+
+	return E_NOTIMPL;
+}
+
+STDMETHODIMP CmadVRAllocatorPresenter::GetSideData(GUID guidType, const BYTE** pData, size_t* pSize)
+{
+	if (CComQIPtr<IMediaSideData> pMediaSideData = m_pMVR.p) {
+		return pMediaSideData->GetSideData(guidType, pData, pSize);
+	}
+
+	return E_NOTIMPL;
+}
+
 // IAllocatorPresenter
+
+STDMETHODIMP_(void) CmadVRAllocatorPresenter::SetSubPicProvider(ISubPicProvider* pSubPicProvider)
+{
+	__super::SetSubPicProvider(pSubPicProvider);
+
+	UpdateStereoProperties(CComQIPtr<IBaseFilter>(m_pMVR.p));
+}
 
 STDMETHODIMP CmadVRAllocatorPresenter::CreateRenderer(IUnknown** ppRenderer)
 {

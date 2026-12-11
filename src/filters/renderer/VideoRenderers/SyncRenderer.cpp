@@ -1397,7 +1397,7 @@ STDMETHODIMP_(bool) CBaseAP::Paint(bool fAll)
 		}
 	}
 
-	AlphaBltSubPic(rDstPri, rDstVid);
+	AlphaBltSubPic(rDstPri, rDstVid, GetStereoSubtitlesOffset(m_rtNow));
 
 	if (m_ExtraSets.iDisplayStats) {
 		DrawStats();
@@ -2321,6 +2321,8 @@ STDMETHODIMP CSyncAP::NonDelegatingQueryInterface(REFIID riid, void** ppv)
 	//	hr = GetInterface((ID3DFullscreenControl*)this, ppv);
 	} else if (riid == __uuidof(IPlaybackNotify)) {
 		hr = GetInterface((IPlaybackNotify*)this, ppv);
+	} else if (riid == __uuidof(IMediaSideData)) {
+		hr = GetInterface((IMediaSideData*)this, ppv);
 	} else {
 		hr = __super::NonDelegatingQueryInterface(riid, ppv);
 	}
@@ -2332,6 +2334,16 @@ STDMETHODIMP CSyncAP::NonDelegatingQueryInterface(REFIID riid, void** ppv)
 STDMETHODIMP CSyncAP::OnClockStart(MFTIME hnsSystemTime,  LONGLONG llClockStartOffset)
 {
 	m_nRenderState = Started;
+
+	// The upstream filters are not asked in InitializeDevice(): it runs in the render thread
+	// while the thread connecting the pins waits for it with the upstream filter locked.
+	if (!m_bStereoPropertyGet && m_pOuterEVR) {
+		CComPtr<IBaseFilter> pBF;
+		m_pOuterEVR->QueryInterface(IID_PPV_ARGS(&pBF));
+		m_bStereoPropertyGet = ReadStereoProperties(pBF);
+	}
+	UpdateSubtitlesStream();
+
 	return S_OK;
 }
 
@@ -3475,6 +3487,7 @@ void CSyncAP::RenderThread()
 				}
 				pNewSample.Release();
 				FlushSamples();
+				ClearMediaOffsets();
 				m_bEvtFlush = false;
 				ResetEvent(m_hEvtFlush);
 				m_bPrerolled = false;
@@ -3861,6 +3874,22 @@ STDMETHODIMP CSyncAP::Stop()
 	}
 
 	return S_OK;
+}
+
+// IMediaSideData
+STDMETHODIMP CSyncAP::SetSideData(GUID guidType, const BYTE* pData, size_t size)
+{
+	CheckPointer(pData, E_POINTER);
+	if (guidType == IID_MediaOffset3D && size == sizeof(MediaOffset3D)) {
+		return AddMediaOffset3D(pData, size);
+	}
+
+	return E_FAIL;
+}
+
+STDMETHODIMP CSyncAP::GetSideData(GUID guidType, const BYTE** pData, size_t* pSize)
+{
+	return E_NOTIMPL;
 }
 
 //

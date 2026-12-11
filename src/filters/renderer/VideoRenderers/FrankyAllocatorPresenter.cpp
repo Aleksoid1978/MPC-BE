@@ -55,6 +55,10 @@ CFrankyAllocatorPresenter::~CFrankyAllocatorPresenter()
 
 STDMETHODIMP CFrankyAllocatorPresenter::NonDelegatingQueryInterface(REFIID riid, void** ppv)
 {
+	if (riid == __uuidof(IMediaSideData)) {
+		return GetInterface((IMediaSideData*)this, ppv);
+	}
+
 	if (riid != IID_IUnknown && m_pFrankyRenderer) {
 		if (SUCCEEDED(m_pFrankyRenderer->QueryInterface(riid, ppv))) {
 			return S_OK;
@@ -137,6 +141,11 @@ HRESULT CFrankyAllocatorPresenter::RenderEx3(REFERENCE_TIME rtStart,
 		m_pSubPicQueue->SetFPS(m_fps);
 	}
 
+	const int stereoOffset = GetStereoSubtitlesOffset(rtStart);
+	if (!xOffsetInPixels) {
+		xOffsetInPixels = stereoOffset;
+	}
+
 	return AlphaBltSubPic(viewportRect, croppedVideoRect, xOffsetInPixels);
 }
 
@@ -199,7 +208,38 @@ HRESULT CFrankyAllocatorPresenter::Render11(
 	return RenderEx3(rtStart, rtStop, atpf, croppedVideoRect, originalVideoRect, viewportRect, videoStretchFactor, xOffsetInPixels, flags);
 }
 
+// IMediaSideData
+
+STDMETHODIMP CFrankyAllocatorPresenter::SetSideData(GUID guidType, const BYTE* pData, size_t size)
+{
+	if (guidType == IID_MediaOffset3D) {
+		return AddMediaOffset3D(pData, size);
+	}
+
+	if (CComQIPtr<IMediaSideData> pMediaSideData = m_pFrankyRenderer.p) {
+		return pMediaSideData->SetSideData(guidType, pData, size);
+	}
+
+	return E_NOTIMPL;
+}
+
+STDMETHODIMP CFrankyAllocatorPresenter::GetSideData(GUID guidType, const BYTE** pData, size_t* pSize)
+{
+	if (CComQIPtr<IMediaSideData> pMediaSideData = m_pFrankyRenderer.p) {
+		return pMediaSideData->GetSideData(guidType, pData, pSize);
+	}
+
+	return E_NOTIMPL;
+}
+
 // IAllocatorPresenter
+
+STDMETHODIMP_(void) CFrankyAllocatorPresenter::SetSubPicProvider(ISubPicProvider* pSubPicProvider)
+{
+	__super::SetSubPicProvider(pSubPicProvider);
+
+	UpdateStereoProperties(CComQIPtr<IBaseFilter>(m_pFrankyRenderer.p));
+}
 
 STDMETHODIMP CFrankyAllocatorPresenter::CreateRenderer(IUnknown** ppRenderer)
 {
@@ -466,6 +506,9 @@ STDMETHODIMP_(void) CFrankyAllocatorPresenter::SetStereo3DSettings(Stereo3DSetti
 			pIExFilterConfig->Flt_SetInt("stereo3dTransform", m_Stereo3DSets.iTransform);
 		}
 	}
+
+	// SetSubPicProvider() is not called when an external subtitle renderer is connected
+	UpdateStereoProperties(CComQIPtr<IBaseFilter>(m_pFrankyRenderer.p));
 }
 
 STDMETHODIMP_(void) CFrankyAllocatorPresenter::SetExtraSettings(ExtraRendererSettings* pExtraSets)
