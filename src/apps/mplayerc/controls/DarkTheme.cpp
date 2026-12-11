@@ -986,7 +986,7 @@ namespace DarkTheme
 
 		int OwnerBorderDpi(HWND h) {
 			const UINT dpi = DpiForWindow(h);
-			return dpi ? static_cast<int>(dpi) : 96;
+			return static_cast<int>(dpi);
 		}
 
 		int PhysBorder(HWND h, int logical) { // reserve width == stroke-band width, per-DPI
@@ -1295,7 +1295,7 @@ namespace DarkTheme
 
 						// Drop-down arrow, in its own button-width strip on the right.
 						const UINT dpi = DpiForWindow(h);
-						const int btnW = SystemMetricsForDpi(SM_CXVSCROLL, dpi ? dpi : 96);
+						const int btnW = SystemMetricsForDpi(SM_CXVSCROLL, dpi);
 						CRect rcBtn(rc.right - btnW, rc.top, rc.right, rc.bottom);
 						DrawArrow(CDC::FromHandle(mem), rcBtn, false,
 							disabled ? RGB(110, 115, 120) : RGB(170, 175, 180));
@@ -1469,8 +1469,8 @@ namespace DarkTheme
 					::DeleteObject(bg);
 					// Dots on the bottom-right diagonal, like the classic grip: rows of 1, 2 and 3.
 					const UINT dpi = DpiForWindow(hWnd);
-					const int step = ::MulDiv(4, dpi ? dpi : 96, 96);
-					const int dot  = ::MulDiv(2, dpi ? dpi : 96, 96);
+					const int step = ::MulDiv(4, dpi, 96);
+					const int dot  = ::MulDiv(2, dpi, 96);
 					HBRUSH dotBrush = ::CreateSolidBrush(Shade(FaceColor(), 55));
 					for (int row = 1; row <= 3; ++row) {
 						for (int col = 1; col <= row; ++col) {
