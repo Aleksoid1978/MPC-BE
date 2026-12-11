@@ -1,6 +1,6 @@
 /*
  * (C) 2003-2006 Gabest
- * (C) 2006-2025 see Authors.txt
+ * (C) 2006-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -1003,8 +1003,8 @@ HRESULT CMatroskaMuxerInputPin::CompleteConnect(IPin* pPin)
 			m_pTE->a.BitDepth.Set(wfe->wBitsPerSample);
 
 			if (wfe->cbSize) {
-				m_pTE->CodecPrivate.resize(wfe->cbSize);
-				memcpy(m_pTE->CodecPrivate, m_mt.pbFormat + sizeof(WAVEFORMATEX), wfe->cbSize);
+				BYTE* pExtra = m_mt.pbFormat + sizeof(WAVEFORMATEX);
+				m_pTE->CodecPrivate.assign(pExtra, pExtra + wfe->cbSize);
 			}
 
 			hr = S_OK;
@@ -1241,8 +1241,7 @@ STDMETHODIMP CMatroskaMuxerInputPin::Receive(IMediaSample* pSample)
 
 	if (m_mt.subtype == MEDIASUBTYPE_Vorbis && m_pVorbisHdrs.size() < 3) {
 		std::unique_ptr<CBinary> data(DNew CBinary(0));
-		data->resize(inputLen);
-		memcpy(data->data(), pData, inputLen);
+		data->assign(pData, pData + inputLen);
 		m_pVorbisHdrs.emplace_back(std::move(data));
 
 		if (m_pVorbisHdrs.size() == 3) {
@@ -1304,8 +1303,7 @@ STDMETHODIMP CMatroskaMuxerInputPin::Receive(IMediaSample* pSample)
 	}
 
 	std::unique_ptr<CBinary> data(DNew CBinary(0));
-	data->resize(inputLen);
-	memcpy(data->data(), pData, inputLen);
+	data->assign(pData, pData + inputLen);
 	b->Block.BlockData.emplace_back(std::move(data));
 
 	CAutoLock cAutoLock2(&m_csQueue);

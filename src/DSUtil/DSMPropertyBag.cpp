@@ -212,8 +212,7 @@ CDSMResource::CDSMResource(LPCWSTR name, LPCWSTR desc, LPCWSTR mime, BYTE* pData
 	this->name = name;
 	this->desc = desc;
 	this->mime = mime;
-	data.resize(len);
-	memcpy(data.data(), pData, data.size());
+	data.assign(pData, pData + len);
 	this->tag = tag;
 
 	CAutoLock cAutoLock(&m_csResources);

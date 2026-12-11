@@ -1,6 +1,6 @@
 /*
  * (C) 2003-2006 Gabest
- * (C) 2006-2025 see Authors.txt
+ * (C) 2006-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -153,9 +153,7 @@ STDMETHODIMP CShockwaveGraph::RenderFile(LPCWSTR lpcwstrFile, LPCWSTR lpcwstrPla
 								inflateEnd(&d_stream);
 
 								if (dst) {
-									DecompData.resize(d_stream.total_out);
-									memcpy(DecompData.data(), dst, DecompData.size());
-
+									DecompData.assign(dst, dst + d_stream.total_out);
 									free(dst);
 								}
 

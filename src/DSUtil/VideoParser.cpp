@@ -1,5 +1,5 @@
 /*
- * (C) 2012-2025 see Authors.txt
+ * (C) 2012-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -1540,7 +1540,6 @@ namespace AV1Parser {
 		if (seq && b_frame_found) {
 			auto ret = ParseSequenceHeader(seq_params, seq, seq_size);
 			if (ret) {
-				obu_sequence_header.resize(seq_obu_size);
 				obu_sequence_header.assign(seq_obu, seq_obu + seq_obu_size);
 				return ret;
 			}

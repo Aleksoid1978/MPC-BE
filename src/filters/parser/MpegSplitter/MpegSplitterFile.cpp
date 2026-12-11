@@ -1,6 +1,6 @@
 /*
  * (C) 2003-2006 Gabest
- * (C) 2006-2025 see Authors.txt
+ * (C) 2006-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -2351,8 +2351,7 @@ void CMpegSplitterFile::ReadPMT(std::vector<BYTE>& pData, const WORD pid)
 									if (channel_config_code >= 0 && channel_config_code <= 0x8) {
 										std::vector<BYTE>& extradata = _streamData.pmt.extraData;
 										if (extradata.size() != sizeof(opus_default_extradata)) {
-											extradata.resize(sizeof(opus_default_extradata));
-											memcpy(extradata.data(), &opus_default_extradata, sizeof(opus_default_extradata));
+											extradata.assign(&opus_default_extradata[0], &opus_default_extradata[0] + sizeof(opus_default_extradata));
 
 											const int channels = channel_config_code ? channel_config_code : 2;
 											extradata[9]  = channels;

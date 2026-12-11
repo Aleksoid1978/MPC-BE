@@ -2431,9 +2431,7 @@ bool CMP4SplitterFilter::DemuxLoop()
 				p->SetData(data.GetData(), data.GetDataSize());
 
 				while (duration < 500000 && AP4_SUCCEEDED(track->ReadSample(pNext->second.index + 1, sample, data))) {
-					size_t size = p->size();
-					p->resize(size + data.GetDataSize());
-					memcpy(p->data() + size, data.GetData(), data.GetDataSize());
+					p->insert(p->cend(), data.GetData(), data.GetData() + data.GetDataSize());
 
 					p->rtStop = RescaleI64x32(sample.GetCts() + sample.GetDuration(), UNITS, track->GetMediaTimeScale());
 

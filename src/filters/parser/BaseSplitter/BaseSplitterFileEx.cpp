@@ -1465,8 +1465,7 @@ bool CBaseSplitterFileEx::Read(avchdr& h, std::vector<BYTE>& pData, CMediaType* 
 							}
 
 							auto& data = nalu_data[idx];
-							data.resize(Nalu.GetLength());
-							memcpy(data.data(), Nalu.GetNALBuffer(), Nalu.GetLength());
+							data.assign(Nalu.GetNALBuffer(), Nalu.GetNALBuffer() + Nalu.GetLength());
 					}
 				}
 			} else {
@@ -1636,8 +1635,7 @@ bool CBaseSplitterFileEx::Read(hevchdr& h, std::vector<BYTE>& pData, CMediaType*
 							}
 
 							auto& data = nalu_data[nalu_type - NALU_TYPE_HEVC_VPS];
-							data.resize(Nalu.GetLength());
-							memcpy(data.data(), Nalu.GetNALBuffer(), Nalu.GetLength());
+							data.assign(Nalu.GetNALBuffer(), Nalu.GetNALBuffer() + Nalu.GetLength());
 					}
 				}
 			}
@@ -1698,8 +1696,7 @@ bool CBaseSplitterFileEx::Read(hevchdr& h, int len, std::vector<BYTE>& pData, CM
 			return false;
 		}
 
-		pData.resize(len);
-		memcpy(pData.data(), m_tmpBuffer.Data(), len);
+		pData.assign(m_tmpBuffer.Data(), m_tmpBuffer.Data() + len);
 	} else {
 		const size_t dataLen = pData.size();
 		pData.resize(dataLen + len);
@@ -1772,8 +1769,7 @@ bool CBaseSplitterFileEx::Read(vvchdr& h, std::vector<BYTE>& pData, CMediaType* 
 
 				if (pmt) {
 					auto& data = nalu_data[nalu_type - NALU_TYPE_VVC_SPS];
-					data.resize(Nalu.GetLength());
-					memcpy(data.data(), Nalu.GetNALBuffer(), Nalu.GetLength());
+					data.assign(Nalu.GetNALBuffer(), Nalu.GetNALBuffer() + Nalu.GetLength());
 				}
 		}
 	}
@@ -1842,8 +1838,7 @@ bool CBaseSplitterFileEx::Read(vvchdr& h, int len, std::vector<BYTE>& pData, CMe
 			return false;
 		}
 
-		pData.resize(len);
-		memcpy(pData.data(), m_tmpBuffer.Data(), len);
+		pData.assign(m_tmpBuffer.Data(), m_tmpBuffer.Data() + len);
 	} else {
 		const size_t dataLen = pData.size();
 		pData.resize(dataLen + len);

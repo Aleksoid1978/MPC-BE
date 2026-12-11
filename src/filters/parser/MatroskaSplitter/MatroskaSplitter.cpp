@@ -513,8 +513,8 @@ HRESULT CMatroskaSplitterFilter::CreateOutputs(IAsyncReader* pAsyncReader)
 						mts.push_back(mt);
 
 						std::vector<BYTE> buf;
-						buf.resize(len);
-						memcpy(buf.data(), seqhdr, len);
+						buf.assign(seqhdr, seqhdr + len);
+
 						CBaseSplitterFileEx::seqhdr h;
 						if (m_pFile->CBaseSplitterFileEx::Read(h, buf)) {
 							codecAvgTimePerFrame = h.hdr.ifps;

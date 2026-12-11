@@ -1,5 +1,5 @@
 /*
- * (C) 2014-2022 see Authors.txt
+ * (C) 2014-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -155,8 +155,7 @@ HRESULT CAC3Encoder::Encode(std::vector<float>& BuffIn, std::vector<BYTE>& BuffO
 		return E_FAIL;
 	}
 	if (got_packet) {
-		BuffOut.resize(m_pPacket->size);
-		memcpy(BuffOut.data(), m_pPacket->data, m_pPacket->size);
+		BuffOut.assign(m_pPacket->data, m_pPacket->data + m_pPacket->size);
 	}
 	av_packet_unref(m_pPacket);
 

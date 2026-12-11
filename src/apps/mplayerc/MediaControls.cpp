@@ -221,8 +221,7 @@ bool CMediaControls::Update()
 		if (imageData.empty() && m_pMainFrame->m_YtDlp.DownloadThumbnail()) {
 			auto pThumb = m_pMainFrame->m_YtDlp.GetThumbnail();
 			if (pThumb) {
-				imageData.resize(pThumb->data.Bytes());
-				memcpy(imageData.data(), pThumb->data.Data(), pThumb->data.Bytes());
+				imageData.assign(pThumb->data.Data(), pThumb->data.Data() + pThumb->data.Bytes());
 			}
 		}
 

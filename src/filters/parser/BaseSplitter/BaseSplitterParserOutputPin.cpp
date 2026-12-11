@@ -1,6 +1,6 @@
 /*
  * (C) 2003-2006 Gabest
- * (C) 2006-2024 see Authors.txt
+ * (C) 2006-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -415,12 +415,11 @@ HRESULT CBaseSplitterParserOutputPin::ParseAnnexB(std::unique_ptr<CPacket>& p, b
 					dwNalLength = _byteswap_ulong(dwNalLength);
 					const UINT dwSize = sizeof(dwNalLength);
 
-					p3->resize(Nalu.GetDataLength() + dwSize);
+					p3->resize(dwSize + Nalu.GetDataLength());
 					memcpy(p3->data(), &dwNalLength, dwSize);
 					memcpy(p3->data() + dwSize, Nalu.GetDataBuffer(), Nalu.GetDataLength());
 				} else {
-					p3->resize(Nalu.GetLength());
-					memcpy(p3->data(), Nalu.GetNALBuffer(), Nalu.GetLength());
+					p3->assign(Nalu.GetNALBuffer(), Nalu.GetNALBuffer() + Nalu.GetLength());
 				}
 
 				if (p2 == nullptr) {
