@@ -83,60 +83,91 @@
     VP9_IDCT4_1D_FINALIZE
 %endmacro
 
+; Four inputs and outputs in the low halves of m0-m3.
 %macro VP9_IADST4_1D 0
-    movq2dq           xmm0, m0
-    movq2dq           xmm1, m1
-    movq2dq           xmm2, m2
-    movq2dq           xmm3, m3
+    ; Keep the out2 precursor separate from the row inputs.
 %if cpuflag(ssse3)
-    paddw               m3, m0
+    paddw               m7, m3, m0
+    psubw               m7, m7, m2
 %endif
-    punpcklwd         xmm0, xmm1
-    punpcklwd         xmm2, xmm3
-    pmaddwd           xmm1, xmm0, [pw_5283_13377]
-    pmaddwd           xmm4, xmm0, [pw_9929_13377]
+    punpcklwd           m0, m1
+    punpcklwd           m2, m3
+    pmaddwd             m1, m0, [pw_5283_13377]
+    pmaddwd             m4, m0, [pw_9929_13377]
 %if notcpuflag(ssse3)
-    pmaddwd           xmm6, xmm0, [pw_13377_0]
+    pmaddwd             m6, m0, [pw_13377_0]
 %endif
-    pmaddwd           xmm0, [pw_15212_m13377]
-    pmaddwd           xmm3, xmm2, [pw_15212_9929]
+    pmaddwd             m0, [pw_15212_m13377]
+    pmaddwd             m3, m2, [pw_15212_9929]
 %if notcpuflag(ssse3)
-    pmaddwd           xmm7, xmm2, [pw_m13377_13377]
+    pmaddwd             m7, m2, [pw_m13377_13377]
 %endif
-    pmaddwd           xmm2, [pw_m5283_m15212]
+    pmaddwd             m2, [pw_m5283_m15212]
+%if notcpuflag(ssse3)
+    paddd               m6, m7
+%endif
+    paddd               m0, m2
+    paddd               m3, m5
+    paddd               m2, m5
+%if notcpuflag(ssse3)
+    paddd               m6, m5
+%endif
+    paddd               m1, m3
+    paddd               m0, m3
+    paddd               m4, m2
+    psrad               m1, 14
+    psrad               m0, 14
+    psrad               m4, 14
 %if cpuflag(ssse3)
-    psubw               m3, m2
+    pmulhrsw            m7, [pw_13377x2]        ; out2
 %else
-    paddd             xmm6, xmm7
+    psrad               m6, 14
 %endif
-    paddd             xmm0, xmm2
-    paddd             xmm3, xmm5
-    paddd             xmm2, xmm5
+    packssdw            m0, m0
+    packssdw            m1, m1
+    packssdw            m4, m4
 %if notcpuflag(ssse3)
-    paddd             xmm6, xmm5
+    packssdw            m6, m6
 %endif
-    paddd             xmm1, xmm3
-    paddd             xmm0, xmm3
-    paddd             xmm4, xmm2
-    psrad             xmm1, 14
-    psrad             xmm0, 14
-    psrad             xmm4, 14
+    ; Rename the output registers in place.
+    SWAP                 0, 1, 4, 3
 %if cpuflag(ssse3)
-    pmulhrsw            m3, [pw_13377x2]        ; out2
+    SWAP                 2, 7
 %else
-    psrad             xmm6, 14
+    SWAP                 2, 6
 %endif
-    packssdw          xmm0, xmm0
-    packssdw          xmm1, xmm1
-    packssdw          xmm4, xmm4
-%if notcpuflag(ssse3)
-    packssdw          xmm6, xmm6
+%endmacro
+
+; Transpose a 4x4 block of words in the low halves of four XMM registers.
+; The high halves of the outputs are unspecified.
+%macro TRANSPOSE4x4W_NARROW 5 ; a, b, c, d, tmp
+    punpcklwd           m%5, m%1, m%2           ; [r0|r1] interleaved
+    punpcklwd           m%2, m%3, m%4           ; [r2|r3] interleaved
+    punpckldq           m%1, m%5, m%2           ; [col0|col1]
+    punpckhdq           m%3, m%5, m%2           ; [col2|col3]
+    movhlps             m%2, m%1                ; col1
+    movhlps             m%4, m%3                ; col3
+%endmacro
+
+; The IDCT and IADST passes take their rounding constant in m7 and m5,
+; respectively. The IADST clobbers m7 and the IDCT clobbers m5.
+%macro VP9_IADST4_2D 2 ; first pass, second pass
+%if cpuflag(ssse3)
+%ifnidn %1%2, IADST4IADST4
+    mova                m6, [pw_11585x2]
 %endif
-    movdq2q             m0, xmm0                ; out3
-    movdq2q             m1, xmm1                ; out0
-    movdq2q             m2, xmm4                ; out1
-%if notcpuflag(ssse3)
-    movdq2q             m3, xmm6                ; out2
 %endif
-    SWAP                 0, 1, 2, 3
+%ifidn %1, IDCT4
+    mova                m7, [pd_8192]
+%else
+    mova                m5, [pd_8192]
+%endif
+    VP9_%1_1D
+    TRANSPOSE4x4W_NARROW 0, 1, 2, 3, 4
+%ifidn %2, IDCT4
+    mova                m7, m5
+%elifidn %1, IDCT4
+    mova                m5, [pd_8192]
+%endif
+    VP9_%2_1D
 %endmacro

@@ -332,10 +332,12 @@ static int discard_samples(AVCodecContext *avctx, AVFrame *frame, int64_t *disca
     side = av_frame_get_side_data(frame, AV_FRAME_DATA_SKIP_SAMPLES);
     if (side && side->size >= 10) {
         int skip_samples = AV_RL32(side->data);
+        int skip_rate = ffcodec(avctx->codec)->caps_internal & FF_CODEC_CAP_FRAME_RATE_SKIP ?
+                        frame->sample_rate : avctx->sample_rate;
         if (skip_samples)
-            avci->skip_samples = av_rescale(skip_samples, frame->sample_rate, avctx->sample_rate);
+            avci->skip_samples = av_rescale(skip_samples, frame->sample_rate, skip_rate);
         avci->skip_samples = FFMAX(0, avci->skip_samples);
-        discard_padding = av_rescale(AV_RL32(side->data + 4), frame->sample_rate, avctx->sample_rate);
+        discard_padding = av_rescale(AV_RL32(side->data + 4), frame->sample_rate, skip_rate);
         av_log(avctx, AV_LOG_DEBUG, "skip %d / discard %d samples due to side data\n",
                avci->skip_samples, (int)discard_padding);
         skip_reason = AV_RL8(side->data + 8);
@@ -373,7 +375,7 @@ static int discard_samples(AVCodecContext *avctx, AVFrame *frame, int64_t *disca
             return AVERROR(EAGAIN);
         } else {
             av_samples_copy(frame->extended_data, frame->extended_data, 0, avci->skip_samples,
-                            frame->nb_samples - avci->skip_samples, avctx->ch_layout.nb_channels, frame->format);
+                            frame->nb_samples - avci->skip_samples, frame->ch_layout.nb_channels, frame->format);
             if (avctx->pkt_timebase.num && frame->sample_rate) {
                 int64_t diff_ts = av_rescale_q(avci->skip_samples,
                                                (AVRational){1, frame->sample_rate},
@@ -472,6 +474,20 @@ static inline int decode_simple_internal(AVCodecContext *avctx, AVFrame *frame, 
                           ? AVERROR(EAGAIN)
                           : 0;
     } else if (avctx->codec->type == AVMEDIA_TYPE_AUDIO) {
+        AVFrameSideData *sd = got_frame ?
+            av_frame_get_side_data(frame, AV_FRAME_DATA_SKIP_SAMPLES) : NULL;
+
+        /* The leading skip is already attached to this frame. */
+        if (sd && sd->size >= 10 && consumed >= 0 && consumed < pkt->size) {
+            size_t size;
+            uint8_t *skip = av_packet_get_side_data(avci->last_pkt_props,
+                                                    AV_PKT_DATA_SKIP_SAMPLES, &size);
+            if (skip && size >= 10)
+                AV_WL32(skip, 0);
+            /* A delayed frame may belong to an earlier packet. */
+            if (!(codec->p.capabilities & AV_CODEC_CAP_DELAY))
+                AV_WL32(sd->data + 4, 0);
+        }
         ret =  !got_frame ? AVERROR(EAGAIN)
                           : discard_samples(avctx, frame, discarded_samples);
     } else
@@ -516,6 +532,9 @@ static inline int decode_simple_internal(AVCodecContext *avctx, AVFrame *frame, 
     if (consumed >= pkt->size || ret < 0) {
         av_packet_unref(pkt);
     } else {
+        /* A shrinking packet bounds the work of receiving skipped frames. */
+        if (consumed > 0)
+            *discarded_samples = 0;
         pkt->data                += consumed;
         pkt->size                -= consumed;
         pkt->pts                  = AV_NOPTS_VALUE;
@@ -620,7 +639,10 @@ static int decode_simple_receive_frame(AVCodecContext *avctx, AVFrame *frame)
     int64_t discarded_samples = 0;
 
     while (!frame->buf[0]) {
-        if (discarded_samples > avctx->max_samples)
+        /* Yield only when the caller can send another packet. */
+        if (discarded_samples > avctx->max_samples &&
+            !decode_ctx(avctx->internal)->draining_started &&
+            AVPACKET_IS_EMPTY(avctx->internal->buffer_pkt))
             return AVERROR(EAGAIN);
         ret = decode_simple_internal(avctx, frame, &discarded_samples);
         if (ret < 0)

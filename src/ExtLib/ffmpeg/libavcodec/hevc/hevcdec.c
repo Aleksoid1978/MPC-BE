@@ -2928,10 +2928,6 @@ static int hls_decode_entry_wpp(AVCodecContext *avctx, void *hevc_lclist,
     lc->sub.size   = lc->sh->size[ctb_row];
     lc->sub.opened = 0;
 
-    /* Slices starting mid-row skip the initialization below */
-    if (ctb_row)
-        ff_init_cabac_decoder(&lc->sub.cc, lc->sub.data, lc->sub.size);
-
     while(more_data && ctb_addr_ts < sps->ctb_size) {
         int x_ctb = (ctb_addr_rs % sps->ctb_width) << sps->log2_ctb_size;
         int y_ctb = (ctb_addr_rs / sps->ctb_width) << sps->log2_ctb_size;
@@ -3246,9 +3242,11 @@ static int decode_tiles_row_major(HEVCContext *s, const HEVCLayerContext *l,
 
         bind_slice_ctx(lc, t->seg->sh, t->seg->rpl, t->seg->collocated_ref);
 
-        if (enter)
+        if (enter) {
             substream_load(&lc->sub, t->seg->data, t->seg->size,
                            t->seg->qp_y_seed);
+            lc->sub.qPy_pred = t->seg->sh->slice_qp;
+        }
 
         ret = decode_ctb(s, l, lc, rs);
         if (ret < 0)
@@ -3899,7 +3897,7 @@ static int decode_slice_data(HEVCContext *s, const HEVCLayerContext *l,
     if (ff_decode_skip_all_pixels(s->avctx))
         return 0;
 
-    if (s->avctx->profile == AV_PROFILE_HEVC_SCC) {
+    if (s->avctx->profile == AV_PROFILE_HEVC_SCC || pps->pps_curr_pic_ref_enabled_flag) {
         av_log(s->avctx, AV_LOG_ERROR,
                "SCC profile is not yet implemented in hevc native decoder.\n");
         return AVERROR_PATCHWELCOME;
@@ -3918,6 +3916,8 @@ static int decode_slice_data(HEVCContext *s, const HEVCLayerContext *l,
     bind_current_slice(s, &s->local_ctx[0]);
 
     s->local_ctx[0].sub.first_qp_group = !s->sh.dependent_slice_segment_flag;
+    if (!s->sh.dependent_slice_segment_flag)
+        s->local_ctx[0].sub.qPy_pred = s->sh.slice_qp;
 
     if (!pps->cu_qp_delta_enabled_flag)
         s->local_ctx[0].sub.qp_y = s->sh.slice_qp;
@@ -3927,6 +3927,7 @@ static int decode_slice_data(HEVCContext *s, const HEVCLayerContext *l,
 
     if (s->avctx->active_thread_type == FF_THREAD_SLICE  &&
         s->sh.num_entry_point_offsets > 0                &&
+        s->sh.slice_ctb_addr_rs % pps->sps->ctb_width == 0 &&
         pps->num_tile_rows == 1 && pps->num_tile_columns == 1)
         return hls_slice_data_wpp(s, nal);
 

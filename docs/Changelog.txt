@@ -23,7 +23,7 @@ Updated Italian translation (by mapi68).
 
 Updated libraries:
 	dav1d 1.5.5;
-	ffmpeg n9.2-dev-1543-g1341bdaf77.
+	ffmpeg n9.2-dev-1861-ga50110f517.
 
 
 1.9.3 - 2026-11-05

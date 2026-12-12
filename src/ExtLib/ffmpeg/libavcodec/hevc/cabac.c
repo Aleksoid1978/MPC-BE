@@ -971,7 +971,7 @@ static int cabac_bypass_bits(CABACContext *c, int n)
             bytestream += CABAC_BITS / 8;
     }
 
-    if (x < r << n) {
+    if (n <= CABAC_BITS && x < r << n) {
         c->low = x % r;
         c->bytestream = bytestream;
         return x / r;
@@ -1503,7 +1503,7 @@ void ff_hevc_hls_residual_coding(HEVCLocalContext *lc, const HEVCPPS *pps,
 
                         trans_coeff_level += last_coeff_abs_level_remaining;
                         if (trans_coeff_level > (3 << c_rice_param))
-                            c_rice_param = sps->persistent_rice_adaptation_enabled ? c_rice_param + 1 : FFMIN(c_rice_param + 1, 4);
+                            c_rice_param = FFMIN(c_rice_param + 1, sps->persistent_rice_adaptation_enabled ? 16 + 6 : 4);
                         if (sps->persistent_rice_adaptation_enabled && !rice_init) {
                             int c_rice_p_init = lc->sub.stat_coeff[sb_type] / 4;
                             if (last_coeff_abs_level_remaining >= (3 << c_rice_p_init))
@@ -1519,7 +1519,7 @@ void ff_hevc_hls_residual_coding(HEVCLocalContext *lc, const HEVCPPS *pps,
 
                     trans_coeff_level = 1 + last_coeff_abs_level_remaining;
                     if (trans_coeff_level > (3 << c_rice_param))
-                        c_rice_param = sps->persistent_rice_adaptation_enabled ? c_rice_param + 1 : FFMIN(c_rice_param + 1, 4);
+                        c_rice_param = FFMIN(c_rice_param + 1, sps->persistent_rice_adaptation_enabled ? 16 + 6 : 4);
                     if (sps->persistent_rice_adaptation_enabled && !rice_init) {
                         int c_rice_p_init = lc->sub.stat_coeff[sb_type] / 4;
                         if (last_coeff_abs_level_remaining >= (3 << c_rice_p_init))

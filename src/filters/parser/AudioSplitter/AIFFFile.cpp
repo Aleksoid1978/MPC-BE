@@ -199,11 +199,11 @@ HRESULT CAIFFFile::ReadCommonTag(const DWORD chunk_size)
 	m_nAvgBytesPerSec = m_samplerate * m_block_align;
 
 	if (m_version == AIFF_C_VERSION1) {
-		if (chunk_size < 18+4 || m_pFile->ByteRead(&data, 4) != S_OK) {
+		uint32_t fourcc;
+		if (chunk_size < 18+4 || m_pFile->ByteRead(&fourcc, sizeof(fourcc)) != S_OK) {
 			return E_FAIL;
 		};
 
-		uint32_t fourcc = GETU32(&data);
 		switch (fourcc) {
 		case FCC('NONE'):
 		case FCC('raw '):

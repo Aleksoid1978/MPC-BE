@@ -116,17 +116,19 @@ times 576 db 8
 
 SECTION .text
 
+; Only used by the 4x4 functions below, whose rows are 4 pixels wide:
+; load and store 8 bytes, not 16.
 %macro VP9_STORE_2X 6-7 dstq ; reg1, reg2, tmp1, tmp2, min, max, dst
-    mova               m%3, [%7]
-    mova               m%4, [%7+strideq]
+    movq               m%3, [%7]
+    movq               m%4, [%7+strideq]
     paddw              m%3, m%1
     paddw              m%4, m%2
     pmaxsw             m%3, m%5
     pmaxsw             m%4, m%5
     pminsw             m%3, m%6
     pminsw             m%4, m%6
-    mova              [%7], m%3
-    mova      [%7+strideq], m%4
+    movq              [%7], m%3
+    movq      [%7+strideq], m%4
 %endmacro
 
 %macro ZERO_BLOCK 4 ; mem, stride, nnzcpl, zero_reg
@@ -153,43 +155,38 @@ SECTION .text
 %macro IWHT4_FN 2 ; bpp, max
 cglobal vp9_iwht_iwht_4x4_add_%1, 3, 3, 8, dst, stride, block, eob
     mova                m7, [pw_%2]
-    mova                m0, [blockq+0*16+0]
-    mova                m1, [blockq+1*16+0]
+    ; Pack each row's four dwords with a full 16-byte load against a
+    ; zeroed register: packssdw packs four dwords per operand under
+    ; XMM, so split-half loads would interleave the row's second
+    ; half into the high half with zeros.
+    pxor                m4, m4
+    mova                m0, [blockq+0*16]
+    mova                m1, [blockq+1*16]
 %if %1 >= 12
-    mova                m4, [blockq+0*16+8]
-    mova                m5, [blockq+1*16+8]
     psrad               m0, 2
     psrad               m1, 2
-    psrad               m4, 2
-    psrad               m5, 2
+%endif
     packssdw            m0, m4
-    packssdw            m1, m5
-%else
-    packssdw            m0, [blockq+0*16+8]
-    packssdw            m1, [blockq+1*16+8]
+    packssdw            m1, m4
+%if %1 < 12
     psraw               m0, 2
     psraw               m1, 2
 %endif
-    mova                m2, [blockq+2*16+0]
-    mova                m3, [blockq+3*16+0]
+    mova                m2, [blockq+2*16]
+    mova                m3, [blockq+3*16]
 %if %1 >= 12
-    mova                m4, [blockq+2*16+8]
-    mova                m5, [blockq+3*16+8]
     psrad               m2, 2
     psrad               m3, 2
-    psrad               m4, 2
-    psrad               m5, 2
+%endif
     packssdw            m2, m4
-    packssdw            m3, m5
-%else
-    packssdw            m2, [blockq+2*16+8]
-    packssdw            m3, [blockq+3*16+8]
+    packssdw            m3, m4
+%if %1 < 12
     psraw               m2, 2
     psraw               m3, 2
 %endif
 
     VP9_IWHT4_1D
-    TRANSPOSE4x4W        0, 1, 2, 3, 4
+    TRANSPOSE4x4W_NARROW 0, 1, 2, 3, 4
     VP9_IWHT4_1D
 
     pxor                m6, m6
@@ -200,9 +197,8 @@ cglobal vp9_iwht_iwht_4x4_add_%1, 3, 3, 8, dst, stride, block, eob
     RET
 %endmacro
 
-INIT_MMX mmxext
+INIT_XMM sse2
 IWHT4_FN 10, 1023
-INIT_MMX mmxext
 IWHT4_FN 12, 4095
 
 %macro VP9_IDCT4_WRITEOUT 0
@@ -243,8 +239,8 @@ IWHT4_FN 12, 4095
 ; 4x4 coefficients are 5+depth+sign bits, so for 10bpp, everything still fits
 ; in 15+1 words without additional effort, since the coefficients are 15bpp.
 
-INIT_MMX ssse3
-cglobal vp9_idct_idct_4x4_add_10, 4, 4, 8, dst, stride, block, eob
+INIT_XMM ssse3
+cglobal vp9_idct_idct_4x4_add_10, 4, 4, 6, dst, stride, block, eob
     cmp               eobd, 1
     jg .idctfull
 
@@ -255,28 +251,36 @@ cglobal vp9_idct_idct_4x4_add_10, 4, 4, 8, dst, stride, block, eob
     mova                m5, [pw_11585x2]
     pmulhrsw            m0, m5
     pmulhrsw            m0, m5
-    pshufw              m0, m0, 0
+    pshuflw             m0, m0, 0
     mova                m5, [pw_1023]
     pmulhrsw            m0, [pw_2048]       ; (x*2048 + (1<<14))>>15 <=> (x+8)>>4
-    VP9_STORE_2X         0,  0,  6,  7,  4,  5
+    VP9_STORE_2X         0,  0,  1,  2,  4,  5
     lea               dstq, [dstq+2*strideq]
-    VP9_STORE_2X         0,  0,  6,  7,  4,  5
+    VP9_STORE_2X         0,  0,  1,  2,  4,  5
     RET
 
 .idctfull:
-    mova                m0, [blockq+0*16+0]
-    mova                m1, [blockq+1*16+0]
-    packssdw            m0, [blockq+0*16+8]
-    packssdw            m1, [blockq+1*16+8]
-    mova                m2, [blockq+2*16+0]
-    mova                m3, [blockq+3*16+0]
-    packssdw            m2, [blockq+2*16+8]
-    packssdw            m3, [blockq+3*16+8]
+%if WIN64
+    WIN64_SPILL_XMM      8
+%endif
+    ; Pack each row's four dwords with a full 16-byte load against a
+    ; zeroed register: packssdw packs four dwords per operand under
+    ; XMM, so split-half loads would interleave the row's second
+    ; half into the high half with zeros.
+    pxor                m4, m4
+    mova                m0, [blockq+0*16]
+    mova                m1, [blockq+1*16]
+    mova                m2, [blockq+2*16]
+    mova                m3, [blockq+3*16]
+    packssdw            m0, m4
+    packssdw            m1, m4
+    packssdw            m2, m4
+    packssdw            m3, m4
 
     mova                m6, [pw_11585x2]
     mova                m7, [pd_8192]       ; rounding
     VP9_IDCT4_1D
-    TRANSPOSE4x4W  0, 1, 2, 3, 4
+    TRANSPOSE4x4W_NARROW 0, 1, 2, 3, 4
     VP9_IDCT4_1D
 
     pxor                m4, m4
@@ -285,31 +289,20 @@ cglobal vp9_idct_idct_4x4_add_10, 4, 4, 8, dst, stride, block, eob
     RET
 
 %macro IADST4_FN 4
-cglobal vp9_%1_%3_4x4_add_10, 3, 3, 0, dst, stride, block, eob
-%if WIN64 && notcpuflag(ssse3)
-INIT_XMM cpuname
-    WIN64_SPILL_XMM 8
-INIT_MMX cpuname
-%endif
-    movdqa            xmm5, [pd_8192]
-    mova                m0, [blockq+0*16+0]
-    mova                m1, [blockq+1*16+0]
-    packssdw            m0, [blockq+0*16+8]
-    packssdw            m1, [blockq+1*16+8]
-    mova                m2, [blockq+2*16+0]
-    mova                m3, [blockq+3*16+0]
-    packssdw            m2, [blockq+2*16+8]
-    packssdw            m3, [blockq+3*16+8]
+cglobal vp9_%1_%3_4x4_add_10, 3, 3, 8, dst, stride, block, eob
+    ; Pack each row's four dwords with a full 16-byte load against a
+    ; zeroed register, as in the iwht/idct conversions above.
+    pxor                m4, m4
+    mova                m0, [blockq+0*16]
+    mova                m1, [blockq+1*16]
+    mova                m2, [blockq+2*16]
+    mova                m3, [blockq+3*16]
+    packssdw            m0, m4
+    packssdw            m1, m4
+    packssdw            m2, m4
+    packssdw            m3, m4
 
-%if cpuflag(ssse3)
-    mova                m6, [pw_11585x2]
-%endif
-%ifnidn %1%3, iadstiadst
-    movdq2q             m7, xmm5
-%endif
-    VP9_%2_1D
-    TRANSPOSE4x4W  0, 1, 2, 3, 4
-    VP9_%4_1D
+    VP9_IADST4_2D        %2, %4
 
     pxor                m4, m4
     ZERO_BLOCK      blockq, 16, 4, m4
@@ -317,12 +310,12 @@ INIT_MMX cpuname
     RET
 %endmacro
 
-INIT_MMX sse2
+INIT_XMM sse2
 IADST4_FN idct,  IDCT4,  iadst, IADST4
 IADST4_FN iadst, IADST4, idct,  IDCT4
 IADST4_FN iadst, IADST4, iadst, IADST4
 
-INIT_MMX ssse3
+INIT_XMM ssse3
 IADST4_FN idct,  IDCT4,  iadst, IADST4
 IADST4_FN iadst, IADST4, idct,  IDCT4
 IADST4_FN iadst, IADST4, iadst, IADST4
