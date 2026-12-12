@@ -5,9 +5,16 @@
 MpaSplitter
 Added ignoring of EXE and DLL files.
 
+MpaDecFilter
+Fixed Opus playback after updating FFmpeg.
+
+MpcAudioRenderer
+Minor optimizations and adjustments.
+
 Subtitles
 Improved support for PGS subtitles in HDR videos.
 Added support for offset in the Simple LRC format (.lrc).
+Fixed timecode reading for the Simple LRC format (.lrc).
 
 yt-dlp
 Improved audio track selection (using the "source_preference" property).
