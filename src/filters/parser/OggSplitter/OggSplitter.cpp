@@ -980,13 +980,42 @@ HRESULT COggVorbisOutputPin::UnpackInitPage(OggPage& page)
 
 		int cnt = m_initpackets.size();
 		if (cnt < 3 && (p->size() >= 6 && p->at(0) == 1 + cnt * 2)) {
-			VORBISFORMAT2* vf2   = (VORBISFORMAT2*)m_mts[0].Format();
-			vf2->HeaderSize[cnt] = p->size();
-			int len              = m_mts[0].FormatLength();
-			memcpy(m_mts[0].ReallocFormatBuffer(len + p->size()) + len, p->data(), p->size());
+			VORBISFORMAT2* vf2 = (VORBISFORMAT2*)m_mts[0].Format();
 
-			m_initpackets.emplace_back(std::move(p));
+			const BYTE* data = p->data();
+			const int   dataSize = (int)p->size();
+
+			bool trimmed = false;
+
+			if (cnt == 1 && dataSize > 16) {
+				// Vorbis comment header:
+				//   0x03 "vorbis" [vendor_len:4 LE] [vendor] [count:4 LE] [comments…] [framing:1]
+				// libvorbis need only vendor for decoding;
+				const DWORD vendorLen = GETU32(data + 7);
+				if (vendorLen <= (DWORD)(dataSize - 16)) {
+					const int newSize = 16 + (int)vendorLen;
+
+					if (newSize < dataSize) {
+						vf2->HeaderSize[cnt] = newSize;
+						const int   len = m_mts[0].FormatLength();
+						BYTE* const dst = m_mts[0].ReallocFormatBuffer(len + newSize);
+
+						memcpy(dst + len, data, newSize);
+						*(DWORD*)(dst + len + newSize - 5) = 0;
+						dst[len + newSize - 1] = 1;
+
+						trimmed = true;
+					}
+				}
+			}
+
+			if (!trimmed) {
+				vf2->HeaderSize[cnt] = dataSize;
+				const int len        = m_mts[0].FormatLength();
+				memcpy(m_mts[0].ReallocFormatBuffer(len + dataSize) + len, data, dataSize);
+			}
 		}
+		m_initpackets.emplace_back(std::move(p));
 	}
 
 	return hr;
