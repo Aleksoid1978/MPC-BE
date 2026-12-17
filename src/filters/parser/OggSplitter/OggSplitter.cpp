@@ -834,7 +834,7 @@ void COggSplitterOutputPin::HandlePacket(DWORD TrackNumber, BYTE* pData, int len
 
 HRESULT COggSplitterOutputPin::UnpackPage(OggPage& page)
 {
-	if (m_lastseqnum != page.m_hdr.page_sequence_number - 1) {
+	if (page.m_hdr.header_type_flag == 0 && m_lastseqnum != page.m_hdr.page_sequence_number - 1) {
 		ResetState(page.m_hdr.page_sequence_number);
 	} else {
 		m_lastseqnum = page.m_hdr.page_sequence_number;
@@ -984,9 +984,9 @@ HRESULT COggVorbisOutputPin::UnpackInitPage(OggPage& page)
 			vf2->HeaderSize[cnt] = p->size();
 			int len              = m_mts[0].FormatLength();
 			memcpy(m_mts[0].ReallocFormatBuffer(len + p->size()) + len, p->data(), p->size());
-		}
 
-		m_initpackets.emplace_back(std::move(p));
+			m_initpackets.emplace_back(std::move(p));
+		}
 	}
 
 	return hr;
