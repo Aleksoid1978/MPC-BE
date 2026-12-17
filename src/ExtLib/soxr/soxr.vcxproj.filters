@@ -1,52 +1,52 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <Project ToolsVersion="4.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup>
-    <ClCompile Include="data-io.c">
+    <ClCompile Include="src\data-io.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="dbesi0.c">
+    <ClCompile Include="src\dbesi0.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="fft4g32.c">
+    <ClCompile Include="src\fft4g32.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="fft4g64.c">
+    <ClCompile Include="src\fft4g64.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="filter.c">
+    <ClCompile Include="src\filter.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="pffft32s.c">
+    <ClCompile Include="src\pffft32s.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="soxr.c">
+    <ClCompile Include="src\soxr.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="vr32.c">
+    <ClCompile Include="src\vr32.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cr.c">
+    <ClCompile Include="src\cr.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cr32.c">
+    <ClCompile Include="src\cr32.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cr32s.c">
+    <ClCompile Include="src\cr32s.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cr64.c">
+    <ClCompile Include="src\cr64.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="cr64s.c">
+    <ClCompile Include="src\cr64s.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="pffft64s.c">
+    <ClCompile Include="src\pffft64s.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="util32s.c">
+    <ClCompile Include="src\util32s.c">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="util64s.c">
+    <ClCompile Include="src\util64s.c">
       <Filter>Source Files</Filter>
     </ClCompile>
   </ItemGroup>
@@ -54,7 +54,7 @@
     <ClInclude Include="soxr-config.h">
       <Filter>Header Files</Filter>
     </ClInclude>
-    <ClInclude Include="soxr.h">
+    <ClInclude Include="src\soxr.h">
       <Filter>Header Files</Filter>
     </ClInclude>
   </ItemGroup>

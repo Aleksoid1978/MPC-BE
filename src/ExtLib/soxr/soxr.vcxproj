@@ -19,25 +19,25 @@
     </ProjectConfiguration>
   </ItemGroup>
   <ItemGroup>
-    <ClCompile Include="cr.c" />
-    <ClCompile Include="cr32.c" />
-    <ClCompile Include="cr32s.c" />
-    <ClCompile Include="cr64.c" />
-    <ClCompile Include="cr64s.c" />
-    <ClCompile Include="data-io.c" />
-    <ClCompile Include="dbesi0.c" />
-    <ClCompile Include="fft4g32.c" />
-    <ClCompile Include="fft4g64.c" />
-    <ClCompile Include="filter.c" />
-    <ClCompile Include="pffft32s.c" />
-    <ClCompile Include="pffft64s.c" />
-    <ClCompile Include="soxr.c" />
-    <ClCompile Include="util32s.c" />
-    <ClCompile Include="util64s.c" />
-    <ClCompile Include="vr32.c" />
+    <ClCompile Include="src\cr.c" />
+    <ClCompile Include="src\cr32.c" />
+    <ClCompile Include="src\cr32s.c" />
+    <ClCompile Include="src\cr64.c" />
+    <ClCompile Include="src\cr64s.c" />
+    <ClCompile Include="src\data-io.c" />
+    <ClCompile Include="src\dbesi0.c" />
+    <ClCompile Include="src\fft4g32.c" />
+    <ClCompile Include="src\fft4g64.c" />
+    <ClCompile Include="src\filter.c" />
+    <ClCompile Include="src\pffft32s.c" />
+    <ClCompile Include="src\pffft64s.c" />
+    <ClCompile Include="src\soxr.c" />
+    <ClCompile Include="src\util32s.c" />
+    <ClCompile Include="src\util64s.c" />
+    <ClCompile Include="src\vr32.c" />
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="soxr.h" />
+    <ClInclude Include="src\soxr.h" />
     <ClInclude Include="soxr-config.h" />
   </ItemGroup>
   <PropertyGroup Label="Globals">
@@ -71,6 +71,8 @@
     <ClCompile>
       <Optimization>Disabled</Optimization>
       <MinimalRebuild>false</MinimalRebuild>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)'=='Release'">
@@ -78,6 +80,8 @@
       <Optimization>MaxSpeed</Optimization>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories Condition="'$(Configuration)|$(Platform)'=='Release|x64'">$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <EnableCOMDATFolding>true</EnableCOMDATFolding>

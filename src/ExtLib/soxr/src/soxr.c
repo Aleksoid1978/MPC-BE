@@ -4,7 +4,6 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include <time.h>
 
 #include "soxr.h"
 #include "data-io.h"
@@ -12,6 +11,8 @@
 
 #if AVUTIL_FOUND
   #include <libavutil/cpu.h>
+#elif defined __linux__ && defined __arm__
+  #include <sys/auxv.h>
 #endif
 
 
@@ -64,7 +65,7 @@ typedef void * resampler_shared_t; /* Between channels. */
 typedef void (* deinterleave_t)(sample_t * * dest,
     soxr_datatype_t data_type, void const * * src0, size_t n, unsigned ch);
 typedef size_t (* interleave_t)(soxr_datatype_t data_type, void * * dest,
-    sample_t const * const * src, size_t, unsigned, unsigned long *);
+    sample_t const * const * src, size_t, unsigned, unsigned long long *);
 
 struct soxr {
   unsigned num_channels;
@@ -86,7 +87,7 @@ struct soxr {
 
   void * * channel_ptrs;
   size_t clips;
-  unsigned long seed;
+  unsigned long long seed;
   int flushing;
 };
 
@@ -252,8 +253,12 @@ soxr_io_spec_t soxr_io_spec(
     unsigned eax_, ebx_, ecx_, edx_;
     CPUID(1, eax_, ebx_, ecx_, edx_);
     return (edx_ & (SSE|SSE2)) != 0;
+  #elif defined __aarch64__ || defined __arm64__ || defined _M_ARM64
+    return true;
   #elif defined AV_CPU_FLAG_NEON
     return !!(av_get_cpu_flags() & AV_CPU_FLAG_NEON);
+  #elif defined __linux__ && defined __arm__
+    return !!(getauxval(AT_HWCAP) & (1 << 12)); /* HWCAP_NEON */
   #else
     return false;
   #endif
@@ -428,7 +433,9 @@ soxr_t soxr_create(
     p->io_spec.scale *= datatype_full_scale[p->io_spec.otype & 3] /
                         datatype_full_scale[p->io_spec.itype & 3];
 
-    p->seed = (unsigned long)time(0) ^ (unsigned long)(size_t)p;
+    // Deterministic dithering seed for reproducible int16 output
+    p->seed = num_channels ^ F64_BITS(input_rate) ^ (F64_BITS(io_ratio) * 0x9E3779B97F4A7C15ULL);
+    p->seed = (p->seed ^ p->seed >> 32) * 0x9E3779B97F4A7C15ULL >> 32;   // mix bits
 
 #if WITH_CR32 || WITH_CR32S || WITH_VR32
     if (0
@@ -467,7 +474,7 @@ soxr_t soxr_create(
 #endif
     memcpy(&p->control_block, control_block, sizeof(p->control_block));
 
-    if (p->num_channels && io_ratio!=0)
+    if (p->num_channels && (input_rate!=0 || output_rate!=0)) /* Both 0: set later */
       error = soxr_set_io_ratio(p, io_ratio, 0);
   }
   if (error)
@@ -574,7 +581,9 @@ soxr_error_t soxr_set_io_ratio(soxr_t p, double io_ratio, size_t slew_len)
   if (!p)                 return "invalid soxr_t pointer";
   if ((error = p->error)) return error;
   if (!p->num_channels)   return "must set # channels before O/I ratio";
-  if (io_ratio <= 0)      return "I/O ratio out-of-range";
+  /* Rejects NaN too. cr hangs below 2^-19, vr32 crashes above 2^31: */
+  if (!(4e-6 <= io_ratio && io_ratio <= 1e9)) return "I/O ratio out-of-range";
+  if (slew_len > 0x7fffffff) return "slew_len out-of-range"; /* vr32 uses int */
   if (!p->channel_ptrs) {
     p->io_ratio = io_ratio;
     return initialise(p);
@@ -609,6 +618,7 @@ soxr_error_t soxr_clear(soxr_t p) /* TODO: this, properly. */
     p->q_spec = tmp.q_spec;
     p->io_spec = tmp.io_spec;
     p->num_channels = tmp.num_channels;
+    p->seed = tmp.seed;
     p->input_fn_state = tmp.input_fn_state;
     memcpy(p->control_block, tmp.control_block, sizeof(p->control_block));
     p->deinterleave = tmp.deinterleave;

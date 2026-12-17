@@ -30,7 +30,8 @@ Updated Italian translation (by mapi68).
 
 Updated libraries:
 	dav1d 1.5.5;
-	ffmpeg n9.2-dev-1861-ga50110f517.
+	ffmpeg n9.2-dev-1861-ga50110f517;
+	soxr 0.1.3-28-g88eeb1a.
 
 
 1.9.3 - 2026-11-05

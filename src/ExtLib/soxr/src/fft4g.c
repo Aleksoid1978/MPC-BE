@@ -291,9 +291,7 @@ Appendix :
 
   #define sin(x)   sinf(x)
   #define cos(x)   cosf(x)
-  // ==> Start patch MPC
-  // #define atan(x)  atanf(x)
-  // ==> End patch MPC
+  #define atan(x)  atanf(x)
 
   #define cdft  lsx_cdft_f
   #define rdft  lsx_rdft_f

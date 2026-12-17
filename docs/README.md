@@ -61,7 +61,7 @@ MPC-BE makes use of the following 3rd party code:
 | mfx_dispatch      | MIT License         | https://github.com/Intel-Media-SDK/MediaSDK           |
 | RapidJSON         | MIT License         | https://github.com/Tencent/rapidjson                  |
 | ResizableLib      | Artistic License    | https://github.com/ppescher/resizablelib              |
-| soxr              | LGPL                | https://sourceforge.net/projects/soxr/                |
+| soxr              | LGPL                | https://github.com/dofuuz/soxr                        |
 | TreePropSheet     |                     |                                                       |
 | uavs3d            | BSD License         | https://github.com/uavs3/uavs3d                       |
 | VirtualDub        | GPLv2               | https://virtualdub.org/                               |

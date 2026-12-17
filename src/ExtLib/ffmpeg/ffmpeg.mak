@@ -1,6 +1,6 @@
 BIN_DIR       = ../../../_bin
 SPEEX_DIR     = ../speex
-SOXR_DIR      = ../soxr
+SOXR_DIR      = ../soxr/src
 FFNVCODEC_DIR = ../nv-codec-headers/include
 UAVS3D_DIR    = ../uavs3d/source/decoder
 VVDEC_DIR     = ../vvdec/vvdec/include
@@ -40,7 +40,7 @@ CFLAGS = -I. -Icompat/atomics/win32 -Icompat/windows \
 NASMFLAGS = -I. -Pconfig.asm
 
 ifeq ($(64BIT),yes)
-	GCC_PREFIX  = x86_64-w64-mingw32-
+	GCC_PREFIX  =
 	TARGET_OS   = x86_64-w64-mingw32
 	CFLAGS     += -DWIN64 -D_WIN64 -DARCH_X86_64 -DPIC
 	OPTFLAGS    = -m64 -march=x86-64 -fno-leading-underscore
