@@ -495,8 +495,6 @@ SRCS_LC_B = \
 	libavcodec/sipr.c \
 	libavcodec/sipr16k.c \
 	libavcodec/snappy.c \
-	libavcodec/snow_dwt.c \
-	libavcodec/snow.c \
 	libavcodec/sp5xdec.c \
 	libavcodec/speedhq.c \
 	libavcodec/speedhqdec.c \
