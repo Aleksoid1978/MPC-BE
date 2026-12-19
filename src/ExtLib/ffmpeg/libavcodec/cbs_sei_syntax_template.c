@@ -340,7 +340,7 @@ int FUNC(message)(CodedBitstreamContext *ctx, RWContext *rw,
     const SEIMessageTypeDescriptor *desc;
     int err, i;
 
-    desc = ff_cbs_sei_find_type(ctx, current->payload_type);
+    desc = CBS_FUNC(sei_find_type)(ctx, current->payload_type);
     if (desc) {
         SEIMessageState state = {
             .payload_type      = current->payload_type,
@@ -350,7 +350,7 @@ int FUNC(message)(CodedBitstreamContext *ctx, RWContext *rw,
         int start_position, current_position, bits_written;
 
 #ifdef READ
-        CHECK(ff_cbs_sei_alloc_message_payload(current, desc));
+        CHECK(CBS_FUNC(sei_alloc_message_payload)(current, desc));
 #endif
 
         start_position = bit_position(rw);
@@ -429,6 +429,8 @@ int FUNC(message_list)(CodedBitstreamContext *ctx, RWContext *rw,
     int err, k;
 
 #ifdef READ
+    CodedBitstreamH2645Context *h2645 = ctx->priv_data;
+
     for (k = 0;; k++) {
         uint32_t payload_type = 0;
         uint32_t payload_size = 0;
@@ -461,7 +463,13 @@ int FUNC(message_list)(CodedBitstreamContext *ctx, RWContext *rw,
                             get_bits_count(rw) + 8 * payload_size));
         skip_bits_long(&payload_gbc, get_bits_count(rw));
 
-        CHECK(ff_cbs_sei_list_add(current));
+        if (h2645->nb_sei_messages++ >= MAX_FRAGMENT_SEI_MESSAGES) {
+            av_log(ctx->log_ctx, AV_LOG_ERROR,
+                   "Too many SEI messages in a fragment.\n");
+            return AVERROR_PATCHWELCOME;
+        }
+
+        CHECK(CBS_FUNC(sei_list_add)(current));
         message = &current->messages[k];
 
         message->payload_type = payload_type;
@@ -471,7 +479,7 @@ int FUNC(message_list)(CodedBitstreamContext *ctx, RWContext *rw,
 
         skip_bits_long(rw, 8 * payload_size);
 
-        if (!ff_cbs_h2645_read_more_rbsp_data(rw))
+        if (!CBS_FUNC(h2645_read_more_rbsp_data)(rw))
             break;
     }
 #else

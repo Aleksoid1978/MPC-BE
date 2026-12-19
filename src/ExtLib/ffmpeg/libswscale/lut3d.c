@@ -37,14 +37,16 @@ SwsLut3D *ff_sws_lut3d_alloc(void)
     if (!lut3d)
         return NULL;
 
+    memset(lut3d->input[INPUT_LUT_SIZE],      0, 2 * sizeof(lut3d->input[0]));
+    memset(lut3d->output[OUTPUT_LUT_SIZE_PT], 0, 2 * sizeof(lut3d->output[0]));
     lut3d->map = (SwsColorMap) {0};
     lut3d->dynamic = false;
     return lut3d;
 }
 
 /**
- * v0 and v1 are 'black' and 'white'
- * v2 and v3 are closest RGB/CMY vertices
+ * v0 and v3 are 'black' and 'white'
+ * v1 and v2 are closest RGB/CMY vertices
  * x >= y >= z are relative weights
  */
 static av_always_inline
@@ -187,11 +189,11 @@ static av_always_inline v3u16_t apply_tone_map(const SwsLut3D *lut3d, v3u16_t ip
     const v2u16_t w0 = lut3d->tone_map[Ix];
     const v2u16_t w1 = lut3d->tone_map[Ix + 1];
     const v2u16_t w  = lerp2u16(w0, w1, If, shift);
-    const int base   = (1 << 15) - w.y;
+    const int base   = (1 << TONE_MAP_SHIFT) - w.y;
 
     ipt.x = w.x;
-    ipt.y = base + (ipt.y * w.y >> 15);
-    ipt.z = base + (ipt.z * w.y >> 15);
+    ipt.y = base + (ipt.y * w.y >> TONE_MAP_SHIFT);
+    ipt.z = base + (ipt.z * w.y >> TONE_MAP_SHIFT);
     return ipt;
 }
 

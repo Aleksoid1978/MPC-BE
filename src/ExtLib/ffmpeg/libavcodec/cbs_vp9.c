@@ -23,6 +23,7 @@
 #include "cbs_vp9.h"
 
 
+#if CBS_READ
 static int cbs_vp9_read_s(CodedBitstreamContext *ctx, GetBitContext *gbc,
                           int width, const char *name,
                           const int *subscripts, int32_t *write_to)
@@ -48,7 +49,9 @@ static int cbs_vp9_read_s(CodedBitstreamContext *ctx, GetBitContext *gbc,
     *write_to = value;
     return 0;
 }
+#endif
 
+#if CBS_WRITE
 static int cbs_vp9_write_s(CodedBitstreamContext *ctx, PutBitContext *pbc,
                            int width, const char *name,
                            const int *subscripts, int32_t value)
@@ -71,7 +74,9 @@ static int cbs_vp9_write_s(CodedBitstreamContext *ctx, PutBitContext *pbc,
 
     return 0;
 }
+#endif
 
+#if CBS_READ
 static int cbs_vp9_read_increment(CodedBitstreamContext *ctx, GetBitContext *gbc,
                                   uint32_t range_min, uint32_t range_max,
                                   const char *name, uint32_t *write_to)
@@ -99,7 +104,9 @@ static int cbs_vp9_read_increment(CodedBitstreamContext *ctx, GetBitContext *gbc
     *write_to = value;
     return 0;
 }
+#endif
 
+#if CBS_WRITE
 static int cbs_vp9_write_increment(CodedBitstreamContext *ctx, PutBitContext *pbc,
                                    uint32_t range_min, uint32_t range_max,
                                    const char *name, uint32_t value)
@@ -130,7 +137,9 @@ static int cbs_vp9_write_increment(CodedBitstreamContext *ctx, PutBitContext *pb
 
     return 0;
 }
+#endif
 
+#if CBS_READ
 static int cbs_vp9_read_le(CodedBitstreamContext *ctx, GetBitContext *gbc,
                            int width, const char *name,
                            const int *subscripts, uint32_t *write_to)
@@ -157,7 +166,9 @@ static int cbs_vp9_read_le(CodedBitstreamContext *ctx, GetBitContext *gbc,
     *write_to = value;
     return 0;
 }
+#endif
 
+#if CBS_WRITE
 static int cbs_vp9_write_le(CodedBitstreamContext *ctx, PutBitContext *pbc,
                             int width, const char *name,
                             const int *subscripts, uint32_t value)
@@ -178,9 +189,10 @@ static int cbs_vp9_write_le(CodedBitstreamContext *ctx, PutBitContext *pbc,
 
     return 0;
 }
+#endif
 
 #define HEADER(name) do { \
-        ff_cbs_trace_header(ctx, name); \
+        CBS_FUNC(trace_header)(ctx, name); \
     } while (0)
 
 #define CHECK(call) do { \
@@ -195,6 +207,7 @@ static int cbs_vp9_write_le(CodedBitstreamContext *ctx, PutBitContext *pbc,
 
 #define SUBSCRIPTS(subs, ...) (subs > 0 ? ((int[subs + 1]){ subs, __VA_ARGS__ }) : NULL)
 
+#if CBS_READ
 #define s(width, name) \
         xs(width, name, current->name, 0, )
 #define fs(width, name, subs, ...) \
@@ -208,13 +221,13 @@ static int cbs_vp9_write_le(CodedBitstreamContext *ctx, PutBitContext *pbc,
 
 #define f(width, name) do { \
         uint32_t value; \
-        CHECK(ff_cbs_read_simple_unsigned(ctx, rw, width, #name, \
+        CHECK(CBS_FUNC(read_simple_unsigned)(ctx, rw, width, #name, \
                                           &value)); \
         current->name = value; \
     } while (0)
 #define xf(width, name, var, subs, ...) do { \
         uint32_t value; \
-        CHECK(ff_cbs_read_unsigned(ctx, rw, width, #name, \
+        CHECK(CBS_FUNC(read_unsigned)(ctx, rw, width, #name, \
                                    SUBSCRIPTS(subs, __VA_ARGS__), \
                                    &value, 0, (1 << width) - 1)); \
         var = value; \
@@ -262,7 +275,7 @@ static int cbs_vp9_write_le(CodedBitstreamContext *ctx, PutBitContext *pbc,
 
 #define fixed(width, name, value) do { \
         av_unused uint32_t fixed_value; \
-        CHECK(ff_cbs_read_unsigned(ctx, rw, width, #name, \
+        CHECK(CBS_FUNC(read_unsigned)(ctx, rw, width, #name, \
                                    0, &fixed_value, value, value)); \
     } while (0)
 
@@ -287,18 +300,19 @@ static int cbs_vp9_write_le(CodedBitstreamContext *ctx, PutBitContext *pbc,
 #undef fixed
 #undef infer
 #undef byte_alignment
+#endif //CBS_READ
 
-
+#if CBS_WRITE
 #define WRITE
 #define READWRITE write
 #define RWContext PutBitContext
 
 #define f(width, name) do { \
-        CHECK(ff_cbs_write_simple_unsigned(ctx, rw, width, #name, \
+        CHECK(CBS_FUNC(write_simple_unsigned)(ctx, rw, width, #name, \
                                            current->name)); \
     } while (0)
 #define xf(width, name, var, subs, ...) do { \
-        CHECK(ff_cbs_write_unsigned(ctx, rw, width, #name, \
+        CHECK(CBS_FUNC(write_unsigned)(ctx, rw, width, #name, \
                                     SUBSCRIPTS(subs, __VA_ARGS__), \
                                     var, 0, (1 << width) - 1)); \
     } while (0)
@@ -329,7 +343,7 @@ static int cbs_vp9_write_le(CodedBitstreamContext *ctx, PutBitContext *pbc,
     } while (0)
 
 #define fixed(width, name, value) do { \
-        CHECK(ff_cbs_write_unsigned(ctx, rw, width, #name, \
+        CHECK(CBS_FUNC(write_unsigned)(ctx, rw, width, #name, \
                                     0, value, value, value)); \
     } while (0)
 
@@ -359,12 +373,14 @@ static int cbs_vp9_write_le(CodedBitstreamContext *ctx, PutBitContext *pbc,
 #undef fixed
 #undef infer
 #undef byte_alignment
+#endif //CBS_WRITE
 
 
 static int cbs_vp9_split_fragment(CodedBitstreamContext *ctx,
                                   CodedBitstreamFragment *frag,
                                   int header)
 {
+#if CBS_READ
     uint8_t superframe_header;
     int err;
 
@@ -404,7 +420,7 @@ static int cbs_vp9_split_fragment(CodedBitstreamContext *ctx,
                 return AVERROR_INVALIDDATA;
             }
 
-            err = ff_cbs_append_unit_data(frag, 0,
+            err = CBS_FUNC(append_unit_data)(frag, 0,
                                           frag->data + pos,
                                           sfi.frame_sizes[i],
                                           frag->data_ref);
@@ -422,7 +438,7 @@ static int cbs_vp9_split_fragment(CodedBitstreamContext *ctx,
         return 0;
 
     } else {
-        err = ff_cbs_append_unit_data(frag, 0,
+        err = CBS_FUNC(append_unit_data)(frag, 0,
                                       frag->data, frag->data_size,
                                       frag->data_ref);
         if (err < 0)
@@ -430,11 +446,15 @@ static int cbs_vp9_split_fragment(CodedBitstreamContext *ctx,
     }
 
     return 0;
+#else
+    return AVERROR(ENOSYS);
+#endif
 }
 
 static int cbs_vp9_read_unit(CodedBitstreamContext *ctx,
                              CodedBitstreamUnit *unit)
 {
+#if CBS_READ
     VP9RawFrame *frame;
     GetBitContext gbc;
     int err, pos;
@@ -443,7 +463,7 @@ static int cbs_vp9_read_unit(CodedBitstreamContext *ctx,
     if (err < 0)
         return err;
 
-    err = ff_cbs_alloc_unit_content(ctx, unit);
+    err = CBS_FUNC(alloc_unit_content)(ctx, unit);
     if (err < 0)
         return err;
     frame = unit->content;
@@ -469,12 +489,16 @@ static int cbs_vp9_read_unit(CodedBitstreamContext *ctx,
     }
 
     return 0;
+#else
+    return AVERROR(ENOSYS);
+#endif
 }
 
 static int cbs_vp9_write_unit(CodedBitstreamContext *ctx,
                               CodedBitstreamUnit *unit,
                               PutBitContext *pbc)
 {
+#if CBS_WRITE
     VP9RawFrame *frame = unit->content;
     int err;
 
@@ -495,11 +519,15 @@ static int cbs_vp9_write_unit(CodedBitstreamContext *ctx,
     }
 
     return 0;
+#else
+    return AVERROR(ENOSYS);
+#endif
 }
 
 static int cbs_vp9_assemble_fragment(CodedBitstreamContext *ctx,
                                      CodedBitstreamFragment *frag)
 {
+#if CBS_WRITE
     int err;
 
     if (frag->nb_units == 1) {
@@ -585,6 +613,9 @@ static int cbs_vp9_assemble_fragment(CodedBitstreamContext *ctx,
     }
 
     return 0;
+#else
+    return AVERROR(ENOSYS);
+#endif
 }
 
 static av_cold void cbs_vp9_flush(CodedBitstreamContext *ctx)
@@ -599,7 +630,7 @@ static CodedBitstreamUnitTypeDescriptor cbs_vp9_unit_types[] = {
     CBS_UNIT_TYPE_END_OF_LIST
 };
 
-const CodedBitstreamType ff_cbs_type_vp9 = {
+const CodedBitstreamType CBS_FUNC(type_vp9) = {
     .codec_id          = AV_CODEC_ID_VP9,
 
     .priv_data_size    = sizeof(CodedBitstreamVP9Context),

@@ -346,9 +346,11 @@ static void png_handle_row(PNGDecContext *s, uint8_t *dst, ptrdiff_t dst_stride)
     uint8_t *ptr, *last_row;
     int got_line;
 
+    if (!s->subframe_packed)
+        dst += s->x_offset * s->bpp;
+
     if (!s->interlace_type) {
-        ptr = dst + dst_stride * (s->y + s->y_offset) +
-              (s->subframe_packed ? 0 : s->x_offset * s->bpp);
+        ptr = dst + dst_stride * (s->y + s->y_offset);
         if (s->y == 0)
             last_row = s->last_row;
         else
@@ -382,7 +384,7 @@ static void png_handle_row(PNGDecContext *s, uint8_t *dst, ptrdiff_t dst_stride)
     } else {
         got_line = 0;
         for (;;) {
-            ptr = dst + dst_stride * (s->y + s->y_offset) + s->x_offset * s->bpp;
+            ptr = dst + dst_stride * (s->y + s->y_offset);
             if ((ff_png_pass_ymask[s->pass] << (s->y & 7)) & 0x80) {
                 /* if we already read one row, it is time to stop to
                  * wait for the next one */
@@ -925,7 +927,7 @@ static int decode_idat_chunk(AVCodecContext *avctx, PNGDecContext *s,
          * offset, as that one is a pixel and not a byte offset. */
         s->subframe_packed = CONFIG_APNG_DECODER &&
                              avctx->codec_id == AV_CODEC_ID_APNG &&
-                             s->bits_per_pixel <= 4 && !s->interlace_type;
+                             s->bits_per_pixel <= 4;
 
         if ((s->bit_depth == 2 || s->bit_depth == 4 || s->bit_depth == 8) &&
                 s->color_type == PNG_COLOR_TYPE_RGB) {
@@ -1540,8 +1542,10 @@ static int decode_frame_common(AVCodecContext *avctx, PNGDecContext *s,
         length = bytestream2_get_bytes_left(&s->gb);
         if (length <= 0) {
 
-            if (avctx->skip_frame >= AVDISCARD_ALL)
-                return 0;
+            if (avctx->skip_frame >= AVDISCARD_ALL) {
+                ret = 0;
+                goto fail;
+            }
 
             if (CONFIG_APNG_DECODER && avctx->codec_id == AV_CODEC_ID_APNG && length == 0) {
                 if (!(s->pic_state & PNG_IDAT))
@@ -1710,7 +1714,7 @@ static int decode_frame_common(AVCodecContext *avctx, PNGDecContext *s,
             av_bprintf(&bp, "%i/%i", s->gamma, 100000);
             ret = av_bprint_finalize(&bp, &gamma_str);
             if (ret < 0)
-                return ret;
+                goto fail;
 
             av_dict_set(&s->frame_metadata, "gamma", gamma_str, AV_DICT_DONT_STRDUP_VAL);
 
@@ -1762,8 +1766,10 @@ exit_loop:
     if (!p)
         return AVERROR_INVALIDDATA;
 
-    if (avctx->skip_frame >= AVDISCARD_ALL)
-        return 0;
+    if (avctx->skip_frame >= AVDISCARD_ALL) {
+        ret = 0;
+        goto fail;
+    }
 
     if (percent_missing(s) > avctx->discard_damaged_percentage) {
         ret = AVERROR_INVALIDDATA;
@@ -1784,7 +1790,7 @@ exit_loop:
         FFSWAP(AVDictionary *, p->metadata, s->frame_metadata);
         if (ret < 0) {
             av_log(avctx, AV_LOG_WARNING, "unable to attach EXIF buffer\n");
-            return ret;
+            goto fail;
         }
     }
 

@@ -1052,6 +1052,11 @@ static int vc1_decode_frame(AVCodecContext *avctx, AVFrame *pict,
         goto end;
     }
 
+    if (avctx->hwaccel && n_slices && slices[0].rawbuf <= buf_start) {
+        ret = AVERROR_INVALIDDATA;
+        goto err;
+    }
+
     if ((ret = ff_mpv_frame_start(s, avctx)) < 0) {
         goto err;
     }

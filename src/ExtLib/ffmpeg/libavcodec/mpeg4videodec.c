@@ -3605,6 +3605,8 @@ end:
             av_log(s->avctx, AV_LOG_ERROR, "Missing VOL header\n");
             return AVERROR_INVALIDDATA;
         }
+        if (CONFIG_MPEG4_DECODER && !parse_only && s->idsp.idct)
+            ff_mpv_idct_init(s);
         return decode_studio_vop_header(ctx, gb);
     } else
         return decode_vop_header(ctx, gb, parse_only);
@@ -3938,6 +3940,7 @@ static int mpeg4_update_thread_context(AVCodecContext *dst,
     s->cplx_estimation_trash_b   = s1->cplx_estimation_trash_b;
     s->rgb                       = s1->rgb;
     s->h.c.studio_profile        = s1->h.c.studio_profile;
+    s->h.c.context_reinit        = s1->h.c.context_reinit;
 
     s->h.skipped_last_frame      = s1->h.skipped_last_frame;
     s->h.padding_bug_score       = s1->h.padding_bug_score; // FIXME: racy

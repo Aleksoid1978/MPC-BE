@@ -107,7 +107,7 @@ get_next:
                     s->state=0;
                     i-= s->header_size -1;
                     s->remaining_size = len;
-                    if(!new_frame_start || pc->index+i<=0){
+                    if(!new_frame_start || (int64_t)pc->index+i<=0){
                         s->remaining_size += i;
                         goto get_next;
                     }
@@ -118,12 +118,16 @@ get_next:
             }
         }
 
+        int flush = !buf_size;
+
         if(ff_combine_frame(pc, i, &buf, &buf_size)<0){
             s->remaining_size -= FFMIN(s->remaining_size, buf_size);
             *poutbuf = NULL;
             *poutbuf_size = 0;
             return buf_size;
         }
+        /* The last frame is only complete at the end of the stream. */
+        got_frame |= flush && buf_size;
     }
 
     *poutbuf = buf;

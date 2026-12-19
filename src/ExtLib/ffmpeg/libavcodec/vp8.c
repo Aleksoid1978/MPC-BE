@@ -1595,7 +1595,8 @@ void xchg_mb_border(uint8_t *top_border, uint8_t *src_y, uint8_t *src_cb,
             AV_COPY64(b, a);                                                  \
     } while (0)
 
-    XCHG(top_border_m1 + 8, src_y - 8, xchg);
+    if (mb_x)
+        XCHG(top_border_m1 + 8, src_y - 8, xchg);
     XCHG(top_border, src_y, xchg);
     XCHG(top_border + 8, src_y + 8, 1);
     if (mb_x < mb_width - 1)
@@ -1604,8 +1605,10 @@ void xchg_mb_border(uint8_t *top_border, uint8_t *src_y, uint8_t *src_cb,
     // only copy chroma for normal loop filter
     // or to initialize the top row to 127
     if (!simple || !mb_y) {
-        XCHG(top_border_m1 + 16, src_cb - 8, xchg);
-        XCHG(top_border_m1 + 24, src_cr - 8, xchg);
+        if (mb_x) {
+            XCHG(top_border_m1 + 16, src_cb - 8, xchg);
+            XCHG(top_border_m1 + 24, src_cr - 8, xchg);
+        }
         XCHG(top_border + 16, src_cb, 1);
         XCHG(top_border + 24, src_cr, 1);
     }
@@ -2372,10 +2375,10 @@ static int vp8_decode_mv_mb_modes(AVCodecContext *avctx, VP8Frame *cur_frame,
         int sliced_threading = (avctx->active_thread_type == FF_THREAD_SLICE) && \
                                (num_jobs > 1);                                \
         int is_null          = !next_td || !prev_td;                          \
+        atomic_store(&td->thread_mb_pos, pos);                                \
         int pos_check        = (is_null) ? 1 :                                \
             (next_td != td && pos >= atomic_load(&next_td->wait_mb_pos)) ||   \
             (prev_td != td && pos >= atomic_load(&prev_td->wait_mb_pos));     \
-        atomic_store(&td->thread_mb_pos, pos);                                \
         if (sliced_threading && pos_check) {                                  \
             pthread_mutex_lock(&td->lock);                                    \
             pthread_cond_broadcast(&td->cond);                                \
@@ -2511,7 +2514,7 @@ static av_always_inline int decode_mb_row_no_filter(AVCodecContext *avctx, void 
         td->mv_bounds.mv_min.x -= 64;
         td->mv_bounds.mv_max.x -= 64;
 
-        if (mb_x == s->mb_width + 1) {
+        if (mb_x == s->mb_width - 1) {
             update_pos(td, mb_y, s->mb_width + 3);
         } else {
             update_pos(td, mb_y, mb_x);

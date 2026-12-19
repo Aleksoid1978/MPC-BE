@@ -437,11 +437,14 @@ static VVCFrame *generate_missing_ref(VVCContext *s, VVCFrameContext *fc, int po
     return frame;
 }
 
-#define CHECK_MAX(d) (frame->ref_##d * frame->sps->r->sps_pic_##d##_max_in_luma_samples >= ref->ref_##d * (frame->pps->r->pps_pic_##d##_in_luma_samples - max))
+#define CHECK_MAX(d) ((int64_t)frame->ref_##d * frame->sps->r->sps_pic_##d##_max_in_luma_samples >= (int64_t)ref->ref_##d * (frame->pps->r->pps_pic_##d##_in_luma_samples - max))
 #define CHECK_SAMPLES(d) (frame->pps->r->pps_pic_##d##_in_luma_samples == ref->pps->r->pps_pic_##d##_in_luma_samples)
 static int check_candidate_ref(const VVCFrame *frame, const VVCRefPic *refp)
 {
     const VVCFrame *ref = refp->ref;
+
+    if (ref->sps != frame->sps)
+        return 0;
 
     if (refp->is_scaled) {
         const int max = FFMAX(8, frame->sps->min_cb_size_y);
@@ -454,7 +457,7 @@ static int check_candidate_ref(const VVCFrame *frame, const VVCRefPic *refp)
     return CHECK_SAMPLES(width) && CHECK_SAMPLES(height);
 }
 
-#define RPR_SCALE(f) (((ref->f << 14) + (fc->ref->f >> 1)) / fc->ref->f)
+#define RPR_SCALE(f) ((((int64_t)ref->f << 14) + (fc->ref->f >> 1)) / fc->ref->f)
 /* add a reference with the given poc to the list and mark it as used in DPB */
 static int add_candidate_ref(VVCContext *s, VVCFrameContext *fc, RefPicList *list,
                              int poc, int ref_flag, uint8_t use_msb)

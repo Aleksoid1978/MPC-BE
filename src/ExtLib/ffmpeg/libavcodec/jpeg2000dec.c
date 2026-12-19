@@ -209,7 +209,6 @@ static int get_siz(Jpeg2000DecoderContext *s)
     const enum AVPixelFormat *possible_fmts = NULL;
     int possible_fmts_nb = 0;
     int ret;
-    int o_dimx, o_dimy; //original image dimensions.
     int dimx, dimy;
 
     if (bytestream2_get_bytes_left(&s->g) < 36) {
@@ -340,15 +339,20 @@ static int get_siz(Jpeg2000DecoderContext *s)
     }
 
     /* compute image size with reduction factor */
-    o_dimx = ff_jpeg2000_ceildivpow2(s->width  - s->image_offset_x,
-                                               s->reduction_factor);
-    o_dimy = ff_jpeg2000_ceildivpow2(s->height - s->image_offset_y,
-                                               s->reduction_factor);
-    dimx = ff_jpeg2000_ceildiv(o_dimx, s->cdx[0]);
-    dimy = ff_jpeg2000_ceildiv(o_dimy, s->cdy[0]);
-    for (i = 1; i < s->ncomponents; i++) {
-        dimx = FFMAX(dimx, ff_jpeg2000_ceildiv(o_dimx, s->cdx[i]));
-        dimy = FFMAX(dimy, ff_jpeg2000_ceildiv(o_dimy, s->cdy[i]));
+    dimx = dimy = 0;
+    for (i = 0; i < s->ncomponents; i++) {
+        int comp_dimx = ff_jpeg2000_ceildivpow2(ff_jpeg2000_ceildiv(s->width,          s->cdx[i]) -
+                                                ff_jpeg2000_ceildiv(s->image_offset_x, s->cdx[i]),
+                                                s->reduction_factor);
+        int comp_dimy = ff_jpeg2000_ceildivpow2(ff_jpeg2000_ceildiv(s->height,         s->cdy[i]) -
+                                                ff_jpeg2000_ceildiv(s->image_offset_y, s->cdy[i]),
+                                                s->reduction_factor);
+        if (!comp_dimx || !comp_dimy) {
+            avpriv_request_sample(s->avctx, "Component without samples");
+            return AVERROR_PATCHWELCOME;
+        }
+        dimx = FFMAX(dimx, comp_dimx);
+        dimy = FFMAX(dimy, comp_dimy);
     }
 
     ret = ff_set_dimensions(s->avctx, dimx << s->avctx->lowres, dimy << s->avctx->lowres);
@@ -1533,6 +1537,11 @@ static int jpeg2000_decode_packet(Jpeg2000DecoderContext *s, Jpeg2000Tile *tile,
             if (!cblk->nb_terminationsinc && !cblk->lengthinc)
                 continue;
             for (cwsno = 0; cwsno < cblk->nb_lengthinc; cwsno ++) {
+                if (cblk->length + cblk->lengthinc[cwsno] + 2 * !!cblk->nb_terminationsinc > UINT16_MAX) {
+                    avpriv_request_sample(s->avctx,
+                                          "Block with total length beyond 16 bits");
+                    return AVERROR_PATCHWELCOME;
+                }
                 if (cblk->data_allocated < cblk->length + cblk->lengthinc[cwsno] + 4) {
                     size_t new_size = FFMAX(2*cblk->data_allocated, cblk->length + cblk->lengthinc[cwsno] + 4);
                     void *new = av_realloc(cblk->data, new_size);
@@ -2373,7 +2382,7 @@ static inline int tile_codeblocks(const Jpeg2000DecoderContext *s, Jpeg2000Tile 
             if (planar)                                                                           \
                 plane = s->cdef[compno] ? s->cdef[compno]-1 : (s->ncomponents-1);                 \
             else                                                                                  \
-                dstoffset = s->cdef[compno] ? s->cdef[compno] - 1 : compno;                       \
+                dstoffset = s->cdef[compno] ? s->cdef[compno] - 1 : s->ncomponents - 1;           \
                                                                                                   \
             y    = tile->comp[compno].coord[1][0] -                                               \
                    ff_jpeg2000_ceildiv(s->image_offset_y, s->cdy[compno]);                        \

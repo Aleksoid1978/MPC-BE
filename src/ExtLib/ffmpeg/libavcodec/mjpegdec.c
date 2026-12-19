@@ -1704,6 +1704,11 @@ int ff_mjpeg_decode_sos(MJpegDecodeContext *s)
                                       s->nb_components_sos);
         return AVERROR_PATCHWELCOME;
     }
+    if (s->nb_components_sos > s->nb_components) {
+        av_log(s->avctx, AV_LOG_ERROR, "decode_sos: %d components in a frame of %d\n",
+               s->nb_components_sos, s->nb_components);
+        return AVERROR_INVALIDDATA;
+    }
     if (len != 4 + 2 * s->nb_components_sos) {
         av_log(s->avctx, AV_LOG_ERROR, "decode_sos: len(%d) mismatch %d components\n", len, s->nb_components_sos);
         return AVERROR_INVALIDDATA;
@@ -2444,6 +2449,8 @@ int ff_mjpeg_decode_frame_from_buf(AVCodecContext *avctx, AVFrame *frame,
     s->buf_size = buf_size;
     s->raw_image_buffer      = NULL;
     s->raw_image_buffer_size = 0;
+    if (avctx->hwaccel)
+        s->got_picture = 0;
 
     av_exif_free(&s->exif_metadata);
     av_freep(&s->stereo3d);
@@ -2580,6 +2587,7 @@ eoi_parser:
             if (!avctx->hwaccel &&
                 s->progressive && s->cur_scan && s->got_picture)
                 mjpeg_idct_scan_progressive_ac(s);
+            int scan_decoded = s->cur_scan;
             s->cur_scan = 0;
             if (!s->got_picture) {
                 av_log(avctx, AV_LOG_WARNING,
@@ -2591,6 +2599,10 @@ eoi_parser:
                 /* if not bottom field, do not output image yet */
                 if (s->bottom_field == !s->interlace_polarity)
                     break;
+            }
+            if (!scan_decoded) {
+                s->got_picture = 0;
+                break;
             }
             if (avctx->hwaccel) {
                 ret = FF_HW_SIMPLE_CALL(avctx, end_frame);

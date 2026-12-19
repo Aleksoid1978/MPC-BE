@@ -404,6 +404,14 @@ static int FUNC(dpb_parameters) (CodedBitstreamContext *ctx, RWContext *rw,
             0, current->dpb_max_dec_pic_buffering_minus1[i], 1, i);
         ues(dpb_max_latency_increase_plus1[i], 0, UINT32_MAX - 1, 1, i);
     }
+
+    if (!sublayer_info_flag)
+        for (i = 0; i < max_sublayers_minus1; i++) {
+            infer(dpb_max_dec_pic_buffering_minus1[i], current->dpb_max_dec_pic_buffering_minus1[max_sublayers_minus1]);
+            infer(dpb_max_num_reorder_pics[i], current->dpb_max_num_reorder_pics[max_sublayers_minus1]);
+            infer(dpb_max_latency_increase_plus1[i], current->dpb_max_latency_increase_plus1[max_sublayers_minus1]);
+        }
+
     return 0;
 }
 
@@ -1829,6 +1837,15 @@ static int FUNC(pps) (CodedBitstreamContext *ctx, RWContext *rw,
         se(pps_scaling_win_bottom_offset,
            -current->pps_pic_height_in_luma_samples * 15 / sub_height_c,
            current->pps_pic_height_in_luma_samples / sub_height_c);
+        if (sub_width_c *
+            (current->pps_scaling_win_left_offset +
+             current->pps_scaling_win_right_offset) >=
+            current->pps_pic_width_in_luma_samples ||
+            sub_height_c *
+            (current->pps_scaling_win_top_offset +
+             current->pps_scaling_win_bottom_offset) >=
+            current->pps_pic_height_in_luma_samples)
+            return AVERROR_INVALIDDATA;
     } else {
         infer(pps_scaling_win_left_offset, current->pps_conf_win_left_offset);
         infer(pps_scaling_win_right_offset, current->pps_conf_win_right_offset);
@@ -2311,6 +2328,12 @@ static int FUNC(pps) (CodedBitstreamContext *ctx, RWContext *rw,
         CHECK(FUNC(extension_data) (ctx, rw, &current->extension_data));
 
     CHECK(FUNC(rbsp_trailing_bits) (ctx, rw));
+
+    if (h266->ph &&
+        h266->ph->ph_pic_parameter_set_id == current->pps_pic_parameter_set_id) {
+        av_refstruct_unref(&h266->ph_ref);
+        h266->ph = NULL;
+    }
     return 0;
 }
 

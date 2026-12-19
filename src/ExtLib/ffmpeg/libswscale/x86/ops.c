@@ -28,6 +28,12 @@
 #include "../uops.h"
 #include "uops_macros.h"
 
+/* Dummy defines to allow bootstrapping uops_macros.h. */
+#ifndef SWS_FOR
+#  define SWS_FOR(TYPE, UOP, MACRO, ...)
+#  define SWS_FOR_STRUCT(TYPE, UOP, MACRO, ...)
+#endif
+
 static int setup_rw_packed(const SwsImplParams *params, SwsImplResult *out)
 {
     const SwsUOp *uop = params->uop;
@@ -299,6 +305,12 @@ static int setup_dither(const SwsImplParams *params, SwsImplResult *out)
     return 0;
 }
 
+static int setup_lut3d(const SwsImplParams *params, SwsImplResult *out)
+{
+    ff_sws_op_priv_pack_refptr(out, av_refstruct_ref_c(params->uop->data.lut3d));
+    return 0;
+}
+
 static void splat_lane(void *dst, SwsPixelType type, SwsPixel px)
 {
     switch (ff_sws_pixel_type_size(type)) {
@@ -394,6 +406,7 @@ SWS_FOR_STRUCT(TYPE, RSHIFT,          DECL_ENTRY, EXT, NULL, NULL)              
 SWS_FOR_STRUCT(TYPE, LINEAR,          DECL_ENTRY, EXT, NULL, setup_linear)      \
 SWS_FOR_STRUCT(TYPE, LINEAR_FMA,      DECL_ENTRY, EXT, NULL, setup_linear)      \
 SWS_FOR_STRUCT(TYPE, DITHER,          DECL_ENTRY, EXT, NULL, setup_dither)      \
+SWS_FOR_STRUCT(TYPE, LUT_3D,          DECL_ENTRY, EXT, NULL, setup_lut3d)       \
 /* end of macro */
 
 #define REF_OPS_COMMON(EXT, TYPE)                                               \
@@ -419,6 +432,7 @@ SWS_FOR_STRUCT(TYPE, DITHER,          DECL_ENTRY, EXT, NULL, setup_dither)      
     SWS_FOR(TYPE, LINEAR,         REF_ENTRY, EXT)                               \
     SWS_FOR(TYPE, LINEAR_FMA,     REF_ENTRY, EXT)                               \
     SWS_FOR(TYPE, DITHER,         REF_ENTRY, EXT)                               \
+    SWS_FOR(TYPE, LUT_3D,         REF_ENTRY, EXT)                               \
     /* end of macro */
 
 #define DECL_TABLE_U8(EXT, SIZE, FLAG)                                          \

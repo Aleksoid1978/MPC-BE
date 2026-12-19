@@ -233,11 +233,10 @@ static void frame_thread_add_score(VVCContext *s, VVCFrameThread *ft,
 
 static void sheduled_done(VVCFrameThread *ft, atomic_int *scheduled)
 {
-    if (atomic_fetch_sub(scheduled, 1) == 1) {
-        ff_mutex_lock(&ft->lock);
+    ff_mutex_lock(&ft->lock);
+    if (atomic_fetch_sub(scheduled, 1) == 1)
         ff_cond_signal(&ft->cond);
-        ff_mutex_unlock(&ft->lock);
-    }
+    ff_mutex_unlock(&ft->lock);
 }
 
 static void progress_done(VVCProgressListener *_l, const int type)
@@ -325,11 +324,8 @@ static void schedule_inter(VVCContext *s, VVCFrameContext *fc, const SliceContex
                 int y = ctu->max_y[lx][i];
                 VVCRefPic *refp = sc->rpl[lx].refs + i;
                 VVCFrame *ref   = refp->ref;
-                if (ref && y >= 0) {
-                    if (refp->is_scaled)
-                        y = y * refp->scale[1] >> 14;
+                if (ref && y >= 0)
                     add_progress_listener(ref, &t->listener[lx][i], t, s, VVC_PROGRESS_PIXEL, y + LUMA_EXTRA_AFTER);
-                }
             }
         }
     }

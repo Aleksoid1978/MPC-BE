@@ -30,7 +30,7 @@ yt-dlp
 
 Обновлены библиотеки:
 	dav1d 1.5.5;
-	ffmpeg n9.2-dev-1861-ga50110f517;
+	ffmpeg n9.2-dev-2252-g0fdbea2f63;
 	soxr 0.1.3-28-g88eeb1a.
 
 

@@ -96,6 +96,7 @@ typedef struct Mpeg1Context {
     int closed_gop;
     int tmpgexs;
     int first_slice;
+    int hwaccel_frame_open;
     int extradata_decoded;
     int vbv_delay;
     int64_t bit_rate;
@@ -1359,13 +1360,6 @@ static int mpeg_field_start(Mpeg1Context *s1, const uint8_t *buf, int buf_size)
             return AVERROR_INVALIDDATA;
         }
 
-        if (s->avctx->hwaccel) {
-            if ((ret = FF_HW_SIMPLE_CALL(s->avctx, end_frame)) < 0) {
-                av_log(avctx, AV_LOG_ERROR,
-                       "hardware accelerator failed to decode first field\n");
-                return ret;
-            }
-        }
         ret = ff_mpv_alloc_dummy_frames(s);
         if (ret < 0)
             return ret;
@@ -1381,6 +1375,7 @@ static int mpeg_field_start(Mpeg1Context *s1, const uint8_t *buf, int buf_size)
     if (avctx->hwaccel) {
         if ((ret = FF_HW_CALL(avctx, start_frame, NULL, buf, buf_size)) < 0)
             return ret;
+        s1->hwaccel_frame_open = 1;
     } else if (s->codec_tag == MKTAG('V', 'C', 'R', '2')) {
         // Exchange UV
         FFSWAP(uint8_t*,  s->cur_pic.data[1],     s->cur_pic.data[2]);
@@ -1746,8 +1741,9 @@ static int slice_end(AVCodecContext *avctx, AVFrame *pict, int *got_output)
     if (!s->context_initialized || !s->cur_pic.ptr)
         return 0;
 
-    if (s->avctx->hwaccel) {
+    if (s1->hwaccel_frame_open) {
         int ret = FF_HW_SIMPLE_CALL(s->avctx, end_frame);
+        s1->hwaccel_frame_open = 0;
         if (ret < 0) {
             av_log(avctx, AV_LOG_ERROR,
                    "hardware accelerator failed to decode picture\n");
@@ -2301,6 +2297,11 @@ static void mpeg12_execute_slice_threads(AVCodecContext *avctx,
                 ret = slice_end(avctx, picture, got_output);
                 if (ret < 0)
                     return ret;
+            } else if (s->hwaccel_frame_open) {
+                s->hwaccel_frame_open = 0;
+                ret = FF_HW_SIMPLE_CALL(avctx, end_frame);
+                if (ret < 0)
+                    return ret;
             }
             s2->pict_type = 0;
 
@@ -2362,6 +2363,15 @@ static void mpeg12_execute_slice_threads(AVCodecContext *avctx,
                 s->slice_count = 0;
             }
             if (last_code == 0 || last_code == SLICE_MIN_START_CODE) {
+                if (s->hwaccel_frame_open) {
+                    s->hwaccel_frame_open = 0;
+                    ret = FF_HW_SIMPLE_CALL(avctx, end_frame);
+                    if (ret < 0) {
+                        av_log(avctx, AV_LOG_ERROR,
+                               "hardware accelerator failed to decode first field\n");
+                        return ret;
+                    }
+                }
                 ret = mpeg_decode_postinit(avctx);
                 if (ret < 0) {
                     av_log(avctx, AV_LOG_ERROR,
@@ -2610,13 +2620,14 @@ static int mpeg_decode_frame(AVCodecContext *avctx, AVFrame *picture,
     if (buf_size == 0 || (buf_size == 4 && AV_RB32(buf) == SEQ_END_CODE)) {
         /* special case for last picture */
         if (s2->low_delay == 0 && s2->next_pic.ptr) {
-            int ret = av_frame_ref(picture, s2->next_pic.ptr->f);
-            if (ret < 0)
-                return ret;
+            if (!s2->next_pic.ptr->dummy) {
+                int ret = av_frame_ref(picture, s2->next_pic.ptr->f);
+                if (ret < 0)
+                    return ret;
 
+                *got_output = 1;
+            }
             ff_mpv_unref_picture(&s2->next_pic);
-
-            *got_output = 1;
         }
         return buf_size;
     }
@@ -2626,6 +2637,7 @@ static int mpeg_decode_frame(AVCodecContext *avctx, AVFrame *picture,
         vcr2_init_sequence(avctx);
 
     s->slice_count = 0;
+    s->hwaccel_frame_open = 0;
 
     if (avctx->extradata && !s->extradata_decoded) {
         ret = decode_chunks(avctx, picture, got_output,
@@ -2920,6 +2932,7 @@ static av_cold int ipu_decode_init(AVCodecContext *avctx)
     avctx->pix_fmt = AV_PIX_FMT_YUV420P;
     m->avctx       = avctx;
 
+    avctx->bits_per_raw_sample = 0;
     ff_idctdsp_init(&m->idsp, avctx);
     ff_mpeg12_init_vlcs();
 
