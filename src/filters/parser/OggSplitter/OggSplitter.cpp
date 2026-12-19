@@ -136,7 +136,8 @@ static const std::pair<CStringW, CStringW> tags[] = {
 	{ L"ARTIST",                 L"AUTH"  },
 	{ L"COPYRIGHT",              L"CPYR"  },
 	{ L"DESCRIPTION",            L"DESC"  },
-	{ L"ENCODER",                L"DESC"  },
+	{ L"COMMENT",                L"DESC"  },
+	//{ L"ENCODER",              L"DESC"  },
 	{ L"ALBUM",                  L"ALBUM" },
 	{ L"METADATA_BLOCK_PICTURE", L""      }
 };
