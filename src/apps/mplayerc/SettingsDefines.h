@@ -346,6 +346,8 @@
 #define IDS_RS_MINI_DUMP					L"MiniDump"
 #define IDS_RS_FFMPEG_EXEPATH				L"FFmpegExePath"
 #define IDS_RS_FFMPEG_MERGE					L"FFmpegMerge"
+#define IDS_RS_PRELOAD_FILE_TO_RAM			L"PreloadFileToRAM"
+#define IDS_RS_PRELOAD_FILE_MAXSIZE_MB		L"PreloadFileMaxSizeMB"
 
 #define IDS_RS_LCD_SUPPORT					L"LcdSupport"
 #define IDS_RS_WINMEDIACONTROLS				L"WinMediaControls"

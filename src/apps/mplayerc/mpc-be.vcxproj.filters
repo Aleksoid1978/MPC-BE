@@ -60,6 +60,9 @@
     <ClCompile Include="filters\DeinterlacerFilter.cpp">
       <Filter>Filters</Filter>
     </ClCompile>
+    <ClCompile Include="filters\RamPreloadSourceFilter.cpp">
+      <Filter>Filters</Filter>
+    </ClCompile>
     <ClCompile Include="filters\TextPassThruFilter.cpp">
       <Filter>Filters</Filter>
     </ClCompile>
@@ -531,6 +534,9 @@
       <Filter>Filters</Filter>
     </ClInclude>
     <ClInclude Include="filters\DeinterlacerFilter.h">
+      <Filter>Filters</Filter>
+    </ClInclude>
+    <ClInclude Include="filters\RamPreloadSourceFilter.h">
       <Filter>Filters</Filter>
     </ClInclude>
     <ClInclude Include="filters\TextPassThruFilter.h">

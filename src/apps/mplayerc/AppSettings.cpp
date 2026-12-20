@@ -765,6 +765,8 @@ void CAppSettings::ResetSettings()
 	CMiniDump::SetState(fMiniDump);
 	strFFmpegExePath = L"ffmpeg.exe";
 	bFFmpegMerge = false;
+	bPreloadFileToRAM = false;
+	nPreloadFileMaxSizeMB = 4096;
 
 	fLCDSupport = false;
 	bWinMediaControls = false;
@@ -1451,6 +1453,10 @@ void CAppSettings::LoadSettings(bool bForce/* = false*/)
 	strFFmpegExePath.Trim();
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_FFMPEG_MERGE, bFFmpegMerge);
 
+	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_PRELOAD_FILE_TO_RAM, bPreloadFileToRAM);
+	profile.ReadInt(IDS_R_SETTINGS, IDS_RS_PRELOAD_FILE_MAXSIZE_MB, nPreloadFileMaxSizeMB);
+	nPreloadFileMaxSizeMB = std::clamp(nPreloadFileMaxSizeMB, 256, 65536);
+
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_LCD_SUPPORT, fLCDSupport);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_WINMEDIACONTROLS, bWinMediaControls);
 	profile.ReadBool(IDS_R_SETTINGS, IDS_RS_SMARTSEEK, fSmartSeek);
@@ -1807,6 +1813,10 @@ void CAppSettings::SaveSettings()
 
 	profile.WriteString(IDS_R_SETTINGS, IDS_RS_FFMPEG_EXEPATH, strFFmpegExePath);
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_FFMPEG_MERGE, bFFmpegMerge);
+
+	nPreloadFileMaxSizeMB = std::clamp(nPreloadFileMaxSizeMB, 256, 65536);
+	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_PRELOAD_FILE_TO_RAM, bPreloadFileToRAM);
+	profile.WriteInt(IDS_R_SETTINGS, IDS_RS_PRELOAD_FILE_MAXSIZE_MB, nPreloadFileMaxSizeMB);
 
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_LCD_SUPPORT, fLCDSupport);
 	profile.WriteBool(IDS_R_SETTINGS, IDS_RS_WINMEDIACONTROLS, bWinMediaControls);

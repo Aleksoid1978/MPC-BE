@@ -112,6 +112,7 @@
     <ClCompile Include="FileDialogs.cpp" />
     <ClCompile Include="filters\ChaptersSouce.cpp" />
     <ClCompile Include="filters\DeinterlacerFilter.cpp" />
+    <ClCompile Include="filters\RamPreloadSourceFilter.cpp" />
     <ClCompile Include="filters\TextPassThruFilter.cpp" />
     <ClCompile Include="GraphThread.cpp" />
     <ClCompile Include="HistoryDlg.cpp" />
@@ -249,6 +250,7 @@
     <ClInclude Include="FileDialogs.h" />
     <ClInclude Include="filters\ChaptersSouce.h" />
     <ClInclude Include="filters\DeinterlacerFilter.h" />
+    <ClInclude Include="filters\RamPreloadSourceFilter.h" />
     <ClInclude Include="filters\TextPassThruFilter.h" />
     <ClInclude Include="GraphThread.h" />
     <ClInclude Include="HistoryDlg.h" />

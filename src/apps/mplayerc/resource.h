@@ -853,6 +853,10 @@
 #define IDC_RESTORERESCHECK             10872
 #define IDC_CHECK_WIN7                  10873
 #define IDC_CHECK_DARKDIALOGS           10874
+#define IDC_CHECK_PRELOAD_TO_RAM        10875
+#define IDC_EDIT_PRELOAD_MAX_SIZE       10876
+#define IDC_SPIN_PRELOAD_MAX_SIZE       10877
+#define IDC_STATIC_PRELOAD_MB           10878
 //
 // 11000...13999 are reserved
 //

@@ -24,6 +24,7 @@
 #include "FGManager.h"
 #include "filters/AllFilters.h"
 #include "filters/DeinterlacerFilter.h"
+#include "filters/RamPreloadSourceFilter.h"
 #include "DSUtil/SysVersion.h"
 #include "DSUtil/FileVersion.h"
 #include "DSUtil/std_helper.h"
@@ -368,6 +369,7 @@ HRESULT CFGManager::EnumSourceFilters(LPCWSTR lpcwstrFileName, CFGFilterList& fl
 	CString ext = GetFileExt(fn).MakeLower();
 
 	HANDLE hFile = INVALID_HANDLE_VALUE;
+	ULONGLONG localFileSize = 0;
 	std::vector<BYTE> httpbuf;
 
 	if ((protocol.GetLength() <= 1 || protocol == L"file" || StartsWith(protocol, EXTENDED_PATH_PREFIX)) && (ext.Compare(L".cda") != 0)) {
@@ -383,6 +385,7 @@ HRESULT CFGManager::EnumSourceFilters(LPCWSTR lpcwstrFileName, CFGFilterList& fl
 			CloseHandle(hFile);
 			return VFW_E_CANNOT_RENDER;
 		}
+		localFileSize = static_cast<ULONGLONG>(size.QuadPart);
 	} else {
 		Content::Online::GetRaw(lpcwstrFileName, httpbuf);
 	}
@@ -649,6 +652,17 @@ HRESULT CFGManager::EnumSourceFilters(LPCWSTR lpcwstrFileName, CFGFilterList& fl
 	}
 
 	if (hFile != INVALID_HANDLE_VALUE) {
+		CAppSettings& s = AfxGetAppSettings();
+		if (!m_bIsPreview
+				&& s.bPreloadFileToRAM
+				&& RamPreload::IsEligibleFileName(fn)
+				&& RamPreload::IsSizeWithinLimit(localFileSize, s.nPreloadFileMaxSizeMB)
+				&& RamPreload::HasEnoughPhysicalMemory(localFileSize)) {
+			CFGFilter* pFGF = DNew CFGFilterInternal<CRamPreloadSourceFilter>(RamPreloadSourceName, MERIT64_HIGHEST);
+			pFGF->AddType(MEDIATYPE_Stream, MEDIASUBTYPE_NULL);
+			fl.Insert(pFGF, 0, false, true);
+		}
+
 		BOOL bIsBlocked = FALSE;
 		for (const auto& pFGF : m_override) {
 			if (pFGF->GetCLSID() == CLSID_AsyncReader && pFGF->GetMerit() == MERIT64_DO_NOT_USE) {

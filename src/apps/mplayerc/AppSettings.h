@@ -774,6 +774,8 @@ public:
 	time_t			tUpdaterLastCheck;
 	CStringW		strFFmpegExePath;
 	bool			bFFmpegMerge;
+	bool			bPreloadFileToRAM;
+	int				nPreloadFileMaxSizeMB;
 
 	// MENUS
 	// View

@@ -37,6 +37,9 @@ private:
 	BOOL m_fPreventMinimize          = FALSE;
 	BOOL m_bHideWindowedMousePointer = FALSE;
 	BOOL m_bShowZeroHours            = FALSE;
+	BOOL m_bPreloadFileToRAM         = FALSE;
+	int  m_nPreloadFileMaxSizeMB     = 4096;
+	CSpinButtonCtrl m_spinPreloadMaxSize;
 	int  m_nMinMPlsDuration          = 3;
 	CSpinButtonCtrl m_spnMinMPlsDuration;
 	BOOL m_fLCDSupport       = FALSE;
@@ -60,10 +63,14 @@ protected:
 	virtual BOOL OnInitDialog();
 	virtual BOOL OnApply();
 
+	void UpdatePreloadControls();
+
 	DECLARE_MESSAGE_MAP()
 
 public:
 	afx_msg void OnBnClickedButton1();
+	afx_msg void OnPreloadCheckClicked();
+	afx_msg void OnUpdatePreloadControls(CCmdUI* pCmdUI);
 	afx_msg void OnUpdateDelayEditBox(CCmdUI* pCmdUI);
 	afx_msg void OnResetSettings();
 	afx_msg void OnExportSettings();

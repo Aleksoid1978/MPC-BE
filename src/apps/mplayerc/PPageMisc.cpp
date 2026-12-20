@@ -47,6 +47,9 @@ void CPPageMisc::DoDataExchange(CDataExchange* pDX)
 	DDX_Check(pDX, IDC_CHECK7, m_fDontUseSearchInFolder);
 	DDX_Check(pDX, IDC_CHECK5, m_bHideWindowedMousePointer);
 	DDX_Check(pDX, IDC_CHECK8, m_bShowZeroHours);
+	DDX_Check(pDX, IDC_CHECK_PRELOAD_TO_RAM, m_bPreloadFileToRAM);
+	DDX_Text(pDX, IDC_EDIT_PRELOAD_MAX_SIZE, m_nPreloadFileMaxSizeMB);
+	DDX_Control(pDX, IDC_SPIN_PRELOAD_MAX_SIZE, m_spinPreloadMaxSize);
 	DDX_Text(pDX, IDC_EDIT5, m_nMinMPlsDuration);
 	DDX_Control(pDX, IDC_SPIN2, m_spnMinMPlsDuration);
 	DDX_Check(pDX, IDC_CHECK_LCD, m_fLCDSupport);
@@ -61,8 +64,12 @@ void CPPageMisc::DoDataExchange(CDataExchange* pDX)
 
 BEGIN_MESSAGE_MAP(CPPageMisc, CPPageBase)
 	ON_BN_CLICKED(IDC_BUTTON1, OnBnClickedButton1)
+	ON_BN_CLICKED(IDC_CHECK_PRELOAD_TO_RAM, OnPreloadCheckClicked)
 	ON_BN_CLICKED(IDC_RESET_SETTINGS, OnResetSettings)
 	ON_BN_CLICKED(IDC_EXPORT_SETTINGS, OnExportSettings)
+	ON_UPDATE_COMMAND_UI(IDC_EDIT_PRELOAD_MAX_SIZE, OnUpdatePreloadControls)
+	ON_UPDATE_COMMAND_UI(IDC_SPIN_PRELOAD_MAX_SIZE, OnUpdatePreloadControls)
+	ON_UPDATE_COMMAND_UI(IDC_STATIC_PRELOAD_MB, OnUpdatePreloadControls)
 	ON_UPDATE_COMMAND_UI(IDC_EDIT4, OnUpdateDelayEditBox)
 	ON_UPDATE_COMMAND_UI(IDC_SPIN1, OnUpdateDelayEditBox)
 	ON_UPDATE_COMMAND_UI(IDC_STATIC5, OnUpdateDelayEditBox)
@@ -86,6 +93,8 @@ BOOL CPPageMisc::OnInitDialog()
 	m_fDontUseSearchInFolder = s.fDontUseSearchInFolder;
 	m_bHideWindowedMousePointer = s.bHideWindowedMousePointer;
 	m_bShowZeroHours = s.bShowZeroHours;
+	m_bPreloadFileToRAM = s.bPreloadFileToRAM;
+	m_nPreloadFileMaxSizeMB = std::clamp(s.nPreloadFileMaxSizeMB, 256, 65536);
 	m_nMinMPlsDuration = s.nMinMPlsDuration;
 	m_spnMinMPlsDuration.SetRange32(0, 20);
 	m_fLCDSupport = s.fLCDSupport;
@@ -103,6 +112,9 @@ BOOL CPPageMisc::OnInitDialog()
 	m_updaterDelaySpin.SetRange32(1, 365);
 
 	UpdateData(FALSE);
+	m_spinPreloadMaxSize.SetRange32(256, 65536);
+	m_spinPreloadMaxSize.SetPos(m_nPreloadFileMaxSizeMB);
+	UpdatePreloadControls();
 
 	return TRUE;
 }
@@ -121,6 +133,8 @@ BOOL CPPageMisc::OnApply()
 	s.fDontUseSearchInFolder    = !!m_fDontUseSearchInFolder;
 	s.bHideWindowedMousePointer = !!m_bHideWindowedMousePointer;
 	s.bShowZeroHours            = !!m_bShowZeroHours;
+	s.bPreloadFileToRAM         = !!m_bPreloadFileToRAM;
+	s.nPreloadFileMaxSizeMB     = (m_nPreloadFileMaxSizeMB = std::clamp(m_nPreloadFileMaxSizeMB, 256, 65536));
 	s.nMinMPlsDuration          = (m_nMinMPlsDuration = std::clamp(m_nMinMPlsDuration, 0, 20));
 	s.fLCDSupport               = !!m_fLCDSupport;
 	s.bWinMediaControls         = !!m_bWinMediaControls;
@@ -144,6 +158,31 @@ void CPPageMisc::OnBnClickedButton1()
 	UpdateData(FALSE);
 
 	SetModified();
+}
+
+void CPPageMisc::UpdatePreloadControls()
+{
+	const BOOL enable = IsDlgButtonChecked(IDC_CHECK_PRELOAD_TO_RAM) == BST_CHECKED;
+	if (CWnd* pWnd = GetDlgItem(IDC_EDIT_PRELOAD_MAX_SIZE)) {
+		pWnd->EnableWindow(enable);
+	}
+	if (CWnd* pWnd = GetDlgItem(IDC_SPIN_PRELOAD_MAX_SIZE)) {
+		pWnd->EnableWindow(enable);
+	}
+	if (CWnd* pWnd = GetDlgItem(IDC_STATIC_PRELOAD_MB)) {
+		pWnd->EnableWindow(enable);
+	}
+}
+
+void CPPageMisc::OnPreloadCheckClicked()
+{
+	UpdatePreloadControls();
+	SetModified();
+}
+
+void CPPageMisc::OnUpdatePreloadControls(CCmdUI* pCmdUI)
+{
+	pCmdUI->Enable(IsDlgButtonChecked(IDC_CHECK_PRELOAD_TO_RAM) == BST_CHECKED);
 }
 
 void CPPageMisc::OnUpdateDelayEditBox(CCmdUI* pCmdUI)
