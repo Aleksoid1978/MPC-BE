@@ -5,11 +5,16 @@
 MpaSplitter
 Added ignoring of EXE and DLL files.
 
+OggSplitter
+Fixed opening of some files.
+Fixed reading of metadata. Added reading of the "COMMENT" field.
+
 MpaDecFilter
 Fixed Opus playback after updating FFmpeg.
 
 MpcAudioRenderer
 Minor optimizations and adjustments.
+The Low Latency Audio mode is no longer used, as it can cause the renderer to crash when switching between DVD audio tracks on certain PCs.
 
 Subtitles
 Improved support for PGS subtitles in HDR videos.
