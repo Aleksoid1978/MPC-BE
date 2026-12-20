@@ -2348,6 +2348,8 @@ HRESULT CMpcAudioRenderer::CreateRenderClient(WAVEFORMATEX *pWaveFormatEx, const
 	if (SUCCEEDED(hr)) {
 		hr = E_FAIL;
 
+		/* Disabled because Low Latency Audio causes crashes when switching DVD audio tracks on some PC.
+		// PS: Low Latency Audio is needed for interactive applications and is not required for video and audio players.
 		if (ShareMode == AUDCLNT_SHAREMODE_SHARED && m_WasapiMethod == WASAPI_METHOD::EVENT) {
 			CComPtr<IAudioClient3> pAudioClient3;
 			hr = m_pAudioClient->QueryInterface(IID_PPV_ARGS(&pAudioClient3));
@@ -2369,6 +2371,7 @@ HRESULT CMpcAudioRenderer::CreateRenderClient(WAVEFORMATEX *pWaveFormatEx, const
 				}
 			}
 		}
+		*/
 
 		if (FAILED(hr)) {
 			const REFERENCE_TIME hnsPeriodicity = (IsExclusive(pWaveFormatEx) && m_WasapiMethod == WASAPI_METHOD::EVENT) ? m_hnsBufferDuration : 0;
