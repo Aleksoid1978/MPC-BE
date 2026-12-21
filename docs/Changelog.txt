@@ -32,6 +32,7 @@ Installer
 Updated images for the installer interface.
 
 Updated Italian translation (by mapi68).
+Updated Portuguese (Brazil) translation (by AstralunaProject).
 
 Updated libraries:
 	dav1d 1.5.5;

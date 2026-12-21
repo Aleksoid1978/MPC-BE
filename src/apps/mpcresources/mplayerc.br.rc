@@ -161,8 +161,8 @@ BEGIN
     CONTROL         "",IDC_SLIDER4,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | WS_TABSTOP | 0x400,178,133,109,12
     GROUPBOX        "",IDC_STATIC,5,154,285,49
     CONTROL         "Filtros FFmpeg",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,153,61,10
-    PUSHBUTTON      "Presets",IDC_BUTTON1,9,166,59,14
-    CONTROL         "Don't use for stereo and mono sources",IDC_CHECK2,
+    PUSHBUTTON      "Ajustes",IDC_BUTTON1,9,166,59,14
+    CONTROL         "Não usar para fontes estéreo e mono",IDC_CHECK2,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,76,166,180,10
     COMBOBOX        IDC_COMBO1,10,184,58,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     EDITTEXT        IDC_EDIT1,72,184,214,14,ES_AUTOHSCROLL
@@ -174,7 +174,7 @@ BEGIN
     CONTROL         "Deslocar tempo de áudio (ms):",IDC_CHECK4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,240,115,9
     EDITTEXT        IDC_EDIT2,129,238,46,13,ES_RIGHT | ES_AUTOHSCROLL
     CONTROL         "",IDC_SPIN2,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS | UDS_HOTTRACK,174,238,12,13
-    PUSHBUTTON      "Small stereo speakers",IDC_BUTTON2,188,210,103,14
+    PUSHBUTTON      "Caixas de som pequenas",IDC_BUTTON2,188,210,103,14
     PUSHBUTTON      "Padrão",IDC_BUTTON3,225,228,66,14
 END
 
@@ -276,7 +276,7 @@ BEGIN
     GROUPBOX        "Histórico",IDC_STATIC,124,5,167,128,WS_GROUP
     CONTROL         "Manter histórico de arquivos abertos",IDC_CHECK1,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,129,17,156,9
-    LTEXT           "Maximum number of entries:",IDC_STATIC,129,31,110,8
+    LTEXT           "Número máximo de entradas:",IDC_STATIC,129,31,110,8
     EDITTEXT        IDC_EDIT3,255,29,30,13,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "",IDC_SPIN3,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,275,29,11,13
     LTEXT           "Número de arquivos recentes:",IDC_STATIC,129,47,122,8
@@ -287,21 +287,21 @@ BEGIN
     CONTROL         "Lembrar último zoom Pan-n-Scan",IDC_CHECK11,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,129,84,156,9
     CONTROL         "Lembrar lista de reprodução principal",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,129,96,156,9
     CONTROL         "",IDC_STATIC,"Static",SS_ETCHEDHORZ,129,108,158,1
-    CONTROL         "Display title for URL in recent files",IDC_CHECK4,
+    CONTROL         "Exibir título do URL nos arquivos recentes",IDC_CHECK4,
                     "Button",BS_AUTOCHECKBOX | BS_TOP | BS_MULTILINE | WS_TABSTOP,129,112,156,17
     GROUPBOX        "Outros",IDC_STATIC,124,135,167,55,WS_GROUP
     CONTROL         "Ícone de bandeja",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,129,148,156,9
     CONTROL         "Desativar menu 'Abrir disco'",IDC_CHECK10,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,129,160,156,9
     CONTROL         "Prioridade do processo acima do normal",IDC_CHECK9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,129,172,156,9
-    GROUPBOX        "Network timeouts",IDC_STATIC,124,191,167,41,WS_GROUP
-    LTEXT           "Connection:",IDC_STATIC,129,202,96,8
+    GROUPBOX        "Tempo limite de rede",IDC_STATIC,124,191,167,41,WS_GROUP
+    LTEXT           "Conexão:",IDC_STATIC,129,202,96,8
     EDITTEXT        IDC_EDIT2,230,200,29,13,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "",IDC_SPIN2,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS | UDS_HOTTRACK,248,200,11,13
     LTEXT           "seg",IDC_STATIC,263,202,26,8
-    LTEXT           "Receiving data:",IDC_STATIC,129,218,96,8
+    LTEXT           "Recebimento de dados:",IDC_STATIC,129,218,96,8
     EDITTEXT        IDC_EDIT4,230,216,29,13,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "",IDC_SPIN4,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS | UDS_HOTTRACK,248,216,12,13
-    LTEXT           "sec.",IDC_STATIC,263,218,26,8
+    LTEXT           "seg",IDC_STATIC,263,218,26,8
 END
 
 IDD_PPAGEDVD DIALOGEX 0, 0, 296, 264
@@ -441,11 +441,11 @@ BEGIN
     CONTROL         "",IDC_SLIDER3,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | TBS_TOOLTIPS | WS_TABSTOP | 0x400,233,34,53,12
     CONTROL         "",IDC_SLIDER4,"msctls_trackbar32",TBS_BOTH | TBS_NOTICKS | TBS_TOOLTIPS | WS_TABSTOP | 0x400,233,49,53,12
     CONTROL         "Ativar menu escuro",IDC_CHECK4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,59,147,9,WS_EX_TRANSPARENT
-    CONTROL         "Enable dark title (Windows 10 or later)",IDC_CHECK5,
+    CONTROL         "Ativar barra de título escura (Windows 10 ou superior)",IDC_CHECK5,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,83,238,9,WS_EX_TRANSPARENT
-    LTEXT           "Controls size:",IDC_STATIC8,14,96,99,8
+    LTEXT           "Tamanho dos controles:",IDC_STATIC8,14,96,99,8
     COMBOBOX        IDC_CONTROLS_SIZE_COMBO,116,95,28,64,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    CONTROL         "Enable dark dialogs (Windows 10 or later)",IDC_CHECK_DARKDIALOGS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,71,238,9,WS_EX_TRANSPARENT
+    CONTROL         "Ativar diálogos escuros (Windows 10 ou superior)",IDC_CHECK_DARKDIALOGS,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,71,238,9,WS_EX_TRANSPARENT
     GROUPBOX        "",IDC_STATIC,7,112,282,91
     CONTROL         "Usar dica de tempo:",IDC_CHECK8,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,13,121,152,9
     COMBOBOX        IDC_COMBO3,170,119,115,64,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
@@ -487,7 +487,7 @@ BEGIN
     EDITTEXT        IDC_EDIT4,169,92,29,13,ES_RIGHT | ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "",IDC_SPIN10,"msctls_updown32",UDS_WRAP | UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS,188,92,11,13
     CONTROL         "Sombra",IDC_CHECK_SHADOW,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,224,60,46,9
-    CONTROL         "Anti-aliasing",IDC_CHECK_AA,"Button",BS_AUTOCHECKBOX | BS_TOP | BS_MULTILINE | WS_TABSTOP,224,72,61,18
+    CONTROL         "Suavização",IDC_CHECK_AA,"Button",BS_AUTOCHECKBOX | BS_TOP | BS_MULTILINE | WS_TABSTOP,224,72,61,18
     PUSHBUTTON      "Padrão",IDC_BUTTON2,224,8,66,13
 END
 
@@ -812,10 +812,10 @@ BEGIN
     LTEXT           "Duplo clique",IDC_STATIC,10,49,60,8
     COMBOBOX        IDC_COMBO2,70,47,166,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL         "Mover janela pela área de vídeo",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,65,133,10
-    CONTROL         "Enable long press speed-up",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,81,202,10
-    LTEXT           "Long press speed",IDC_STATIC,20,97,130,8
+    CONTROL         "Ativar aceleração ao manter pressionado",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,81,202,10
+    LTEXT           "Velocidade ao manter pressionado",IDC_STATIC,20,97,130,8
     COMBOBOX        IDC_COMBO4,153,95,55,70,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Long press delay",IDC_STATIC,20,113,130,8
+    LTEXT           "Demora ao manter pressionado",IDC_STATIC,20,113,130,8
     COMBOBOX        IDC_COMBO5,153,111,55,70,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "Clique no direito",IDC_STATIC,10,134,60,8
     COMBOBOX        IDC_COMBO3,70,133,166,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
@@ -896,7 +896,7 @@ BEGIN
     GROUPBOX        "Configurar EVR-CP e sincronia EVR",IDC_STATIC,5,37,285,137
     CONTROL         "Seleci.disposi.de renderizar D3D9",IDC_D3D9DEVICE_CHECK,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,51,120,10
     COMBOBOX        IDC_D3D9DEVICE_COMBO,144,49,142,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    CONTROL         "Exclusive full screen on an additional window",IDC_EXCLUSIVE_FULLSCREEN_CHECK,
+    CONTROL         "Tela cheia exclusiva em uma janela adicional",IDC_EXCLUSIVE_FULLSCREEN_CHECK,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,79,224,10
     CONTROL         "Saída RGB de 10 bits",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,18,92,92,10
     CONTROL         "Resetar ao mudar exibição",IDC_RESETDEVICE,"Button",BS_AUTOCHECKBOX | BS_TOP | WS_TABSTOP,10,65,164,9
@@ -911,8 +911,8 @@ BEGIN
     COMBOBOX        IDC_COMBO7,188,156,98,49,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "Faixa de saída:",IDC_STATIC4,10,141,65,8
     COMBOBOX        IDC_COMBO2,10,156,40,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    GROUPBOX        "MPC Video Renderer settings",IDC_STATIC,5,177,285,27
-    CONTROL         "Exclusive full screen on an additional window (experimental)",IDC_CHECK2,
+    GROUPBOX        "Configurar renderizador de vídeo MPC",IDC_STATIC,5,177,285,27
+    CONTROL         "Tela cheia exclusiva em uma janela adicional (experimental)",IDC_CHECK2,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,190,276,10
     GROUPBOX        "Enquadramento",IDC_STATIC,5,208,212,53
     LTEXT           "Modo padrão:",IDC_STATIC,10,220,79,8
@@ -930,23 +930,23 @@ IDD_PPAGEYOUTUBE DIALOGEX 0, 0, 296, 264
 STYLE DS_SETFONT | DS_FIXEDSYS | WS_CHILD
 FONT 8, "MS Shell Dlg", 400, 0, 0x1
 BEGIN
-    LTEXT           "Preferred video format:",IDC_STATIC2,10,33,120,8
+    LTEXT           "Formato de vídeo preferido:",IDC_STATIC2,10,33,120,8
     COMBOBOX        IDC_COMBO1,10,43,52,46,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     COMBOBOX        IDC_COMBO2,66,43,50,46,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL         "50/60 fps",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,120,45,48,10
     CONTROL         "HDR",IDC_CHECK4,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,172,45,30,10
-    LTEXT           "Preferred audio format:",IDC_STATIC3,10,58,120,8
+    LTEXT           "Formato de áudio preferido:",IDC_STATIC3,10,58,120,8
     COMBOBOX        IDC_COMBO3,10,68,52,46,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    LTEXT           "Preferred audio track language:",IDC_STATIC4,10,82,140,8
+    LTEXT           "Idioma preferido da faixa de áudio:",IDC_STATIC4,10,82,140,8
     COMBOBOX        IDC_COMBO4,10,93,130,46,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     CONTROL         "Carregar lista-reprodução",IDC_CHECK6,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,123,130,10
     GROUPBOX        "",IDC_STATIC,6,5,285,145
-    CONTROL         "Use the built-in YouTube playlist parser",IDC_CHECK7,
+    CONTROL         "Usar o analisador interno de listas do YouTube",IDC_CHECK7,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,19,137,206,10
     CONTROL         "yt-dlp",IDC_CHECK1,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,4,74,10
     LTEXT           "Arquivo executável:",IDC_STATIC,10,17,77,8
     COMBOBOX        IDC_COMBO5,91,15,195,30,CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
-    CONTROL         "Select max bitrate",IDC_CHECK5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,108,276,10
+    CONTROL         "Selecionar taxa de bits máxima",IDC_CHECK5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,108,276,10
     LTEXT           "Endereço AceStream:",IDC_STATIC,10,156,77,8
     EDITTEXT        IDC_EDIT1,91,154,195,13,ES_AUTOHSCROLL
     LTEXT           "Endereço MatriX (TorrServer):",IDC_STATIC,10,173,103,8
@@ -1082,7 +1082,7 @@ BEGIN
     PUSHBUTTON      "Resetar",IDC_RESET,241,88,50,14
     GROUPBOX        "",IDC_STATIC5,5,88,179,74
     CONTROL         "Gerência de cor",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,12,88,100,10
-    LTEXT           "(for EVR-CP, surface 10/16-bit)",IDC_STATIC6,10,101,167,8
+    LTEXT           "(para EVR-CP, superfície de 10/16 bits)",IDC_STATIC6,10,101,167,8
     LTEXT           "Tipo de entrada:",IDC_STATIC7,10,116,70,8
     COMBOBOX        IDC_COMBO3,84,113,95,49,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
     LTEXT           "Luz ambiente:",IDC_STATIC8,10,133,70,8
@@ -1106,16 +1106,16 @@ BEGIN
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,61,282,9
     CONTROL         "Auto-ocultar o ponteiro durante a reprodução no modo em janela",IDC_CHECK5,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,73,282,9
-    CONTROL         "Show zero hours in status bar and OSD",IDC_CHECK8,
+    CONTROL         "Mostrar horas zeradas na barra de status e no OSD",IDC_CHECK8,
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,85,280,9
     LTEXT           "Não mostrar 000xx.mpls mais curto que",IDC_STATIC,7,99,153,8
     EDITTEXT        IDC_EDIT5,163,97,30,13,ES_CENTER | ES_AUTOHSCROLL | ES_NUMBER
     CONTROL         "",IDC_SPIN2,"msctls_updown32",UDS_SETBUDDYINT | UDS_ALIGNRIGHT | UDS_AUTOBUDDY | UDS_ARROWKEYS | UDS_NOTHOUSANDS | UDS_HOTTRACK,183,97,11,14
     LTEXT           "mín",IDC_STATIC,199,99,30,8
     CONTROL         "Ativar suporte Logitech LCD",IDC_CHECK_LCD,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,113,264,9
-    CONTROL         "Use Window Media Controls",IDC_CHECK9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,125,220,9
+    CONTROL         "Usar controles de mídia do Windows",IDC_CHECK9,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,125,220,9
     CONTROL         "Ativar MiniDump",IDC_CHECK2,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,7,137,184,9
-    LTEXT           "FFmpeg executable file:",IDC_STATIC,7,152,104,8
+    LTEXT           "Executável do FFmpeg:",IDC_STATIC,7,152,104,8
     COMBOBOX        IDC_COMBO1,113,150,170,30,CBS_DROPDOWN | CBS_AUTOHSCROLL | WS_VSCROLL | WS_TABSTOP
     GROUPBOX        "Verificar atualização",IDC_STATIC,5,167,286,40
     CONTROL         "Ativar verificação de atualização automática",IDC_CHECK3,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,179,250,9
@@ -1267,9 +1267,9 @@ BEGIN
                     "Button",BS_AUTOCHECKBOX | WS_TABSTOP,5,79,285,9
     CONTROL         "Usar Subresync",IDC_CHECK_SUBRESYNC,"Button",BS_AUTOCHECKBOX | BS_MULTILINE | WS_TABSTOP,5,91,285,9
     GROUPBOX        "",IDC_STATIC,4,103,286,47
-    LTEXT           "Default code page:",IDC_STATIC,10,108,120,8
+    LTEXT           "Página de código padrão:",IDC_STATIC,10,108,120,8
     COMBOBOX        IDC_COMBO3,10,120,277,30,CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP
-    CONTROL         "Automatically detect code page",IDC_CHECK5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,135,178,10
+    CONTROL         "Detectar página de código automaticamente",IDC_CHECK5,"Button",BS_AUTOCHECKBOX | WS_TABSTOP,10,135,178,10
 END
 
 IDD_UPDATE_DIALOG DIALOGEX 0, 0, 238, 60
@@ -2153,7 +2153,7 @@ BEGIN
         MENUITEM "-------- Sempre --------",    ID_AFTERPLAYBACK_EVERYTIME
         MENUITEM "Sair",                        ID_AFTERPLAYBACK_EXIT
         MENUITEM "Fechar arquivo",                  ID_AFTERPLAYBACK_CLOSE_FILE
-        MENUITEM "Close file and minimize player", ID_AFTERPLAYBACK_CLOSE_FILE_AND_MINIMIZE
+        MENUITEM "Fechar arquivo e minimizar o player", ID_AFTERPLAYBACK_CLOSE_FILE_AND_MINIMIZE
         MENUITEM "Reproduzir próximo na pasta",     ID_AFTERPLAYBACK_NEXT
         MENUITEM "Reproduzir próximo na pasta (em loop)", ID_AFTERPLAYBACK_NEXT_LOOPED
         MENUITEM "Não fazer nada",                  ID_AFTERPLAYBACK_EVERYTIMEDONOTHING
@@ -2368,10 +2368,10 @@ END
 STRINGTABLE
 BEGIN
     IDS_STATSBAR_SYNC_OFFSET "Compensar sincronia"
-    IDS_STATSBAR_SYNC_OFFSET_FORMAT "avg: %d ms, dev: %d ms"
+    IDS_STATSBAR_SYNC_OFFSET_FORMAT "méd: %d ms, desv: %d ms"
     IDS_STATSBAR_JITTER     "Tremulação"
     IDS_STATSBAR_BITRATE    "Taxa de bits"
-    IDS_STATSBAR_BITRATE_AVG_CUR " (avg/cur)"
+    IDS_STATSBAR_BITRATE_AVG_CUR " (méd/atual)"
     IDS_AUTOPLAY_PLAYBDMOVIE "Reproduzir disco Blu-ray"
     IDS_TEXTBAR_NOTHING     "Nada"
     IDS_TEXTBAR_FILENANE    "Nome do arquivo (outro título ou URL)"
@@ -2393,7 +2393,7 @@ BEGIN
     IDS_PLAYLIST_RENAME_CURRENT "Renomear lista de reprodução"
     IDS_PLAYLIST_DELETE_CURRENT "Deletar lista de reprodução"
     IDS_PLAYLIST_NAME       "Lista de reprodução"
-    IDS_PLAYLIST_EXPLORER_NAME "Explorer"
+    IDS_PLAYLIST_EXPLORER_NAME "Explorador"
     IDS_PLAYLIST_OPEN       "&Abrir"
     IDS_PLAYLIST_ADD        "A&dicionar"
     IDS_PLAYLIST_REMOVE     "&Remover"
@@ -2423,7 +2423,7 @@ BEGIN
     IDS_PLAYLIST_EXPLORER_REFRESH "Renovar"
     IDS_PLAYLIST_RANDOMIZE  "&Aleatório"
     IDS_PLAYLIST_RESTORE    "R&estaurar"
-    IDS_PLAYLIST_SHUFFLE    "Shuffle"
+    IDS_PLAYLIST_SHUFFLE    "Ordem aleatória"
     IDS_PLAYLIST_OPENFOLDER "Abrir pasta conteúdo"
 END
 
@@ -2434,22 +2434,22 @@ BEGIN
     IDS_PLAYLIST_HIDEFS     "Ocultar em tela cheia"
     IDS_PLAYLIST_NEXTONERROR "Ir para próximo erro"
     IDS_PLAYLIST_DETERMINEDURATION "Determinar duração ao adicionar"
-    IDS_PLAYLIST_SKIPINVALID "Skip invalid elements"
-    IDS_PLAYLIST_INVALID    "Invalid"
+    IDS_PLAYLIST_SKIPINVALID "Pular itens inválidos"
+    IDS_PLAYLIST_INVALID    "Inválido"
 END
 
 STRINGTABLE
 BEGIN
-    IDS_PLAYLIST_POSITION   "Position"
-    IDS_PLAYLIST_POSITION_LEFT "Left"
-    IDS_PLAYLIST_POSITION_TOP "Top"
-    IDS_PLAYLIST_POSITION_RIGHT "Right"
+    IDS_PLAYLIST_POSITION   "Posição"
+    IDS_PLAYLIST_POSITION_LEFT "Esquerda"
+    IDS_PLAYLIST_POSITION_TOP "Topo"
+    IDS_PLAYLIST_POSITION_RIGHT "Direita"
 END
 
 STRINGTABLE
 BEGIN
-    IDS_PLAYLIST_POSITION_BOTTOM "Bottom"
-    IDS_PLAYLIST_POSITION_FLOAT "Float"
+    IDS_PLAYLIST_POSITION_BOTTOM "Inferior"
+    IDS_PLAYLIST_POSITION_FLOAT "Flutuante"
 END
 
 STRINGTABLE
@@ -2462,15 +2462,15 @@ BEGIN
     IDS_PLAYLOOPMODE_AB_MARK_A "Repetir A-B: Marcar posição A"
     IDS_PLAYLOOPMODE_AB_MARK_B "Repetir A-B: Marcar posição B"
     IDS_ADDTOPLAYLISTROMCLIPBOARD "Adicionar à lista de reprodução da área de transferência"
-    IDS_MOVEWINDOWBYVIDEO_ONOFF "Move window by the video area: On/Off"
-    IDS_MOVEWINDOWBYVIDEO_ON "Move window by the video area: On"
-    IDS_MOVEWINDOWBYVIDEO_OFF "Move window by the video area: Off"
-    IDS_AUDIO_FILTER_PRESET_1 "For audio with whisper and explosion parts"
+    IDS_MOVEWINDOWBYVIDEO_ONOFF "Mover janela pela área de vídeo: Ligado/Desligado"
+    IDS_MOVEWINDOWBYVIDEO_ON "Mover janela pela área de vídeo: Ligado"
+    IDS_MOVEWINDOWBYVIDEO_OFF "Mover janela pela área de vídeo: Desligado"
+    IDS_AUDIO_FILTER_PRESET_1 "Para áudio com sussurros e explosões"
 END
 
 STRINGTABLE
 BEGIN
-    IDS_SUBTITLES_SYSTEM_CODEPAGE "System code page - %u"
+    IDS_SUBTITLES_SYSTEM_CODEPAGE "Página de código do sistema - %u"
     IDS_FRAME_HALF          "Metade do tamanho"
     IDS_FRAME_NORMAL        "Tamanho normal"
     IDS_FRAME_DOUBLE        "Dobro do tamanho"
@@ -2737,7 +2737,7 @@ BEGIN
     IDS_RECENT_FILES_CLEAR  "Limpar lista"
     IDS_RECENT_FILES        "Arquivos recentes"
     IDS_RECENT_FILES_QUESTION  "Tem certeza e quer apagar a lista de arquivos recentes?"
-    IDS_HISTORY_REDUCE_QUESTION  "Your history file contains %u entries. Are you sure you want to reduce the number of entries to %u?"
+    IDS_HISTORY_REDUCE_QUESTION  "Seu arquivo de histórico contém %u entradas. Tem certeza de que deseja reduzir o número de entradas para %u?"
 END
 
 STRINGTABLE
@@ -2804,7 +2804,7 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_AG_SUBTITLEFILES    "Subtitle files"
+    IDS_AG_SUBTITLEFILES    "Arquivos de legenda"
     IDS_AG_AUDIO_FILE       "Arquivo de áudio"
     IDS_AG_PLAYLIST_FILE    "Arquivo de lista de reprodução"
     IDS_AG_OTHER            "Outros"
@@ -3073,8 +3073,8 @@ BEGIN
     IDS_NO_MORE_MEDIA       "Não há mais mídia na pasta atual."
     IDS_FIRST_IN_FOLDER     "O primeiro arquivo da pasta está carregado agora."
     IDS_LAST_IN_FOLDER      "O último arquivo da pasta está carregado agora."
-    IDS_MERGING_FILES       "Merging files..."
-    IDS_MERGE_USING_FFMPEG  "Merge files using FFmpeg"
+    IDS_MERGING_FILES       "Mesclando arquivos..."
+    IDS_MERGE_USING_FFMPEG  "Mesclar arquivos usando o FFmpeg"
 END
 
 STRINGTABLE
@@ -3122,11 +3122,11 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_PROPSHEET_NAME      "Name"
-    IDS_PROPSHEET_MIME      "MIME type"
-    IDS_PROPSHEET_DESC      "Description"
-    IDS_PROPSHEET_FILE_IMAGE "%hs image"
-    IDS_PROPSHEET_FILE_FONT "%hs font"
+    IDS_PROPSHEET_NAME      "Nome"
+    IDS_PROPSHEET_MIME      "Tipo MIME"
+    IDS_PROPSHEET_DESC      "Descrição"
+    IDS_PROPSHEET_FILE_IMAGE "Imagem %hs"
+    IDS_PROPSHEET_FILE_FONT "Fonte %hs"
     IDS_AUDIOWINDOW_NONE    "não mudar tamanho da janela"
     IDS_AUDIOWINDOW_COVER   "exibir arte do álbum/fotos da capa"
     IDS_AUDIOWINDOW_HIDE    "ocultar área de vídeo"
@@ -3201,7 +3201,7 @@ BEGIN
     IDS_MAINFRM_59          "{\\an7\\1c&H000000&\\fs16\\b0\\bord0\\shad0}Nome do arquivo: %s\\N%sResolução: %dx%d %s\\NDuração: %02d:%02d:%02d"
     IDS_MAINFRM_60          "Para carregar as legendas, você deve mudar o tipo de renderizador de vídeo e reabrir o arquivo.\n"
     IDS_MAINFRM_61          "- DirectShow: EVR-CP, Sincronia EVR, Haali, madVR ou MPC VR.\n"
-    IDS_MAINFRM_64          "- ShockWave: n/a\n"
+    IDS_MAINFRM_64          "- ShockWave: indisponível\n"
 END
 
 STRINGTABLE
@@ -3298,7 +3298,7 @@ END
 
 STRINGTABLE
 BEGIN
-    IDS_BLOCK_EXTERNAL_VR   "You can not add %s as external filter.\nYou should select your preferred video renderer on the Video settings page."
+    IDS_BLOCK_EXTERNAL_VR   "Você não pode adicionar %s como filtro externo.\nSelecione o renderizador de vídeo preferido na página de configurações de Vídeo."
     IDS_DESC_HAALI_VR       "Parece VMR-9, mas usa um redimensionador bicúbico verdadeiro."
 END
 
@@ -3307,9 +3307,9 @@ BEGIN
     IDS_DESC_EVR            "Renderizador de vídeo com suporte para decodificação de hardware."
     IDS_DESC_EVR_CP         "Igual ao EVR, mas com o Alocador-Apresentador para legendagem e pós-processamento."
     IDS_DESC_EVR_SYNC       "Igual ao EVR (CP), mas oferece várias opções para sincronizar a taxa de quadros do vídeo com a taxa de atualização da tela para eliminar os quadros de vídeo ignorados ou duplicados."
-    IDS_DESC_MPC_VR         "Video renderer with support for Direct3D 11."
+    IDS_DESC_MPC_VR         "Renderizador de vídeo com suporte para Direct3D 11."
     IDS_DESC_MADVR          "Renderizador de alta qualidade, requer uma GPU que suporte D3D9 ou posterior."
-    IDS_DESC_FRANKY_VR      "libplacebo based renderer."
+    IDS_DESC_FRANKY_VR      "Renderizador baseado em libplacebo."
     IDS_DESC_NULLVR_ANY     "Conecta-se a qualquer tipo de mídia de vídeo e enviará as amostras a lugar nenhum. Use-o quando não precisar ver o vídeo e quiser evitar o uso da CPU desnecessariamente."
     IDS_DESC_NULLVR_UNCOMP  "Igual ao renderizador nulo normal, mas só se conectará a tipos não comprimido."
 END
@@ -3354,10 +3354,10 @@ BEGIN
     IDS_CMD_STARTPOS        "/startpos hh:mm:ss\tIniciar reprodução na posição hh:mm:ss"
     IDS_CMD_FIXEDSIZE       "/fixedsize w,h\tDefinir um tamanho de janela fixo"
     IDS_CMD_MONITOR         "/monitor N\tIniciar player no monitor N, onde N inicia em 1"
-    IDS_CMD_AUDIORENDERER   "/audiorenderer ""name""\tStart using audiorenderer, where ""name"" is the name\nof the audio renderer (see ""Audio"" settings)"
-    IDS_CMD_VOLUME          "/volume N\tSet Volume, where N is a range from 0 to 100"
+    IDS_CMD_AUDIORENDERER   "/audiorenderer ""name""\tIniciar usando o renderizador de áudio, onde ""name"" é o nome\ndo renderizador de áudio (veja as configurações de ""Áudio"")"
+    IDS_CMD_VOLUME          "/volume N\tDefinir o volume, onde N é um valor de 0 a 100"
     IDS_CMD_CLIPBOARD       "/clipboard\tAbrir caminhos/links da área de transferência"
-    IDS_CMD_DEVICE          "/device\tOpen the default video device"
+    IDS_CMD_DEVICE          "/device\tAbrir o dispositivo de vídeo padrão"
     IDS_CMD_RESET           "/reset\tResetar configurações ao padrão"
 END
 
@@ -3389,7 +3389,7 @@ BEGIN
     IDS_MPEGSPLITTER_SUB_ORDER "Ordem de idioma de legendas:"
     IDS_MPEGSPLITTER_TRUEHD_OUTPUT "Saída de fluxos TrueHD + AC-3"
     IDS_MPEGSPLITTER_SUB_EMPTY_PIN "Saída de pino de legenda vazia"
-    IDS_MPEGSPLITTER_SUPPORT_MVC "Support 3D MVC Extension"
+    IDS_MPEGSPLITTER_SUPPORT_MVC "Suporte à extensão 3D MVC"
 END
 
 STRINGTABLE
@@ -3439,7 +3439,7 @@ BEGIN
     IDS_VDF_COLOR_OUTPUT_FORMATS "Formatos de saída"
     IDS_VDF_COLOR_PRESET    "Ajustar:"
     IDS_VDF_COLOR_STANDARD  "Padrão:"
-    IDS_VDF_COLOR_CONVERT_TO_RGB "Convert to RGB"
+    IDS_VDF_COLOR_CONVERT_TO_RGB "Converter para RGB"
     IDS_VDF_COLOR_RGB_LEVELS "Níveis de saída RGB:"
 END
 
@@ -3477,7 +3477,7 @@ END
 STRINGTABLE
 BEGIN
     IDS_ARS_WASAPI_MODE     "Modo WASAPI:"
-    IDS_ARS_EXCLUSIVE       "Exclusive"
+    IDS_ARS_EXCLUSIVE       "Exclusiva"
     IDS_ARS_SHARED          "Compartilhada"
     IDS_ARS_BITEXACT_OUTPUT "Permitir saída exata de bits"
     IDS_ARS_SYSTEM_LAYOUT_CHANNELS "Usar canais de layout do sistema"
@@ -3500,21 +3500,21 @@ BEGIN
     IDS_ARS_CHANNELS        "Canais:"
     IDS_ARS_WASAPI_METHOD   "Método WASAPI:"
     IDS_ARS_DUMMY_CHANNELS  "Não preencher canais ao fazer mixagem"
-    IDS_ARS_PAUSE_KEEP_ACTIVE "Keep audio device active when paused"
+    IDS_ARS_PAUSE_KEEP_ACTIVE "Manter dispositivo de áudio ativo quando pausado"
     IDS_ARS_TIP_BITEXACT_OUTPUT  "Se possível, o áudio será enviado em seu formato original.\nCaso contrário, o formato especificado nas configurações do sistema será usado."
 END
 
 STRINGTABLE
 BEGIN
     IDS_ARS_TIP_ALT_CHECK_FORMAT  "O renderizador tentará inicializar o dispositivo pulando algumas verificações."
-    IDS_ARS_TIP_PAUSE_KEEP_ACTIVE  "The renderer will send inaudible noise to the audio device."
+    IDS_ARS_TIP_PAUSE_KEEP_ACTIVE  "O renderizador enviará um ruído inaudível ao dispositivo de áudio."
 END
 
 STRINGTABLE
 BEGIN
     IDS_MKVSPLT_LOAD_EMBEDDED_FONTS "Carregar fontes incorporadas"
     IDS_MKVSPLT_CALC_DURATION "Calcular duração com base nos dados do vídeo"
-    IDS_MKVSPLT_REINDEX     "Re-indexing if necessary"
+    IDS_MKVSPLT_REINDEX     "Reindexar se necessário"
 END
 
 STRINGTABLE
@@ -3603,7 +3603,7 @@ BEGIN
     IDS_AUDIO_STREAM        "Áudio %u/%u: %s"
     IDS_AG_REOPEN           "Reabrir arquivo"
     IDS_PROPERTIESFOR       "Propriedades para '%s'"
-    IDS_AUDIO_ONLY          "audio only"
+    IDS_AUDIO_ONLY          "apenas áudio"
 END
 
 STRINGTABLE
@@ -3755,7 +3755,7 @@ BEGIN
     IDS_SATURATION_INC      "Aumentar saturação"
     IDS_SATURATION_DEC      "Diminuir saturação"
     IDS_RESET_COLOR         "Resetar configurações de cor"
-    IDS_UPDATE_ERROR_DATA   "The update server gives the wrong data.\n\nPlease try later."
+    IDS_UPDATE_ERROR_DATA   "O servidor de atualização retornou dados incorretos.\n\nTente novamente mais tarde."
     IDS_USING_NEWER_VERSION "Você já está usando a versão mais recente %s."
     IDS_NEW_UPDATE_AVAILABLE  "Uma nova versão %s está disponível.\n\nDeseja visitar o site do MPC-BE para baixá-la?"
     IDS_UPDATE_ERROR_CONNECT  "Servidor de atualização não encontrado.\n\nVerificar conexão com a Internet ou tente novamente mais tarde."
@@ -3775,7 +3775,7 @@ BEGIN
     IDS_AFTERPLAYBACK_DONOTHING "Após reprodução: Não fazer nada"
     IDS_AFTERPLAYBACK_NEXT  "Após reprodução: Reproduzir próximo na pasta"
     IDS_AFTERPLAYBACK_CLOSE_FILE "Após reprodução: Sempre fechar arquivo"
-    IDS_AFTERPLAYBACK_CLOSE_FILE_AND_MINIMIZE  "After Playback: Always close file and minimize player"
+    IDS_AFTERPLAYBACK_CLOSE_FILE_AND_MINIMIZE  "Após reprodução: Sempre fechar arquivo e minimizar o player"
 END
 
 STRINGTABLE
@@ -3922,9 +3922,9 @@ END
 STRINGTABLE
 BEGIN
     IDS_SUB_COPYTOCLIPBOARD "Copiar as legendas exibidas na área de transferência"
-    IDS_SUB_SIZE_DEC        "Decrease subtitle text size"
-    IDS_SUB_SIZE_INC        "Increase subtitle text size"
-    IDS_SUB_SIZE            "Subtitle text size: %d"
+    IDS_SUB_SIZE_DEC        "Diminuir tamanho do texto da legenda"
+    IDS_SUB_SIZE_INC        "Aumentar tamanho do texto da legenda"
+    IDS_SUB_SIZE            "Tamanho do texto da legenda: %d"
     IDS_SUB_NOT_USE         "não mostrar legendas"
     IDS_SUB_USE_INTERNAL    "renderizador de legenda interno"
 END
@@ -3932,9 +3932,9 @@ END
 STRINGTABLE
 BEGIN
     IDS_PUBLISHED           "Publicados: "
-    IDS_OPENING_YOUTUBE     "Opening YouTube ..."
-    IDS_CALLING_YOUTUBEDL   "Calling %s ..."
-    IDS_YOUTUBE_DEFAULT_AUDIO_LANG "Default language"
+    IDS_OPENING_YOUTUBE     "Abrindo o YouTube ..."
+    IDS_CALLING_YOUTUBEDL   "Executando %s ..."
+    IDS_YOUTUBE_DEFAULT_AUDIO_LANG "Idioma padrão"
 END
 
 STRINGTABLE
@@ -3945,7 +3945,7 @@ END
 
 STRINGTABLE
 BEGIN
-    IDC_CONTROLS_SIZE_COMBO "Applies only to the built-in toolbar or external one in SVG format, and to the flybar"
+    IDC_CONTROLS_SIZE_COMBO "Aplica-se apenas à barra de ferramentas interna ou externa em formato SVG e à barra de voar"
 END
 
 /////////////////////////////////////////////////////////////////////////////
