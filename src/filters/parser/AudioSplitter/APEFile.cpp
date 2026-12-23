@@ -108,6 +108,7 @@ HRESULT CAPEFile::Open(CBaseSplitterFile* pFile)
 
 	APEContext ape;
 	memset(&ape, 0, sizeof(APEContext));
+	ape.junklength  = start_offset;
 	ape.fileversion = version;
 
 	if (ape.fileversion >= 3980) {
