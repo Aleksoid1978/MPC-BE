@@ -30,6 +30,7 @@ Improved detection of the main video for Ultra HD Blu-ray.
 
 Installer
 Updated images for the installer interface.
+Updated MPC Image Source 0.3.8.
 
 Updated Italian translation (by mapi68).
 Updated Portuguese (Brazil) translation (by AstralunaProject).
