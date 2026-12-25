@@ -9,6 +9,9 @@ OggSplitter
 Fixed opening of some files.
 Fixed reading of metadata. Added reading of the "COMMENT" field.
 
+AudioSplitter
+Fixed playback of APE files with ID3v2 tags at the beginning of the file.
+
 MpaDecFilter
 Fixed Opus playback after updating FFmpeg.
 
