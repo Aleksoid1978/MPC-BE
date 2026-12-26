@@ -683,6 +683,14 @@ typedef struct AVPacket {
  * may end without this flag when the input does not mark it.
  */
 #define AV_PKT_FLAG_EOS        0x0020
+/**
+ * Request that the decoder discard state from earlier packets before
+ * decoding this packet. A demuxer may set this on the first packet after
+ * a part of the stream it skipped. Only decoders that explicitly support
+ * this flag act on it; it is not a general substitute for
+ * avcodec_flush_buffers().
+ */
+#define AV_PKT_FLAG_DECODER_RESET 0x0040
 
 enum AVSideDataParamChangeFlags {
     AV_SIDE_DATA_PARAM_CHANGE_SAMPLE_RATE    = 0x0004,

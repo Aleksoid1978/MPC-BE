@@ -49,11 +49,16 @@ static inline SpectralBandReplication *get_sbr(ChannelElement *ch)
     return &((ExtChannelElement*)ch)->sbr;
 }
 
-av_cold void AAC_RENAME(ff_aac_sbr_init)(void)
+static av_cold void ps_init_once(void)
 {
     static AVOnce init_static_once = AV_ONCE_INIT;
-    ff_aac_sbr_common_init_once();
     ff_thread_once(&init_static_once, AAC_RENAME(ff_ps_init));
+}
+
+av_cold void AAC_RENAME(ff_aac_sbr_init)(void)
+{
+    ff_aac_sbr_common_init_once();
+    ps_init_once();
 }
 
 /** Places SBR in pure upsampling mode. */
@@ -69,17 +74,24 @@ static void sbr_turnoff(SpectralBandReplication *sbr) {
     memset(&sbr->spectrum_params, -1, sizeof(SpectrumParameters));
 }
 
+av_cold void AAC_RENAME(ff_sbr_parse_init)(SpectralBandReplication *sbr,
+                                           void *logctx, int id_aac)
+{
+    ff_aac_sbr_common_init_once();
+    sbr->logctx = logctx;
+    sbr->kx[0] = sbr->kx[1];
+    sbr->id_aac = id_aac;
+    sbr_turnoff(sbr);
+}
+
 av_cold int AAC_RENAME(ff_sbr_ctx_init)(SpectralBandReplication *sbr,
                                         void *logctx, int id_aac)
 {
     int ret;
     float scale;
 
-    AAC_RENAME(ff_aac_sbr_init)();
-    sbr->logctx = logctx;
-    sbr->kx[0] = sbr->kx[1];
-    sbr->id_aac = id_aac;
-    sbr_turnoff(sbr);
+    AAC_RENAME(ff_sbr_parse_init)(sbr, logctx, id_aac);
+    ps_init_once();
     sbr->data[0].synthesis_filterbank_samples_offset = SBR_SYNTHESIS_BUF_SIZE - (1280 - 128);
     sbr->data[1].synthesis_filterbank_samples_offset = SBR_SYNTHESIS_BUF_SIZE - (1280 - 128);
     /* SBR requires samples to be scaled to +/-32768.0 to work correctly.
@@ -967,6 +979,7 @@ static int read_sbr_noise(SpectralBandReplication *sbr, GetBitContext *gb,
 {
     int i, j;
     const VLCElem *t_huff, *f_huff;
+    const unsigned max_noise = sbr->usac ? 30 : 31;
     int delta = (ch == 1 && sbr->bs_coupling == 1) + 1;
 
     if (sbr->bs_coupling && ch) {
@@ -981,7 +994,7 @@ static int read_sbr_noise(SpectralBandReplication *sbr, GetBitContext *gb,
         if (ch_data->bs_df_noise[i]) {
             for (j = 0; j < sbr->n_q; j++) {
                 ch_data->noise_facs_q[i + 1][j] = ch_data->noise_facs_q[i][j] + delta * get_vlc2(gb, t_huff, 9, 2);
-                if (ch_data->noise_facs_q[i + 1][j] > 30U) {
+                if (ch_data->noise_facs_q[i + 1][j] > max_noise) {
                     av_log(sbr->logctx, AV_LOG_ERROR, "noise_facs_q %d is invalid\n", ch_data->noise_facs_q[i + 1][j]);
                     return AVERROR_INVALIDDATA;
                 }
@@ -990,7 +1003,7 @@ static int read_sbr_noise(SpectralBandReplication *sbr, GetBitContext *gb,
             ch_data->noise_facs_q[i + 1][0] = delta * get_bits(gb, 5); // bs_noise_start_value_balance or bs_noise_start_value_level
             for (j = 1; j < sbr->n_q; j++) {
                 ch_data->noise_facs_q[i + 1][j] = ch_data->noise_facs_q[i + 1][j - 1] + delta * get_vlc2(gb, f_huff, 9, 3);
-                if (ch_data->noise_facs_q[i + 1][j] > 30U) {
+                if (ch_data->noise_facs_q[i + 1][j] > max_noise) {
                     av_log(sbr->logctx, AV_LOG_ERROR, "noise_facs_q %d is invalid\n", ch_data->noise_facs_q[i + 1][j]);
                     return AVERROR_INVALIDDATA;
                 }
@@ -1006,7 +1019,7 @@ static int read_sbr_noise(SpectralBandReplication *sbr, GetBitContext *gb,
 
 static void read_sbr_extension(SpectralBandReplication *sbr, GetBitContext *gb,
                                int bs_extension_id, int *num_bits_left,
-                               int ps_allowed, int *ps_found)
+                               int ps_allowed, int *ps_found, int numTimeSlots)
 {
     switch (bs_extension_id) {
     case EXTENSION_ID_PS:
@@ -1015,7 +1028,8 @@ static void read_sbr_extension(SpectralBandReplication *sbr, GetBitContext *gb,
             skip_bits_long(gb, *num_bits_left); // bs_fill_bits
             *num_bits_left = 0;
         } else {
-            *num_bits_left -= ff_ps_read_data(sbr->logctx, gb, &sbr->ps.common, *num_bits_left);
+            *num_bits_left -= ff_ps_read_data(sbr->logctx, gb, &sbr->ps.common,
+                                              *num_bits_left, 2 * numTimeSlots);
             *ps_found = 1;
         }
         break;
@@ -1137,7 +1151,7 @@ static unsigned int read_sbr_data(SpectralBandReplication *sbr, GetBitContext *g
         while (num_bits_left > 7) {
             num_bits_left -= 2;
             read_sbr_extension(sbr, gb, get_bits(gb, 2), &num_bits_left, // bs_extension_id
-                               ps_allowed, ps_found);
+                               ps_allowed, ps_found, numTimeSlots);
         }
         if (num_bits_left < 0) {
             av_log(sbr->logctx, AV_LOG_ERROR, "SBR Extension over read.\n");
@@ -1437,9 +1451,6 @@ static void sbr_qmf_analysis(AVFloatDSPContext *dsp, AVTXContext *mdct,
                              int numTimeSlots)
 {
     int i;
-#if USE_FIXED
-    int j;
-#endif
     int nb = numTimeSlots * 64;
     memcpy(x    , x+nb, (320-32)*sizeof(x[0]));
     memcpy(x+288, in,         nb*sizeof(x[0]));
@@ -1448,21 +1459,12 @@ static void sbr_qmf_analysis(AVFloatDSPContext *dsp, AVTXContext *mdct,
         sbrdsp->sum64x5(z);
         sbrdsp->qmf_pre_shuffle(z);
 #if USE_FIXED
-        for (j = 64; j < 128; j++) {
-            if (z[j] > 1<<24) {
-                av_log(NULL, AV_LOG_WARNING,
-                       "sbr_qmf_analysis: value %09d too large, setting to %09d\n",
-                       z[j], 1<<24);
-                z[j] = 1<<24;
-            } else if (z[j] < -(1<<24)) {
-                av_log(NULL, AV_LOG_WARNING,
-                       "sbr_qmf_analysis: value %09d too small, setting to %09d\n",
-                       z[j], -(1<<24));
-                z[j] = -(1<<24);
-            }
-        }
+        int shift = aac_prepare_fixed_transform(z + 64, 64, AAC_QMF_EXTRA_BITS);
 #endif
         mdct_fn(mdct, z, z + 64, sizeof(INTFLOAT));
+#if USE_FIXED
+        aac_rescale_fixed(z, 64, shift - AAC_QMF_EXTRA_BITS);
+#endif
         sbrdsp->qmf_post_shuffle(W[buf_idx][i], z);
         x += 32;
     }
@@ -1500,7 +1502,7 @@ static void sbr_qmf_synthesis(AVTXContext *mdct, av_tx_fn mdct_fn,
         v = v0 + *v_off;
         if (div) {
             for (n = 0; n < 32; n++) {
-                X[0][i][   n] = -X[0][i][n];
+                X[0][i][   n] = -(UINTFLOAT)X[0][i][n];
                 X[0][i][32+n] =  X[1][i][31-n];
             }
             mdct_fn(mdct, mdct_buf[0], X[0][i], sizeof(INTFLOAT));
@@ -1629,6 +1631,11 @@ static int sbr_x_gen(SpectralBandReplication *sbr, INTFLOAT X[2][38][64],
 static int sbr_mapping(SpectralBandReplication *sbr,
                         SBRData *ch_data, int e_a[2])
 {
+    uint8_t signaled[FF_ARRAY_ELEMS(ch_data->s_indexmapped[0])] = { 0 };
+    /* AAC history follows the same QMF frequency across crossover changes
+     * (ISO/IEC 14496-3, 4.6.18.7.2). Keep USAC's relative indexing. */
+    const unsigned offset = sbr->usac ? 0 : sbr->kx[1] - sbr->kx[0];
+    const unsigned prev_len = sbr->usac ? FF_ARRAY_ELEMS(signaled) : sbr->m[0];
     int e, i, m;
 
     memset(ch_data->s_indexmapped[1], 0, 7*sizeof(ch_data->s_indexmapped[1]));
@@ -1653,13 +1660,14 @@ static int sbr_mapping(SpectralBandReplication *sbr,
             for (m = sbr->f_tablenoise[i]; m < sbr->f_tablenoise[i + 1]; m++)
                 sbr->q_mapped[e][m - sbr->kx[1]] = ch_data->noise_facs[k+1][i];
 
-        for (i = 0; i < sbr->n[1]; i++) {
-            if (ch_data->bs_add_harmonic_flag) {
-                const unsigned int m_midpoint =
-                    (sbr->f_tablehigh[i] + sbr->f_tablehigh[i + 1]) >> 1;
+        if (ch_data->bs_add_harmonic_flag) {
+            for (i = 0; i < sbr->n[1]; i++) {
+                const int mid = ((sbr->f_tablehigh[i] + sbr->f_tablehigh[i + 1]) >> 1) - sbr->kx[1];
+                const unsigned prev = mid + offset;
 
-                ch_data->s_indexmapped[e + 1][m_midpoint - sbr->kx[1]] = ch_data->bs_add_harmonic[i] *
-                    (e >= e_a[1] || (ch_data->s_indexmapped[0][m_midpoint - sbr->kx[1]] == 1));
+                signaled[mid] = ch_data->bs_add_harmonic[i];
+                ch_data->s_indexmapped[e + 1][mid] = signaled[mid] &&
+                    (e >= e_a[1] || (prev < prev_len && ch_data->s_indexmapped[0][prev]));
             }
         }
 
@@ -1676,7 +1684,11 @@ static int sbr_mapping(SpectralBandReplication *sbr,
         }
     }
 
-    memcpy(ch_data->s_indexmapped[0], ch_data->s_indexmapped[ch_data->bs_num_env], sizeof(ch_data->s_indexmapped[0]));
+    /* AAC carries the signaled harmonics into the next frame even if
+     * their onset falls after the last envelope. */
+    memcpy(ch_data->s_indexmapped[0],
+           sbr->usac ? ch_data->s_indexmapped[ch_data->bs_num_env] : signaled,
+           sizeof(signaled));
     return 0;
 }
 
@@ -1797,12 +1809,108 @@ static void sbr_repeat(AACDecContext *ac, SpectralBandReplication *sbr,
     }
 }
 
+/* Map MDCT bands to the low 32 QMF subbands. The highest band in each
+ * window also covers the replicated high frequencies (14496-3, 4.5.2.7.5). */
+static void drc_qmf_bands(float gains[8][64], const AACDRCBands *drc,
+                          int slots)
+{
+    const int windows = drc->short_window ? 8 : 1;
+    const int length = slots * 32 / windows;
+    int bottom = 0;
+
+    for (int w = 0; w < windows; w++)
+        for (int k = 0; k < 64; k++)
+            gains[w][k] = drc->norm ? drc->norm : 1.f;
+    for (int b = 0; b < drc->count; b++) {
+        float gain = drc->gain[b] * drc->norm;
+        int top = aac_drc_band_end(drc, b, slots * 32);
+        /* Round the boundary down to a QMF band once for both neighbours. */
+        top = (top * windows / slots) * slots / windows;
+        for (int w = bottom / length; w * length < (windows == 1 ? length : top); w++) {
+            int first = FFMAX(0, bottom - w * length) * 32 / length;
+            for (int k = first; k < 64; k++)
+                gains[w][k] = gain;
+        }
+        bottom = top;
+    }
+}
+
+static float drc_alpha(int t, int slots, int scheme)
+{
+    if (scheme > 0 && scheme <= 8)
+        return t >= ((scheme - 1) * slots + 4) / 8;
+    return FFMIN(t, slots) / (float)slots;
+}
+
+static void apply_drc_qmf(SpectralBandReplication *sbr, int ch, int slots,
+                          const AACDRCBands *current)
+{
+    SBRData *d = &sbr->data[ch];
+    const AACDRCBands *prev = &d->drc_previous;
+    float previous[8][64], next[8][64];
+    const int unity = aac_drc_unity(current, slots);
+
+    if (!current->norm || (unity && !prev->norm))
+        return;
+
+#if USE_FIXED
+    if (prev->shift != current->shift)
+        aac_rescale_fixed(d->synthesis_filterbank_samples,
+                          FF_ARRAY_ELEMS(d->synthesis_filterbank_samples),
+                          prev->shift - current->shift);
+#endif
+    drc_qmf_bands(previous, prev, slots);
+    drc_qmf_bands(next, current, slots);
+
+    for (int l = 0; l < slots; l++) {
+        /* The synthesis filterbank is 26 (25 for 960) slots behind. */
+        int t = l + slots - (slots == 32 ? 26 : 25);
+        float alpha = 1.f;
+        const float *from = NULL, *to;
+        if (!current->short_window && t >= slots / 2) {
+            alpha = drc_alpha(t - slots / 2, slots, current->interpolation);
+            from = previous[prev->short_window ? 7 : 0];
+            to = next[0];
+        } else if (t >= slots || prev->short_window) {
+            int slot = t % slots;
+            int w = 0;
+            while (w < 7 && slot >= ((w + 1) * slots + 4) / 8)
+                w++;
+            to = t >= slots ? next[w] : previous[w];
+        } else {
+            if (prev->norm) {
+                alpha = drc_alpha(t + slots / 2, slots, prev->interpolation);
+                from = d->drc_start;
+            }
+            to = previous[0];
+        }
+        for (int k = 0; k < 64; k++) {
+            float gain = alpha == 1.f ? to[k] : from[k] + alpha * (to[k] - from[k]);
+#if USE_FIXED
+            int qgain = lrintf(gain * (1 << (20 - current->shift)));
+            for (int ri = 0; ri < 2; ri++)
+                sbr->X[ch][ri][l][k] = aac_drc_scale_fixed(sbr->X[ch][ri][l][k], qgain);
+#else
+            sbr->X[ch][0][l][k] *= gain;
+            sbr->X[ch][1][l][k] *= gain;
+#endif
+        }
+    }
+    memcpy(d->drc_start, previous[prev->short_window ? 7 : 0], sizeof(d->drc_start));
+    /* The interpolation tail is finished after two unity curves. */
+    if (unity && aac_drc_unity(prev, slots))
+        d->drc_previous = (AACDRCBands){ 0 };
+    else
+        d->drc_previous = *current;
+}
+
 #if USE_FIXED
 void AAC_RENAME(ff_sbr_apply)(SpectralBandReplication *sbr, AVFixedDSPContext *fdsp,
 #else
 void AAC_RENAME(ff_sbr_apply)(SpectralBandReplication *sbr, AVFloatDSPContext *fdsp,
 #endif /* USE_FIXED */
                               int id_aac, int fl960, int downsampled, int ps,
+                              const AACDRCBands *drc,
                               INTFLOAT *L, INTFLOAT *R)
 {
     int ch;
@@ -1844,7 +1952,7 @@ void AAC_RENAME(ff_sbr_apply)(SpectralBandReplication *sbr, AVFloatDSPContext *f
                           sbr->data[ch].Ypos, numTimeSlots);
         sbr->data[ch].Ypos ^= 1;
         if (sbr->start) {
-            sbr->c.sbr_hf_inverse_filter(&sbr->dsp, sbr->alpha0, sbr->alpha1,
+            sbr->c.sbr_hf_inverse_filter(&sbr->dsp, fl960, sbr->alpha0, sbr->alpha1,
                                          (const INTFLOAT (*)[40][2]) sbr->X_low, sbr->k[0]);
             sbr_chirp(sbr, &sbr->data[ch]);
             av_assert0(sbr->data[ch].bs_num_env > 0);
@@ -1876,12 +1984,17 @@ void AAC_RENAME(ff_sbr_apply)(SpectralBandReplication *sbr, AVFloatDSPContext *f
 
     if (ps) {
         if (sbr->ps.common.start) {
-            AAC_RENAME(ff_ps_apply)(&sbr->ps, sbr->X[0], sbr->X[1], sbr->kx[1] + sbr->m[1]);
+            AAC_RENAME(ff_ps_apply)(&sbr->ps, sbr->X[0], sbr->X[1],
+                                    sbr->kx[1] + sbr->m[1], 2 * numTimeSlots);
         } else {
             memcpy(sbr->X[1], sbr->X[0], sizeof(sbr->X[0]));
         }
         nch = 2;
     }
+
+    if (drc)
+        for (ch = 0; ch < nch; ch++)
+            apply_drc_qmf(sbr, ch, 2 * numTimeSlots, &drc[id_aac == TYPE_CPE ? ch : 0]);
 
     sbr_qmf_synthesis(sbr->mdct, sbr->mdct_fn, &sbr->dsp, fdsp,
                       L, sbr->X[0], sbr->qmf_filter_scratch,
@@ -1896,19 +2009,45 @@ void AAC_RENAME(ff_sbr_apply)(SpectralBandReplication *sbr, AVFloatDSPContext *f
                           numTimeSlots, downsampled);
 }
 
-static void apply_sbr(AACDecContext *ac, SpectralBandReplication *sbr,
-                      int id_aac, int fl960, void *L, void *R)
+static void apply_sbr(AACDecContext *ac, SpectralBandReplication *sbr, ChannelElement *che,
+                      int id_aac, int fl960, void *L, void *R, int repeat)
 {
     int downsampled = ac->oc[1].m4ac.ext_sample_rate < sbr->sample_rate;
+    AACDRCBands bands[2];
+    int drc = ac->oc[1].m4ac.object_type != AOT_USAC && aac_drc_enabled(ac);
 
+    if (drc) {
+        for (int ch = 0; ch <= (id_aac == TYPE_CPE); ch++) {
+            SingleChannelElement *sce = &che->ch[ch];
+
+            bands[ch] = repeat ? sbr->data[ch].drc_previous : sce->drc;
+            if (!repeat && sce->drc_new_program) {
+                AACDRCBands start = { .norm = 1.f, .interpolation = 1 }; /* step at slot zero */
+
+                for (int out = ch; out <= ch + (id_aac == TYPE_SCE && ac->oc[1].m4ac.ps == 1); out++) {
+                    start.shift = sbr->data[out].drc_previous.shift;
+                    sbr->data[out].drc_previous = start;
+                }
+                sce->drc_new_program = 0;
+            }
+        }
+    }
+
+#if USE_FIXED
+    /* Implicit SBR may only be detected after core dequantization. Keep
+     * the QMF history at the same precision across that transition. */
+    for (int ch = 0; ch <= (id_aac == TYPE_CPE); ch++)
+        if (che->ch[ch].saved_shift >= 0)
+            aac_rescale_fixed(ch ? R : L, fl960 ? 960 : 1024, AAC_QMF_EXTRA_BITS);
+#endif
     AAC_RENAME(ff_sbr_apply)(sbr, ac->fdsp, id_aac, fl960, downsampled,
-                             ac->oc[1].m4ac.ps == 1, L, R);
+                             ac->oc[1].m4ac.ps == 1, drc ? bands : NULL, L, R);
 }
 
 void AAC_RENAME(ff_aac_sbr_apply)(AACDecContext *ac, ChannelElement *che,
                                   int id_aac, int fl960, void *L, void *R)
 {
-    apply_sbr(ac, get_sbr(che), id_aac, fl960, L, R);
+    apply_sbr(ac, get_sbr(che), che, id_aac, fl960, L, R, 0);
 }
 
 int AAC_RENAME(ff_aac_sbr_repeat)(AACDecContext *ac, ChannelElement *che,
@@ -1925,7 +2064,7 @@ int AAC_RENAME(ff_aac_sbr_repeat)(AACDecContext *ac, ChannelElement *che,
         sbr = memcpy(*scratch, sbr, sizeof(*sbr));
     }
     sbr_repeat(ac, sbr, id_aac, fl960);
-    apply_sbr(ac, sbr, id_aac, fl960, che->ch[0].output, che->ch[1].output);
+    apply_sbr(ac, sbr, che, id_aac, fl960, che->ch[0].output, che->ch[1].output, 1);
     return 0;
 }
 

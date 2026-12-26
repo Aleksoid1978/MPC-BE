@@ -521,12 +521,11 @@ static int setup_multilayer(HEVCContext *s, const HEVCVPS *vps)
     unsigned layers_active_output;
     int nb_decode_layers;
 
-    s->layers_active_output = 1;
-    s->layers_active_decode = 1;
-
     if (ff_hevc_is_alpha_video(s)) {
         const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(s->avctx->pix_fmt);
 
+        s->layers_active_output = 1;
+        s->layers_active_decode = 1;
         if (!(desc->flags & AV_PIX_FMT_FLAG_ALPHA))
             return 0;
 
@@ -4066,10 +4065,6 @@ static int find_finish_setup_nal(const HEVCContext *s)
         const int  layer_id = nal->nuh_layer_id;
         GetBitContext    gb = nal->gb;
 
-        if (layer_id > HEVC_MAX_NUH_LAYER_ID || s->vps->layer_idx[layer_id] < 0 ||
-            !(s->layers_active_decode & (1 << s->vps->layer_idx[layer_id])))
-            continue;
-
         switch (nal->type) {
         case HEVC_NAL_TRAIL_R:
         case HEVC_NAL_TRAIL_N:
@@ -4087,6 +4082,9 @@ static int find_finish_setup_nal(const HEVCContext *s)
         case HEVC_NAL_RADL_R:
         case HEVC_NAL_RASL_N:
         case HEVC_NAL_RASL_R:
+            if (layer_id > HEVC_MAX_NUH_LAYER_ID || s->vps->layer_idx[layer_id] < 0 ||
+                !(s->layers_active_decode & (1 << s->vps->layer_idx[layer_id])))
+                continue;
             if (!get_bits1(&gb)) // first_slice_segment_in_pic_flag
                 continue;
             av_fallthrough;
@@ -4112,6 +4110,17 @@ static int is_prev_tid0_pic(const HEVCContext *s)
            s->nal_unit_type != HEVC_NAL_RADL_R  &&
            s->nal_unit_type != HEVC_NAL_RASL_N  &&
            s->nal_unit_type != HEVC_NAL_RASL_R;
+}
+
+static int skip_invalid_nal(const HEVCContext *s, enum HEVCNALUnitType type, int ret)
+{
+    if (ret == AVERROR_INVALIDDATA &&
+        !(s->avctx->err_recognition & AV_EF_EXPLODE)) {
+        av_log(s->avctx, AV_LOG_WARNING,
+               "Skipping invalid undecodable NALU: %d\n", type);
+        return 0;
+    }
+    return ret;
 }
 
 static int hevc_frame_start(HEVCContext *s, HEVCLayerContext *l,
@@ -4312,8 +4321,24 @@ static int hevc_frame_start(HEVCContext *s, HEVCLayerContext *l,
     if (l == &s->layers[0])
         s->finish_setup_nal_idx = find_finish_setup_nal(s);
 
-    if (nal_idx >= s->finish_setup_nal_idx)
+    if (nal_idx >= s->finish_setup_nal_idx &&
+        (s->avctx->active_thread_type & FF_THREAD_FRAME)) {
+        for (unsigned i = nal_idx + 1; i < s->pkt.nb_nals; i++) {
+            GetBitContext gb;
+
+            if (s->pkt.nals[i].type != HEVC_NAL_SEI_PREFIX)
+                continue;
+            gb = s->pkt.nals[i].gb;
+            ret = ff_hevc_decode_nal_sei(&gb, s->avctx, &s->sei, &s->ps,
+                                         HEVC_NAL_SEI_PREFIX);
+            s->late_sei_error = skip_invalid_nal(s, HEVC_NAL_SEI_PREFIX, ret);
+            if (s->late_sei_error < 0) {
+                s->late_sei_error_nal_idx = i;
+                break;
+            }
+        }
         ff_thread_finish_setup(s->avctx);
+    }
 
     return 0;
 
@@ -4572,6 +4597,14 @@ static int decode_nal_unit(HEVCContext *s, unsigned nal_idx)
             goto fail;
         break;
     case HEVC_NAL_SEI_PREFIX:
+        if (!ff_thread_can_start_frame(s->avctx)) {
+            if (nal_idx == s->late_sei_error_nal_idx) {
+                ret = s->late_sei_error;
+                goto fail;
+            }
+            break;
+        }
+        av_fallthrough;
     case HEVC_NAL_SEI_SUFFIX:
         ret = ff_hevc_decode_nal_sei(&gb, s->avctx, &s->sei, &s->ps, s->nal_unit_type);
         if (ret < 0)
@@ -4611,13 +4644,7 @@ static int decode_nal_unit(HEVCContext *s, unsigned nal_idx)
 
     return 0;
 fail:
-    if (ret == AVERROR_INVALIDDATA &&
-        !(s->avctx->err_recognition & AV_EF_EXPLODE)) {
-        av_log(s->avctx, AV_LOG_WARNING,
-               "Skipping invalid undecodable NALU: %d\n", s->nal_unit_type);
-        return 0;
-    }
-    return ret;
+    return skip_invalid_nal(s, s->nal_unit_type, ret);
 }
 
 static void decode_reset_recovery_point(HEVCContext *s)
@@ -4670,9 +4697,11 @@ static int decode_nal_units(HEVCContext *s, const uint8_t *buf, int length)
     int flags = (H2645_FLAG_IS_NALFF * !!s->is_nalff) | H2645_FLAG_SMALL_PADDING;
 
     s->cur_frame = s->collocated_ref = NULL;
+    s->late_sei_error_nal_idx = UINT_MAX;
     s->last_eos = s->eos;
     s->eos = 0;
     s->slice_initialized = 0;
+    s->finish_setup_nal_idx = UINT_MAX;
     if (s->last_eos)
         decode_reset_recovery_point(s);
 

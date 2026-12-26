@@ -710,6 +710,16 @@ static inline void ff_outlink_set_status(AVFilterLink *link, int status, int64_t
 } while (0)
 
 /**
+ * Forward an error from any of the output links to the input link, or EOF
+ * once all of them have ended. This discards all queued frames.
+ *
+ * @return 1 if activate() should return, 0 otherwise
+ */
+int ff_outlinks_forward_status_back(AVFilterLink *const *outlinks,
+                                    unsigned nb_outlinks,
+                                    AVFilterLink *inlink);
+
+/**
  * Acknowledge the status on an input link and forward it to an output link.
  * If the status is set, this macro will return immediately.
  */
@@ -813,6 +823,19 @@ int ff_filter_get_nb_threads(AVFilterContext *ctx) av_pure;
 static inline int ff_slice_pos(int total, int jobnr, int nb_jobs)
 {
     return (int)((int64_t)total * jobnr / nb_jobs);
+}
+
+/**
+ * Like ff_slice_pos(), but split the work into groups of 1<<log2_group_size
+ * elements. Each group belongs to one job, including a partial final group.
+ */
+static inline int ff_slice_pos_grouped(int total, int jobnr, int nb_jobs,
+                                       int log2_group_size)
+{
+    if (jobnr == nb_jobs)
+        return total;
+    return ff_slice_pos(AV_CEIL_RSHIFT((int64_t)total, log2_group_size),
+                        jobnr, nb_jobs) << log2_group_size;
 }
 
 /**

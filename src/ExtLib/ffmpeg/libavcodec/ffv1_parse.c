@@ -124,6 +124,10 @@ int ff_ffv1_read_extra_header(FFV1Context *f)
             av_log(f->avctx, AV_LOG_ERROR, "Unsupported bayer order %d\n", f->bayer_order);
             return AVERROR_PATCHWELCOME;
         }
+        if (f->transparency) {
+            av_log(f->avctx, AV_LOG_ERROR, "Bayer with transparency is not supported\n");
+            return AVERROR_PATCHWELCOME;
+        }
     }
     f->plane_count                = 1 + (f->chroma_planes || f->version<4) + f->transparency + f->bayer;
     f->num_h_slices               = 1 + ff_ffv1_get_symbol(&c, state, 0);
@@ -276,6 +280,12 @@ int ff_ffv1_parse_header(FFV1Context *f, RangeCoder *c, uint8_t *state)
         f->transparency               = transparency;
 
         f->plane_count    = 2 + f->transparency;
+    }
+
+    if (f->version > 3 && f->colorspace && !f->chroma_planes) {
+        av_log(f->avctx, AV_LOG_ERROR,
+               "RGB and Bayer need chroma_planes 1\n");
+        return AVERROR(ENOSYS);
     }
 
     if (f->colorspace == 0) {
@@ -438,7 +448,7 @@ int ff_ffv1_parse_header(FFV1Context *f, RangeCoder *c, uint8_t *state)
             }
             f->use32bit = 1;
         }
-    } else if (f->colorspace == 2) {
+    } else if (f->bayer) {
         if (f->avctx->bits_per_raw_sample == 16) {
             f->pix_fmt = AV_PIX_FMT_BAYER_RGGB16;
             f->use32bit = 1;

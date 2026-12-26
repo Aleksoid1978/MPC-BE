@@ -20,6 +20,8 @@
 #ifndef AVCODEC_H263DEC_H
 #define AVCODEC_H263DEC_H
 
+#include <stdint.h>
+
 #include "get_bits.h"
 #include "mpegvideo.h"
 #include "vlc.h"
@@ -39,6 +41,21 @@ extern VLCElem ff_h263_intra_MCBPC_vlc[];
 extern VLCElem ff_h263_inter_MCBPC_vlc[];
 extern VLCElem ff_h263_cbpy_vlc[];
 extern VLCElem ff_h263_mv_vlc[];
+
+/**
+ * Some MPEG-4 encoders omit the required 0x7F padding byte when the picture
+ * data ends on a byte boundary (so about 1 picture out of 8 on average).
+ *
+ * A damaged bitstream can also leave the decoder at the wrong bit position.
+ * These scores accumulate evidence across pictures to distinguish a recurring
+ * encoder bug from occasional corruption, and we decide accordingly to enable
+ * or not workarounds.
+ */
+typedef struct PaddingBug {
+    int64_t score;          ///< higher scores indicate a likely padding bug
+    int64_t score_at_setup; ///< snapshot taken before slice decoding
+    int workaround;         ///< whether this worker should tolerate incorrect padding
+} PaddingBug;
 
 typedef struct H263DecContext {
     MPVContext c;
@@ -70,7 +87,7 @@ typedef struct H263DecContext {
     int modified_quant;
 
     /* MPEG-4 specific */
-    int padding_bug_score;      ///< used to detect the VERY common padding bug in MPEG-4
+    PaddingBug padding_bug;
     int skipped_last_frame;
     int divx_packed;            ///< divx specific, used to workaround (many) bugs in divx5
     int data_partitioning;      ///< data partitioning flag from header

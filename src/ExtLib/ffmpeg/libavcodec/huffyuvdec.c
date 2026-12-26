@@ -606,7 +606,7 @@ static av_cold int decode_init(AVCodecContext *avctx)
     }
 
     for (int i = 0; i < 3; i++) {
-        s->temp[i] = av_malloc(4 * avctx->width + 16);
+        s->temp[i] = av_malloc(4 * avctx->width + AV_INPUT_BUFFER_PADDING_SIZE);
         if (!s->temp[i])
             return AVERROR(ENOMEM);
     }
@@ -955,6 +955,8 @@ static int decode_slice(AVCodecContext *avctx, AVFrame *p, int height,
                 h >>= s->chroma_v_shift;
                 fake_stride = plane == 1 ? fake_ustride : fake_vstride;
             }
+            if (!w)
+                continue;
 
             switch (s->predictor) {
             case LEFT:
@@ -1038,11 +1040,18 @@ static int decode_slice(AVCodecContext *avctx, AVFrame *p, int height,
             case LEFT:
             case PLANE:
                 decode_422_bitstream(s, width - 2);
-                lefty = s->llviddsp.add_left_pred(p->data[0] + p->linesize[0] * y_offset + 2, s->temp[0],
-                                                   width - 2, lefty);
+                memmove(s->temp[0] + 2, s->temp[0], width  - 2);
+                memmove(s->temp[1] + 1, s->temp[1], width2 - 1);
+                memmove(s->temp[2] + 1, s->temp[2], width2 - 1);
+                s->temp[0][0] = p->data[0][y_offset * p->linesize[0]];
+                s->temp[0][1] = lefty - s->temp[0][0];
+                s->temp[1][0] = leftu;
+                s->temp[2][0] = leftv;
+                lefty = s->llviddsp.add_left_pred(p->data[0] + p->linesize[0] * y_offset, s->temp[0],
+                                                   width, 0);
                 if (!(s->flags & AV_CODEC_FLAG_GRAY)) {
-                    leftu = s->llviddsp.add_left_pred(p->data[1] + p->linesize[1] * y_offset + 1, s->temp[1], width2 - 1, leftu);
-                    leftv = s->llviddsp.add_left_pred(p->data[2] + p->linesize[2] * y_offset + 1, s->temp[2], width2 - 1, leftv);
+                    leftu = s->llviddsp.add_left_pred(p->data[1] + p->linesize[1] * y_offset, s->temp[1], width2, 0);
+                    leftv = s->llviddsp.add_left_pred(p->data[2] + p->linesize[2] * y_offset, s->temp[2], width2, 0);
                 }
 
                 for (cy = y = 1; y < height; y++, cy++) {
@@ -1093,11 +1102,11 @@ static int decode_slice(AVCodecContext *avctx, AVFrame *p, int height,
             case MEDIAN:
                 /* first line except first 2 pixels is left predicted */
                 decode_422_bitstream(s, width - 2);
-                lefty = s->llviddsp.add_left_pred(p->data[0] + 2, s->temp[0],
-                                                   width - 2, lefty);
+                lefty = ff_llvid_add_left_pred_c(p->data[0] + 2, s->temp[0],
+                                                 width - 2, lefty);
                 if (!(s->flags & AV_CODEC_FLAG_GRAY)) {
-                    leftu = s->llviddsp.add_left_pred(p->data[1] + 1, s->temp[1], width2 - 1, leftu);
-                    leftv = s->llviddsp.add_left_pred(p->data[2] + 1, s->temp[2], width2 - 1, leftv);
+                    leftu = ff_llvid_add_left_pred_c(p->data[1] + 1, s->temp[1], width2 - 1, leftu);
+                    leftv = ff_llvid_add_left_pred_c(p->data[2] + 1, s->temp[2], width2 - 1, leftv);
                 }
 
                 cy = y = 1;
@@ -1131,14 +1140,14 @@ static int decode_slice(AVCodecContext *avctx, AVFrame *p, int height,
                 /* next line except the first 4 pixels is median predicted */
                 lefttopy = p->data[0][3];
                 decode_422_bitstream(s, width - 4);
-                s->llviddsp.add_median_pred(p->data[0] + fake_ystride + 4,
-                                             p->data[0] + 4, s->temp[0],
-                                             width - 4, &lefty, &lefttopy);
+                ff_llvid_add_median_pred_c(p->data[0] + fake_ystride + 4,
+                                           p->data[0] + 4, s->temp[0],
+                                           width - 4, &lefty, &lefttopy);
                 if (!(s->flags & AV_CODEC_FLAG_GRAY)) {
                     lefttopu = p->data[1][1];
                     lefttopv = p->data[2][1];
-                    s->llviddsp.add_median_pred(p->data[1] + fake_ustride + 2, p->data[1] + 2, s->temp[1], width2 - 2, &leftu, &lefttopu);
-                    s->llviddsp.add_median_pred(p->data[2] + fake_vstride + 2, p->data[2] + 2, s->temp[2], width2 - 2, &leftv, &lefttopv);
+                    ff_llvid_add_median_pred_c(p->data[1] + fake_ustride + 2, p->data[1] + 2, s->temp[1], width2 - 2, &leftu, &lefttopu);
+                    ff_llvid_add_median_pred_c(p->data[2] + fake_vstride + 2, p->data[2] + 2, s->temp[2], width2 - 2, &leftv, &lefttopv);
                 }
                 y++;
                 cy++;
@@ -1185,15 +1194,15 @@ static int decode_slice(AVCodecContext *avctx, AVFrame *p, int height,
         const int last_line = (y_offset + height - 1) * p->linesize[0];
 
         if (s->bitstream_bpp == 32) {
-            left[A] = p->data[0][last_line + A] = get_bits(&s->gb, 8);
-            left[R] = p->data[0][last_line + R] = get_bits(&s->gb, 8);
-            left[G] = p->data[0][last_line + G] = get_bits(&s->gb, 8);
-            left[B] = p->data[0][last_line + B] = get_bits(&s->gb, 8);
+            left[A] = get_bits(&s->gb, 8);
+            left[R] = get_bits(&s->gb, 8);
+            left[G] = get_bits(&s->gb, 8);
+            left[B] = get_bits(&s->gb, 8);
         } else {
-            left[R] = p->data[0][last_line + R] = get_bits(&s->gb, 8);
-            left[G] = p->data[0][last_line + G] = get_bits(&s->gb, 8);
-            left[B] = p->data[0][last_line + B] = get_bits(&s->gb, 8);
-            left[A] = p->data[0][last_line + A] = 255;
+            left[R] = get_bits(&s->gb, 8);
+            left[G] = get_bits(&s->gb, 8);
+            left[B] = get_bits(&s->gb, 8);
+            left[A] = 255;
             skip_bits(&s->gb, 8);
         }
 
@@ -1202,8 +1211,10 @@ static int decode_slice(AVCodecContext *avctx, AVFrame *p, int height,
             case LEFT:
             case PLANE:
                 decode_bgr_bitstream(s, width - 1);
-                s->hdsp.add_hfyu_left_pred_bgr32(p->data[0] + last_line + 4,
-                                                 s->temp[0], width - 1, left);
+                memmove(s->temp[0] + 4, s->temp[0], 4 * (width - 1));
+                AV_ZERO32(s->temp[0]);
+                s->hdsp.add_hfyu_left_pred_bgr32(p->data[0] + last_line,
+                                                 s->temp[0], width, left);
 
                 for (y = height - 2; y >= 0; y--) { // Yes it is stored upside down.
                     decode_bgr_bitstream(s, width);

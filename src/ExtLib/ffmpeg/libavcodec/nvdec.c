@@ -60,6 +60,10 @@ typedef struct NVDECDecoder {
 
     int unsafe_output;
     int opaque_output;
+
+    unsigned int coded_width, coded_height; // picture size last sent to NVDEC
+    unsigned int min_width, min_height;
+    CUVIDRECONFIGUREDECODERINFO reconfig;
 #ifdef NVDEC_HAVE_OPAQUE_OUTPUT_SUPPORT
     atomic_int *surface_in_use;
     int          num_surfaces;
@@ -145,6 +149,9 @@ static int nvdec_test_capabilities(NVDECDecoder *decoder,
            caps.nMinWidth, caps.nMaxWidth);
     av_log(logctx, AV_LOG_VERBOSE, "min_height: %d, max_height: %d\n",
            caps.nMinHeight, caps.nMaxHeight);
+
+    decoder->min_width  = caps.nMinWidth;
+    decoder->min_height = caps.nMinHeight;
 
     if (!caps.bIsSupported) {
         av_log(logctx, AV_LOG_ERROR, "Hardware is lacking required capabilities\n");
@@ -619,8 +626,10 @@ int ff_nvdec_decode_init(AVCodecContext *avctx)
 
     params.ulWidth             = avctx->coded_width;
     params.ulHeight            = avctx->coded_height;
-    params.ulTargetWidth       = avctx->coded_width;
-    params.ulTargetHeight      = avctx->coded_height;
+    params.ulMaxWidth          = avctx->coded_width;
+    params.ulMaxHeight         = avctx->coded_height;
+    params.ulTargetWidth       = FFALIGN(avctx->coded_width,  2);
+    params.ulTargetHeight      = FFALIGN(avctx->coded_height, 2);
     params.bitDepthMinus8      = sw_desc->comp[0].depth - 8;
     params.OutputFormat        = output_format;
     params.CodecType           = cuvid_codec_type;
@@ -668,6 +677,12 @@ int ff_nvdec_decode_init(AVCodecContext *avctx)
     decoder = ctx->decoder;
     decoder->unsafe_output = unsafe_output;
     decoder->opaque_output = opaque_output;
+    decoder->coded_width   = params.ulWidth;
+    decoder->coded_height  = params.ulHeight;
+
+    decoder->reconfig.ulWidth             = params.ulWidth;
+    decoder->reconfig.ulHeight            = params.ulHeight;
+    decoder->reconfig.ulNumDecodeSurfaces = params.ulNumDecodeSurfaces;
 
 #ifdef NVDEC_HAVE_OPAQUE_OUTPUT_SUPPORT
     if (opaque_output) {
@@ -794,6 +809,27 @@ static void nvdec_opaque_release_slot(void *opaque, uint8_t *data)
 }
 #endif
 
+static int nvdec_set_target(NVDECDecoder *decoder, unsigned int width,
+                            unsigned int height, void *logctx)
+{
+    CUVIDRECONFIGUREDECODERINFO reconfig = decoder->reconfig;
+    int ret;
+
+    /* NVDEC scales a picture whose coded size differs from the target */
+    reconfig.ulWidth        = width;
+    reconfig.ulHeight       = height;
+    reconfig.ulTargetWidth  = FFALIGN(width,  2);
+    reconfig.ulTargetHeight = FFALIGN(height, 2);
+    ret = CHECK_CU(decoder->cvdl->cuvidReconfigureDecoder(decoder->decoder,
+                                                          &reconfig));
+    if (ret < 0)
+        return ret;
+
+    decoder->coded_width   = width;
+    decoder->coded_height  = height;
+    return 0;
+}
+
 static int nvdec_retrieve_data(void *logctx, AVFrame *frame)
 {
     FrameDecodeData  *fdd = frame->private_ref;
@@ -810,7 +846,10 @@ static int nvdec_retrieve_data(void *logctx, AVFrame *frame)
 
     unsigned int pitch, i;
     unsigned int offset = 0;
+    unsigned int coded_width  = decoder->reconfig.ulWidth;
+    unsigned int coded_height = decoder->reconfig.ulHeight;
     int shift_h = 0, shift_v = 0;
+    int reconfigured = 0;
     int ret = 0;
 
 #ifdef NVDEC_HAVE_OPAQUE_OUTPUT_SUPPORT
@@ -916,6 +955,22 @@ static int nvdec_retrieve_data(void *logctx, AVFrame *frame)
     if (ret < 0)
         return ret;
 
+    /* NVDEC scales every picture to the target size */
+    if (cf->width  >= decoder->min_width  &&
+        cf->height >= decoder->min_height &&
+        cf->width  <= decoder->reconfig.ulWidth &&
+        cf->height <= decoder->reconfig.ulHeight) {
+        coded_width   = cf->width;
+        coded_height  = cf->height;
+    }
+    if (coded_width  != decoder->coded_width ||
+        coded_height != decoder->coded_height) {
+        ret = nvdec_set_target(decoder, coded_width, coded_height, logctx);
+        if (ret < 0)
+            goto finish;
+        reconfigured = 1;
+    }
+
     ret = CHECK_CU(decoder->cvdl->cuvidMapVideoFrame(decoder->decoder,
                                                      cf->idx, &devptr,
                                                      &pitch, &vpp));
@@ -947,7 +1002,7 @@ static int nvdec_retrieve_data(void *logctx, AVFrame *frame)
     for (i = 0; frame->linesize[i]; i++) {
         frame->data[i] = (uint8_t*)(devptr + offset);
         frame->linesize[i] = pitch;
-        offset += pitch * (frame->height >> (i ? shift_v : 0));
+        offset += pitch * (FFALIGN(decoder->coded_height, 2) >> (i ? shift_v : 0));
     }
 
     goto finish;
@@ -959,10 +1014,19 @@ copy_fail:
 finish:
     CHECK_CU(decoder->cudl->cuCtxPopCurrent(&dummy));
 
-    if (ret < 0 || decoder->unsafe_output)
+    /* Decoding before the unmap breaks a new target (found by testing), so
+     * copy now even with unsafe output */
+    if (ret < 0 || (decoder->unsafe_output && !reconfigured))
         return ret;
 
-    return av_frame_make_writable(frame);
+    /* The copy has the frames context size */
+    int width  = frame->width;
+    int height = frame->height;
+
+    ret = av_frame_make_writable(frame);
+    frame->width  = width;
+    frame->height = height;
+    return ret;
 }
 
 int ff_nvdec_start_frame(AVCodecContext *avctx, AVFrame *frame)
@@ -992,6 +1056,8 @@ int ff_nvdec_start_frame(AVCodecContext *avctx, AVFrame *frame)
         goto fail;
     }
     cf->ref_idx = cf->idx = *cf->idx_ref;
+    cf->width   = avctx->coded_width;
+    cf->height  = avctx->coded_height;
 
     fdd->hwaccel_priv      = cf;
     fdd->hwaccel_priv_free = nvdec_fdd_priv_free;

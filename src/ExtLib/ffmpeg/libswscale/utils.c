@@ -107,64 +107,6 @@ static void set_cascade_chr_pos(SwsContext *cascade, const SwsContext *sws,
     }
 }
 
-int ff_shuffle_filter_coefficients(SwsInternal *c, int *filterPos,
-                                   int filterSize, int16_t *filter,
-                                   int dstW)
-{
-#if ARCH_X86_64
-    int i, j, k;
-    int cpu_flags = av_get_cpu_flags();
-    if (!filter)
-        return 0;
-    if (EXTERNAL_AVX2_FAST(cpu_flags) && !(cpu_flags & AV_CPU_FLAG_SLOW_GATHER)) {
-        if ((c->srcBpc == 8) && (c->dstBpc <= 14)) {
-           int16_t *filterCopy = NULL;
-           if (filterSize > 4) {
-               filterCopy = av_malloc_array(dstW, filterSize * sizeof(*filterCopy));
-               if (!filterCopy)
-                   return AVERROR(ENOMEM);
-               memcpy(filterCopy, filter, dstW * filterSize * sizeof(int16_t));
-           }
-           // Do not swap filterPos for pixels which won't be processed by
-           // the main loop.
-           for (i = 0; i + 16 <= dstW; i += 16) {
-               FFSWAP(int, filterPos[i + 2], filterPos[i + 4]);
-               FFSWAP(int, filterPos[i + 3], filterPos[i + 5]);
-               FFSWAP(int, filterPos[i + 10], filterPos[i + 12]);
-               FFSWAP(int, filterPos[i + 11], filterPos[i + 13]);
-           }
-           if (filterSize > 4) {
-               // 16 pixels are processed at a time.
-               for (i = 0; i + 16 <= dstW; i += 16) {
-                   // 4 filter coeffs are processed at a time.
-                   for (k = 0; k + 4 <= filterSize; k += 4) {
-                       for (j = 0; j < 16; ++j) {
-                           int from = (i + j) * filterSize + k;
-                           int to = i * filterSize + j * 4 + k * 16;
-                           memcpy(&filter[to], &filterCopy[from], 4 * sizeof(int16_t));
-                       }
-                   }
-               }
-               // 4 pixels are processed at a time in the tail.
-               for (; i < dstW; i += 4) {
-                   // 4 filter coeffs are processed at a time.
-                   int rem = dstW - i >= 4 ? 4 : dstW - i;
-                   for (k = 0; k + 4 <= filterSize; k += 4) {
-                       for (j = 0; j < rem; ++j) {
-                           int from = (i + j) * filterSize + k;
-                           int to = i * filterSize + j * 4 + k * 4;
-                           memcpy(&filter[to], &filterCopy[from], 4 * sizeof(int16_t));
-                       }
-                   }
-               }
-           }
-           av_free(filterCopy);
-        }
-    }
-#endif
-    return 0;
-}
-
 static double getSplineCoeff(double a, double b, double c, double d,
                              double dist)
 {
@@ -212,6 +154,41 @@ static const ScaleAlgorithm scale_algorithms[] = {
     { SWS_X,             "experimental",                    8 },
 };
 
+static av_cold int validate_scaler_params(int scaler,
+                                          const double param[SWS_NUM_SCALER_PARAMS])
+{
+    switch (scaler) {
+    case SWS_BICUBIC: {
+        double b = param[0] != SWS_PARAM_DEFAULT ? param[0] : 0.0;
+        double c = param[1] != SWS_PARAM_DEFAULT ? param[1] : 0.6;
+        if (!(isfinite(b) && isfinite(c) &&
+              fabs(b) < 0x1p63 / (1 << 24) &&
+              fabs(c) < 0x1p63 / (1 << 24)))
+            return AVERROR(EINVAL);
+        break;
+    }
+    case SWS_LANCZOS: {
+        double p = param[0] != SWS_PARAM_DEFAULT ? param[0] : 3.0;
+        if (!(p > 0.0 && p <= 25.0))
+            return AVERROR(EINVAL);
+        break;
+    }
+    case SWS_GAUSS: {
+        double p = param[0] != SWS_PARAM_DEFAULT ? param[0] : 3.0;
+        if (!isfinite(p))
+            return AVERROR(EINVAL);
+        break;
+    }
+    case SWS_X: {
+        double a = param[0] != SWS_PARAM_DEFAULT ? param[0] : 1.0;
+        if (!(a > 0.0 && isfinite(a)))
+            return AVERROR(EINVAL);
+        break;
+    }
+    }
+    return 0;
+}
+
 static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
                               int *outFilterSize, int xInc, int srcW,
                               int dstW, int filterAlign, int one,
@@ -229,6 +206,10 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
     int ret            = -1;
 
     emms_c(); // FIXME should not be required but IS (even for non-MMX versions)
+
+    ret = validate_scaler_params(scaler, param);
+    if (ret < 0)
+        goto fail;
 
     // NOTE: the +3 is for the MMX(+1) / SSE(+3) scaler which reads over the end
     if (!FF_ALLOC_TYPED_ARRAY(*filterPos, dstW + 3))
@@ -337,15 +318,34 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
                         int64_t dd  = (d  * d) >> 30;
                         int64_t ddd = (dd * d) >> 30;
 
-                        if (d < 1LL << 30)
-                            coeff =  (12 * (1 << 24) -  9 * B - 6 * C) * ddd +
-                                    (-18 * (1 << 24) + 12 * B + 6 * C) *  dd +
-                                      (6 * (1 << 24) -  2 * B)         * (1 << 30);
-                        else
-                            coeff =      (-B -  6 * C) * ddd +
-                                      (6 * B + 30 * C) * dd  +
-                                    (-12 * B - 48 * C) * d   +
-                                      (8 * B + 24 * C) * (1 << 30);
+                        if (FFABS(B) <= (1 << 24) && FFABS(C) <= (1 << 24)) {
+                            if (d < 1LL << 30)
+                                coeff =  (12 * (1 << 24) -  9 * B - 6 * C) * ddd +
+                                        (-18 * (1 << 24) + 12 * B + 6 * C) *  dd +
+                                          (6 * (1 << 24) -  2 * B)         * (1 << 30);
+                            else
+                                coeff =   (-B -  6 * C) * ddd +
+                                       (6 * B + 30 * C) *  dd +
+                                     (-12 * B - 48 * C) *   d +
+                                       (8 * B + 24 * C) * (1 << 30);
+                        } else {
+                            double value;
+
+                            if (d < 1LL << 30)
+                                value = ((12.0 * (1 << 24) - 9.0 * B - 6.0 * C) * ddd +
+                                         (-18.0 * (1 << 24) + 12.0 * B + 6.0 * C) * dd +
+                                         (6.0 * (1 << 24) - 2.0 * B) * (1 << 30));
+                            else
+                                value = (-B - 6.0 * C) * ddd +
+                                        (6.0 * B + 30.0 * C) * dd +
+                                        (-12.0 * B - 48.0 * C) * d +
+                                        (8.0 * B + 24.0 * C) * (1 << 30);
+                            if (!isfinite(value) || fabs(value) >= 0x1p62) {
+                                ret = AVERROR(EINVAL);
+                                goto fail;
+                            }
+                            coeff = value;
+                        }
                     }
                     coeff /= (1LL<<54)/fone;
                 } else if (scaler == SWS_X) {
@@ -372,15 +372,21 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
                     coeff *= fone >> (30 + 16);
                 } else if (scaler == SWS_GAUSS) {
                     double p = param[0] != SWS_PARAM_DEFAULT ? param[0] : 3.0;
-                    coeff = exp2(-p * floatd * floatd) * fone;
+                    double value = exp2(-p * floatd * floatd) * fone;
+                    if (!isfinite(value) || value >= 0x1p62) {
+                        ret = AVERROR(EINVAL);
+                        goto fail;
+                    }
+                    coeff = value;
                 } else if (scaler == SWS_SINC) {
                     coeff = (d ? sin(floatd * M_PI) / (floatd * M_PI) : 1.0) * fone;
                 } else if (scaler == SWS_LANCZOS) {
                     double p = param[0] != SWS_PARAM_DEFAULT ? param[0] : 3.0;
-                    coeff = (d ? sin(floatd * M_PI) * sin(floatd * M_PI / p) /
-                             (floatd * floatd * M_PI * M_PI / p) : 1.0) * fone;
                     if (floatd > p)
                         coeff = 0;
+                    else
+                        coeff = (d ? sin(floatd * M_PI) * sin(floatd * M_PI / p) /
+                                 (floatd * floatd * M_PI * M_PI / p) : 1.0) * fone;
                 } else if (scaler == SWS_BILINEAR) {
                     coeff = (1 << 30) - d;
                     if (coeff < 0)
@@ -417,10 +423,25 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
         int j, k;
 
         if (srcFilter) {
+            const int64_t max_tap = INT64_MAX / 2;
+
             for (k = 0; k < srcFilter->length; k++) {
-                for (j = 0; j < filterSize; j++)
-                    filter2[i * filter2Size + k + j] +=
-                        srcFilter->coeff[k] * filter[i * filterSize + j];
+                for (j = 0; j < filterSize; j++) {
+                    double prod = srcFilter->coeff[k] * filter[i * filterSize + j];
+                    int64_t cur = filter2[i * filter2Size + k + j];
+                    int64_t term;
+                    if (!isfinite(prod) || fabs(prod) >= 0x1p62) {
+                        ret = AVERROR(EINVAL);
+                        goto fail;
+                    }
+                    term = prod;
+                    if ((term > 0 && cur > max_tap - term) ||
+                        (term < 0 && cur < -max_tap - term)) {
+                        ret = AVERROR(EINVAL);
+                        goto fail;
+                    }
+                    filter2[i * filter2Size + k + j] = cur + term;
+                }
             }
         } else {
             for (j = 0; j < filterSize; j++)
@@ -518,16 +539,28 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
                "SwScaler: reducing / aligning filtersize %d -> %d\n",
                filter2Size, filterSize);
     /* try to reduce the filter-size (step2 reduce it) */
-    for (i = 0; i < dstW; i++) {
-        int j;
+    {
+        /* Bound per-tap magnitude by filterSize so border folding, row sum,
+         * and normalization cannot overflow int64_t (even when sum < 0). */
+        const int64_t max_coeff = (INT64_MAX / 2) / filterSize;
 
-        for (j = 0; j < filterSize; j++) {
-            if (j >= filter2Size)
-                filter[i * filterSize + j] = 0;
-            else
-                filter[i * filterSize + j] = filter2[i * filter2Size + j];
-            if ((flags & SWS_BITEXACT) && j >= minFilterSize)
-                filter[i * filterSize + j] = 0;
+        for (i = 0; i < dstW; i++) {
+            int j;
+
+            for (j = 0; j < filterSize; j++) {
+                int64_t coeff;
+                if (j >= filter2Size)
+                    coeff = 0;
+                else
+                    coeff = filter2[i * filter2Size + j];
+                if ((flags & SWS_BITEXACT) && j >= minFilterSize)
+                    coeff = 0;
+                if (coeff < -max_coeff || coeff > max_coeff) {
+                    ret = AVERROR(EINVAL);
+                    goto fail;
+                }
+                filter[i * filterSize + j] = coeff;
+            }
         }
     }
 
@@ -599,8 +632,12 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
             sum = 1;
         }
         for (j = 0; j < *outFilterSize; j++) {
-            int64_t v = filter[i * filterSize + j] + error;
-            int intV  = ROUNDED_DIV(v, sum);
+            int64_t v    = filter[i * filterSize + j] + error;
+            int64_t intV = ROUNDED_DIV(v, sum);
+            if (intV < INT16_MIN || intV > INT16_MAX) {
+                ret = AVERROR(EINVAL);
+                goto fail;
+            }
             (*outFilter)[i * (*outFilterSize) + j] = intV;
             error                                  = v - intV * sum;
         }
@@ -1486,6 +1523,11 @@ av_cold int ff_sws_init_single_context(SwsContext *sws, SwsFilter *srcFilter,
         }
         if (usesHFilter || isNBPS(sws->src_format) || is16BPS(sws->src_format) || isAnyRGB(sws->src_format))
             c->canMMXEXTBeUsed = 0;
+        if (c->canMMXEXTBeUsed && (flags & SWS_FAST_BILINEAR) && !ff_sws_jit_supported()) {
+            c->canMMXEXTBeUsed = 0;
+            if (flags & SWS_PRINT_INFO)
+                av_log(c, AV_LOG_INFO, "JIT unavailable -> no MMXEXT scaler\n");
+        }
     } else
         c->canMMXEXTBeUsed = 0;
 
@@ -1759,6 +1801,9 @@ av_cold int ff_sws_init_single_context(SwsContext *sws, SwsFilter *srcFilter,
                                     have_neon(cpu_flags)   ? 4 :
                                     have_lsx(cpu_flags)    ? 8 :
                                     have_lasx(cpu_flags)   ? 8 : 1;
+            const int src_bits = ff_sws_hscale_src_bits(srcFormat);
+            const int dst_bits = ff_sws_hscale_dst_bits(c->dstBpc);
+            SwsHScaleDSP hscale;
 
             if ((ret = initFilter(&c->hLumFilter, &c->hLumFilterPos,
                            &c->hLumFilterSize, c->lumXInc,
@@ -1769,8 +1814,13 @@ av_cold int ff_sws_init_single_context(SwsContext *sws, SwsFilter *srcFilter,
                            get_local_pos(c, 0, 0, 0),
                            get_local_pos(c, 0, 0, 0))) < 0)
                 goto fail;
-            if (ff_shuffle_filter_coefficients(c, c->hLumFilterPos, c->hLumFilterSize, c->hLumFilter, dstW) < 0)
-                goto nomem;
+            ff_sws_hscale_dsp_init(&hscale, src_bits, dst_bits, c->hLumFilterSize, cpu_flags);
+            c->hyScale = hscale.fn;
+            if (hscale.shuffle) {
+                ret = hscale.shuffle(c->hLumFilterPos, c->hLumFilterSize, c->hLumFilter, dstW);
+                if (ret < 0)
+                    goto fail;
+            }
             if ((ret = initFilter(&c->hChrFilter, &c->hChrFilterPos,
                            &c->hChrFilterSize, c->chrXInc,
                            c->chrSrcW, c->chrDstW, filterAlign, 1 << 14,
@@ -1780,8 +1830,13 @@ av_cold int ff_sws_init_single_context(SwsContext *sws, SwsFilter *srcFilter,
                            get_local_pos(c, c->chrSrcHSubSample, sws->src_h_chr_pos, 0),
                            get_local_pos(c, c->chrDstHSubSample, sws->dst_h_chr_pos, 0))) < 0)
                 goto fail;
-            if (ff_shuffle_filter_coefficients(c, c->hChrFilterPos, c->hChrFilterSize, c->hChrFilter, c->chrDstW) < 0)
-                goto nomem;
+            ff_sws_hscale_dsp_init(&hscale, src_bits, dst_bits, c->hChrFilterSize, cpu_flags);
+            c->hcScale = hscale.fn;
+            if (hscale.shuffle) {
+                ret = hscale.shuffle(c->hChrFilterPos, c->hChrFilterSize, c->hChrFilter, c->chrDstW);
+                if (ret < 0)
+                    goto fail;
+            }
         }
     } // initialize horizontal stuff
 

@@ -536,6 +536,19 @@ static enum AVPixelFormat get_sw_pixel_format(void *logctx,
     return pix_fmt;
 }
 
+static void av1_frame_unref(AV1Frame *f)
+{
+    av_refstruct_unref(&f->hwaccel_picture_private);
+    ff_progress_frame_unref(&f->pf);
+    av_refstruct_unref(&f->header_ref);
+    f->raw_frame_header = NULL;
+    f->spatial_id = f->temporal_id = 0;
+    memset(f->skip_mode_frame_idx, 0,
+           2 * sizeof(uint8_t));
+    memset(&f->film_grain, 0, sizeof(f->film_grain));
+    f->coded_lossless = 0;
+}
+
 static int get_pixel_format(AVCodecContext *avctx)
 {
     AV1DecContext *s = avctx->priv_data;
@@ -697,13 +710,19 @@ static int get_pixel_format(AVCodecContext *avctx)
     *fmtp = AV_PIX_FMT_NONE;
 
     /* the negotiated hwaccel can only be kept if the underlying pixel
-     * format did not change, otherwise its surfaces have the wrong format */
-    if (pix_fmt == avctx->sw_pix_fmt)
+     * format did not change and the new maximum frame size fits */
+    if (pix_fmt == avctx->sw_pix_fmt &&
+        avctx->coded_width  <= s->hwaccel_width &&
+        avctx->coded_height <= s->hwaccel_height)
         for (int i = 0; pix_fmts[i] != pix_fmt; i++)
             if (pix_fmts[i] == avctx->pix_fmt) {
                 s->pix_fmt = pix_fmt;
                 return 1;
             }
+
+    /* the old references can't be used with a new hwaccel */
+    for (int i = 0; i < FF_ARRAY_ELEMS(s->ref); i++)
+        av1_frame_unref(&s->ref[i]);
 
     ret = ff_get_format(avctx, pix_fmts);
 
@@ -720,25 +739,14 @@ static int get_pixel_format(AVCodecContext *avctx)
     }
 
     s->pix_fmt = pix_fmt;
+    s->hwaccel_width  = avctx->coded_width;
+    s->hwaccel_height = avctx->coded_height;
     avctx->pix_fmt = ret;
 
     av_log(avctx, AV_LOG_DEBUG, "AV1 decode get format: %s.\n",
            av_get_pix_fmt_name(avctx->pix_fmt));
 
     return 0;
-}
-
-static void av1_frame_unref(AV1Frame *f)
-{
-    av_refstruct_unref(&f->hwaccel_picture_private);
-    ff_progress_frame_unref(&f->pf);
-    av_refstruct_unref(&f->header_ref);
-    f->raw_frame_header = NULL;
-    f->spatial_id = f->temporal_id = 0;
-    memset(f->skip_mode_frame_idx, 0,
-           2 * sizeof(uint8_t));
-    memset(&f->film_grain, 0, sizeof(f->film_grain));
-    f->coded_lossless = 0;
 }
 
 static void av1_frame_replace(AV1Frame *dst, const AV1Frame *src)

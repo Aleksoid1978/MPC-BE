@@ -37,6 +37,7 @@
 #include "libavutil/mem_internal.h"
 #include "libavutil/tx.h"
 
+#include "aac.h"
 #include "aacps.h"
 #include "sbrdsp.h"
 
@@ -116,6 +117,8 @@ typedef struct SBRData {
     //inter_tes (USAC)
     uint8_t            temp_shape[6];
     uint8_t            temp_shape_mode[6];
+    AACDRCBands        drc_previous;
+    float              drc_start[64]; /* previous long window's starting gains */
     /** @} */
 } SBRData;
 
@@ -135,7 +138,7 @@ typedef struct AACSBRContext {
     int (*sbr_x_gen)(SpectralBandReplication *sbr, INTFLOAT X[2][38][64],
                      const INTFLOAT Y0[38][64][2], const INTFLOAT Y1[38][64][2],
                      const INTFLOAT X_low[32][40][2], int ch, int numTimeSlots);
-    void (*sbr_hf_inverse_filter)(SBRDSPContext *dsp,
+    void (*sbr_hf_inverse_filter)(SBRDSPContext *dsp, int fl960,
                                   INTFLOAT (*alpha0)[2], INTFLOAT (*alpha1)[2],
                                   const INTFLOAT X_low[32][40][2], int k0);
 } AACSBRContext;
@@ -232,6 +235,10 @@ extern const VLCElem *ff_aac_sbr_vlc[10];
 
 void ff_aac_sbr_common_init_once(void);
 
+/** Initialize a zeroed SBR context for bitstream parsing. */
+void AAC_RENAME(ff_sbr_parse_init)(SpectralBandReplication *sbr, void *logctx,
+                                   int id_aac);
+
 /** Initialize an SBR context allocated and zeroed by the caller. */
 int AAC_RENAME(ff_sbr_ctx_init)(SpectralBandReplication *sbr, void *logctx,
                                 int id_aac);
@@ -258,6 +265,7 @@ int AAC_RENAME(ff_sbr_decode_extension)(SpectralBandReplication *sbr,
  * Apply one SBR element in place. L and R need room for 2048 samples and
  * the alignment of an output of fdsp->vector_fmul(); R is also written for
  * a single channel if ps is set. downsampled is 0 or 1.
+ * drc supplies gains per coded channel, or NULL to disable DRC.
  */
 #if USE_FIXED
 void AAC_RENAME(ff_sbr_apply)(SpectralBandReplication *sbr, AVFixedDSPContext *fdsp,
@@ -265,6 +273,7 @@ void AAC_RENAME(ff_sbr_apply)(SpectralBandReplication *sbr, AVFixedDSPContext *f
 void AAC_RENAME(ff_sbr_apply)(SpectralBandReplication *sbr, AVFloatDSPContext *fdsp,
 #endif /* USE_FIXED */
                               int id_aac, int fl960, int downsampled, int ps,
+                              const AACDRCBands *drc,
                               INTFLOAT *L, INTFLOAT *R);
 FF_VISIBILITY_POP_HIDDEN
 

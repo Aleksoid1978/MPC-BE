@@ -32,8 +32,28 @@
 #endif
 
 #include "libavutil/error.h"
+#include "libavutil/thread.h"
 
 #include "jit.h"
+
+static int jit_supported;
+
+static void jit_probe(void)
+{
+    const size_t size = 4096;
+    void *ptr = ff_sws_jit_alloc(size);
+    if (ptr) {
+        jit_supported = (ff_sws_jit_protect(ptr, size) >= 0);
+        ff_sws_jit_free(ptr, size);
+    }
+}
+
+int ff_sws_jit_supported(void)
+{
+    static AVOnce init_static_once = AV_ONCE_INIT;
+    ff_thread_once(&init_static_once, jit_probe);
+    return jit_supported;
+}
 
 #if HAVE_MMAP && HAVE_MPROTECT && defined(MAP_ANONYMOUS)
 
@@ -59,20 +79,30 @@ void ff_sws_jit_free(void *ptr, size_t size)
         munmap(ptr, size);
 }
 
-#elif HAVE_VIRTUALALLOC
+#elif HAVE_VIRTUALALLOC || HAVE_VIRTUALALLOCFROMAPP
 
 #include <windows.h>
 
 void *ff_sws_jit_alloc(size_t size)
 {
+#if HAVE_VIRTUALALLOC
     return VirtualAlloc(NULL, size, MEM_COMMIT, PAGE_READWRITE);
+#else
+    return VirtualAllocFromApp(NULL, size, MEM_COMMIT, PAGE_READWRITE);
+#endif
 }
 
 int ff_sws_jit_protect(void *ptr, size_t size)
 {
+#if HAVE_VIRTUALALLOC
     DWORD old_protect;
     if (!VirtualProtect(ptr, size, PAGE_EXECUTE_READ, &old_protect))
         return AVERROR(EINVAL);
+#else
+    ULONG old_protect;
+    if (!VirtualProtectFromApp(ptr, size, PAGE_EXECUTE_READ, &old_protect))
+        return AVERROR(EINVAL);
+#endif
     return 0;
 }
 
@@ -84,21 +114,18 @@ void ff_sws_jit_free(void *ptr, size_t size)
 
 #else
 
-#include "libavutil/mem.h"
-
 void *ff_sws_jit_alloc(size_t size)
 {
-    return av_malloc(size);
+    return NULL;
 }
 
 int ff_sws_jit_protect(void *ptr, size_t size)
 {
-    return 0;
+    return AVERROR(ENOSYS);
 }
 
 void ff_sws_jit_free(void *ptr, size_t size)
 {
-    av_free(ptr);
 }
 
 #endif

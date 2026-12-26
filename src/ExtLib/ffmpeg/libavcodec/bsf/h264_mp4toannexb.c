@@ -142,13 +142,13 @@ pps:
     if (pps_offset) {
         uint8_t *sps;
 
-        s->sps_size = pps_offset;
-        sps = av_fast_realloc(s->sps, &s->sps_buf_size, s->sps_size);
+        sps = av_fast_realloc(s->sps, &s->sps_buf_size, pps_offset);
         if (!sps) {
             av_free(out);
             return AVERROR(ENOMEM);
         }
-        s->sps = sps;
+        s->sps      = sps;
+        s->sps_size = pps_offset;
         memcpy(s->sps, out, s->sps_size);
     } else {
         av_log(ctx, AV_LOG_WARNING,
@@ -158,14 +158,15 @@ pps:
     if (pps_offset < total_size) {
         uint8_t *pps;
 
-        s->pps_size = total_size - pps_offset;
-        pps = av_fast_realloc(s->pps, &s->pps_buf_size, s->pps_size);
+        pps = av_fast_realloc(s->pps, &s->pps_buf_size, total_size - pps_offset);
         if (!pps) {
             av_freep(&s->sps);
+            s->sps_size = s->sps_buf_size = 0;
             av_free(out);
             return AVERROR(ENOMEM);
         }
-        s->pps = pps;
+        s->pps      = pps;
+        s->pps_size = total_size - pps_offset;
         memcpy(s->pps, out + pps_offset, s->pps_size);
     } else {
         av_log(ctx, AV_LOG_WARNING,
@@ -225,6 +226,7 @@ static int h264_mp4toannexb_filter_ps(H264BSFContext *s,
     int sps_count = 0;
     int pps_count = 0;
     uint8_t unit_type;
+    int ret = 0;
 
     do {
         uint32_t nal_size = 0;
@@ -246,14 +248,16 @@ static int h264_mp4toannexb_filter_ps(H264BSFContext *s,
         unit_type = *buf & 0x1f;
 
         if (unit_type == H264_NAL_SPS) {
-            h264_mp4toannexb_save_ps(&s->sps, &s->sps_size, &s->sps_buf_size, buf,
-                                   nal_size, !sps_count);
+            ret = h264_mp4toannexb_save_ps(&s->sps, &s->sps_size, &s->sps_buf_size, buf,
+                                           nal_size, !sps_count);
             sps_count++;
         } else if (unit_type == H264_NAL_PPS) {
-            h264_mp4toannexb_save_ps(&s->pps, &s->pps_size, &s->pps_buf_size, buf,
-                                   nal_size, !pps_count);
+            ret = h264_mp4toannexb_save_ps(&s->pps, &s->pps_size, &s->pps_buf_size, buf,
+                                           nal_size, !pps_count);
             pps_count++;
         }
+        if (ret < 0)
+            return ret;
 
         buf += nal_size;
     } while (buf < buf_end);
@@ -328,6 +332,8 @@ static int h264_mp4toannexb_filter(AVBSFContext *ctx, AVPacket *opkt)
         sps_seen = s->idr_sps_seen;
         pps_seen = s->idr_pps_seen;
         out_size = 0;
+        int sps_size = s->sps_size;
+        int pps_size = s->pps_size;
 
         do {
             uint32_t nal_size = 0;
@@ -360,7 +366,8 @@ static int h264_mp4toannexb_filter(AVBSFContext *ctx, AVPacket *opkt)
                     if (!s->sps_size) {
                         LOG_ONCE(ctx, AV_LOG_WARNING, "SPS not present in the stream, nor in AVCC, stream may be unreadable\n");
                     } else {
-                        count_or_copy(&out, &out_size, s->sps, s->sps_size, PS_OUT_OF_BAND, j);
+                        count_or_copy(&out, &out_size, s->sps, sps_size, PS_OUT_OF_BAND, j);
+                        sps_size = 0;
                         sps_seen = 1;
                     }
                 }
@@ -377,28 +384,35 @@ static int h264_mp4toannexb_filter(AVBSFContext *ctx, AVPacket *opkt)
             if (unit_type == H264_NAL_SEI && buf[1] == SEI_TYPE_BUFFERING_PERIOD &&
                 !sps_seen && !pps_seen) {
                 if (s->sps_size) {
-                    count_or_copy(&out, &out_size, s->sps, s->sps_size, PS_OUT_OF_BAND, j);
+                    count_or_copy(&out, &out_size, s->sps, sps_size, PS_OUT_OF_BAND, j);
+                    sps_size = 0;
                     sps_seen = 1;
                 }
                 if (s->pps_size) {
-                    count_or_copy(&out, &out_size, s->pps, s->pps_size, PS_OUT_OF_BAND, j);
+                    count_or_copy(&out, &out_size, s->pps, pps_size, PS_OUT_OF_BAND, j);
+                    pps_size = 0;
                     pps_seen = 1;
                 }
             }
 
             /* prepend only to the first type 5 NAL unit of an IDR picture, if no sps/pps are already present */
             if (new_idr && unit_type == H264_NAL_IDR_SLICE && !sps_seen && !pps_seen) {
-                if (s->sps_size)
-                    count_or_copy(&out, &out_size, s->sps, s->sps_size, PS_OUT_OF_BAND, j);
-                if (s->pps_size)
-                    count_or_copy(&out, &out_size, s->pps, s->pps_size, PS_OUT_OF_BAND, j);
+                if (s->sps_size) {
+                    count_or_copy(&out, &out_size, s->sps, sps_size, PS_OUT_OF_BAND, j);
+                    sps_size = 0;
+                }
+                if (s->pps_size) {
+                    count_or_copy(&out, &out_size, s->pps, pps_size, PS_OUT_OF_BAND, j);
+                    pps_size = 0;
+                }
                 new_idr = 0;
             /* if only SPS has been seen, also insert PPS */
             } else if (new_idr && unit_type == H264_NAL_IDR_SLICE && sps_seen && !pps_seen) {
                 if (!s->pps_size) {
                     LOG_ONCE(ctx, AV_LOG_WARNING, "PPS not present in the stream, nor in AVCC, stream may be unreadable\n");
                 } else {
-                    count_or_copy(&out, &out_size, s->pps, s->pps_size, PS_OUT_OF_BAND, j);
+                    count_or_copy(&out, &out_size, s->pps, pps_size, PS_OUT_OF_BAND, j);
+                    pps_size = 0;
                 }
             }
 

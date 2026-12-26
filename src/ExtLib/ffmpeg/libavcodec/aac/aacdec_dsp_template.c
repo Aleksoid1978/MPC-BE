@@ -84,6 +84,9 @@ static void AAC_RENAME(dequant_scalefactors)(SingleChannelElement *sce)
 static void AAC_RENAME(apply_mid_side_stereo)(AACDecContext *ac, ChannelElement *cpe)
 {
     const IndividualChannelStream *ics = &cpe->ch[0].ics;
+#if USE_FIXED
+    const int pred_sfb = prediction_bands(ac, ics);
+#endif
     INTFLOAT *ch0 = cpe->ch[0].AAC_RENAME(coeffs);
     INTFLOAT *ch1 = cpe->ch[1].AAC_RENAME(coeffs);
     const uint16_t *offsets = ics->swb_offset;
@@ -93,6 +96,19 @@ static void AAC_RENAME(apply_mid_side_stereo)(AACDecContext *ac, ChannelElement 
             if (cpe->ms_mask[idx] &&
                 cpe->ch[0].band_type[idx] < NOISE_BT &&
                 cpe->ch[1].band_type[idx] < NOISE_BT) {
+#if USE_FIXED
+                if (sfb < pred_sfb) {
+                    for (int k = offsets[sfb]; k < offsets[sfb + 1]; k++) {
+                        SoftFloat *m = &cpe->ch[0].predictor_state_fixed[k].coef;
+                        SoftFloat *s = &cpe->ch[1].predictor_state_fixed[k].coef;
+                        SoftFloat mid = *m;
+
+                        *m = flt24_round(av_add_sf(mid, *s));
+                        *s = flt24_round(av_sub_sf(mid, *s));
+                    }
+                    continue;
+                }
+#endif
                 for (int group = 0; group < ics->group_len[g]; group++)
 #if USE_FIXED
                     ac->fdsp->butterflies_fixed(ch0 + group * 128 + offsets[sfb],
@@ -137,11 +153,20 @@ static void AAC_RENAME(apply_intensity_stereo)(AACDecContext *ac,
                 scale = c * sce1->AAC_RENAME(sf)[idx];
                 for (int group = 0; group < ics->group_len[g]; group++)
 #if USE_FIXED
-                subband_scale(coef1 + group * 128 + offsets[sfb],
-                              coef0 + group * 128 + offsets[sfb],
-                              scale,
-                              23,
-                              offsets[sfb + 1] - offsets[sfb], ac->avctx);
+                {
+                    int *src = coef0 + group * 128 + offsets[sfb];
+                    const int len = offsets[sfb + 1] - offsets[sfb];
+                    const int s = FFABS(scale);
+
+                    /* The gain can use up the headroom of the extra bits. */
+                    if (sce1->spectral_extra &&
+                        aac_scaled_peak(src, len, exp2tab[s & 3],
+                                        FFMAX(32 + 23 - (s >> 2), 0)) >= INT32_MAX)
+                        aac_restore_scale(sce1);
+                    subband_scale(coef1 + group * 128 + offsets[sfb], src, scale,
+                                  23 + cpe->ch[0].spectral_extra - sce1->spectral_extra,
+                                  len, ac->avctx);
+                }
 #else
                 ac->fdsp->vector_fmul_scalar(coef1 + group * 128 + offsets[sfb],
                                              coef0 + group * 128 + offsets[sfb],
@@ -158,12 +183,13 @@ static void AAC_RENAME(apply_intensity_stereo)(AACDecContext *ac,
 /**
  * Decode Temporal Noise Shaping filter coefficients and apply all-pole filters; reference: 4.6.9.3.
  *
- * @param   decode  1 if tool is used normally, 0 if tool is used in LTP.
  * @param   coef    spectral coefficients
+ * @param   decode  1 if tool is used normally, 0 if tool is used in LTP.
  */
-static void AAC_RENAME(apply_tns)(void *_coef_param, TemporalNoiseShaping *tns,
-                                  IndividualChannelStream *ics, int decode)
+static void AAC_RENAME(apply_tns)(SingleChannelElement *sce, void *_coef_param, int decode)
 {
+    const TemporalNoiseShaping *tns = &sce->tns;
+    const IndividualChannelStream *ics = &sce->ics;
     const int mmm = FFMIN(ics->tns_max_bands, ics->max_sfb);
     int w, filt, m, i;
     int bottom, top, order, start, end, size, inc;
@@ -184,9 +210,6 @@ static void AAC_RENAME(apply_tns)(void *_coef_param, TemporalNoiseShaping *tns,
             if (order == 0)
                 continue;
 
-            // tns_decode_coef
-            compute_lpc_coefs(tns->AAC_RENAME(coef)[w][filt], 0, order, lpc, 0, 0, 0, NULL);
-
             start = ics->swb_offset[FFMIN(bottom, mmm)];
             end   = ics->swb_offset[FFMIN(   top, mmm)];
             if ((size = end - start) <= 0)
@@ -199,6 +222,38 @@ static void AAC_RENAME(apply_tns)(void *_coef_param, TemporalNoiseShaping *tns,
             }
             start += w * 128;
 
+#if USE_FIXED
+            if (decode) {
+                /* The expanded LPC coefficients can exceed the Q26 range
+                 * (am05_16). Use Q24 reflection coefficients directly and
+                 * keep six extra fractional bits in the lattice state. */
+                int64_t state[TNS_MAX_ORDER + 1] = { 0 };
+
+                for (i = 0; i < order; i++)
+                    lpc[i] = (tns->coef_fixed[w][filt][i] + 64) >> 7;
+                for (m = 0; m < size; m++, start += inc) {
+                    int64_t x = (int64_t)coef_param[start] * 64;
+                    for (i = order - 1; i >= 0; i--) {
+                        const uint64_t k = lpc[i];
+                        x += (int64_t)(state[i] * k + (1 << 23)) >> 24;
+                        state[i + 1] = state[i] - ((int64_t)(x * k + (1 << 23)) >> 24);
+                    }
+                    /* The filter gain can use up the headroom of the extra bits. */
+                    if (sce->spectral_extra && (x + 32) >> 6 != (int32_t)((x + 32) >> 6)) {
+                        x >>= sce->spectral_extra;
+                        for (i = 1; i <= order; i++)
+                            state[i] >>= sce->spectral_extra;
+                        aac_restore_scale(sce);
+                    }
+                    x = av_clip64(x, INT32_MIN * INT64_C(64), INT32_MAX * INT64_C(64));
+                    state[0] = x;
+                    coef[start] = (x + 32) >> 6;
+                }
+                continue;
+            }
+#endif
+            // tns_decode_coef
+            compute_lpc_coefs(tns->AAC_RENAME(coef)[w][filt], 0, order, lpc, 0, 0, 0, NULL);
             if (decode) {
                 // ar filter
                 for (m = 0; m < size; m++, start += inc)
@@ -269,7 +324,7 @@ static void AAC_RENAME(apply_ltp)(AACDecContext *ac, SingleChannelElement *sce)
         AAC_RENAME(windowing_and_mdct_ltp)(ac, predFreq, predTime, &sce->ics);
 
         if (sce->tns.present)
-            AAC_RENAME(apply_tns)(predFreq, &sce->tns, &sce->ics, 0);
+            AAC_RENAME(apply_tns)(sce, predFreq, 0);
 
         for (sfb = 0; sfb < FFMIN(sce->ics.max_sfb, MAX_LTP_LONG_SFB); sfb++)
             if (ltp->used[sfb])
@@ -350,6 +405,99 @@ static void AAC_RENAME(window_overlap)(AACDecContext *ac, SingleChannelElement *
     }
 }
 
+/* ISO/IEC 14496-3, 4.6.11. Each block determines its own slope length.
+ * Both slopes at this boundary use the previous window shape. */
+static av_always_inline void AAC_RENAME(windowing)(AACDecContext *ac, SingleChannelElement *sce,
+                                                  const INTFLOAT *lwindow_prev,
+                                                  const INTFLOAT *swindow_prev,
+                                                  const INTFLOAT *swindow, int n)
+{
+    const IndividualChannelStream *ics = &sce->ics;
+    const int prev_long = ics->window_sequence[1] == ONLY_LONG_SEQUENCE ||
+                          ics->window_sequence[1] == LONG_STOP_SEQUENCE;
+    const int curr_long = ics->window_sequence[0] == ONLY_LONG_SEQUENCE ||
+                          ics->window_sequence[0] == LONG_START_SEQUENCE;
+    const int eight = ics->window_sequence[0] == EIGHT_SHORT_SEQUENCE;
+    const int len = n / 8, flat = (n - len) / 2;
+    INTFLOAT *saved = sce->AAC_RENAME(saved);
+    INTFLOAT *out   = sce->AAC_RENAME(output);
+    INTFLOAT *buf   = ac->AAC_RENAME(buf_mdct);
+    INTFLOAT *temp  = ac->AAC_RENAME(temp);
+
+    if (prev_long && curr_long) {
+        ac->fdsp->vector_fmul_window(out, saved, buf, lwindow_prev, n / 2);
+    } else {
+        const int usac = ac->oc[1].m4ac.object_type == AOT_USAC;
+        const int add_prev = prev_long && !usac;
+        const int add_curr = curr_long && !usac;
+
+        /* For unequal slopes, render the short side against silence and
+         * add the long side across the entire frame below. */
+        memset(temp, 0, len / 2 * sizeof(*temp));
+        if (add_prev)
+            memset(out, 0, flat * sizeof(*out));
+        else
+            memcpy(out, saved, flat * sizeof(*out));
+        ac->fdsp->vector_fmul_window(out + flat, add_prev ? temp : saved + flat,
+                                     add_curr ? temp : buf, swindow_prev, len / 2);
+        if (eight) {
+            for (int i = 1; i < 4; i++)
+                ac->fdsp->vector_fmul_window(out + flat + i * len, buf + i * len - len / 2,
+                                             buf + i * len, swindow, len / 2);
+            ac->fdsp->vector_fmul_window(temp, buf + flat, buf + n / 2, swindow, len / 2);
+            memcpy(out + n - len / 2, temp, len / 2 * sizeof(*out));
+        } else if (add_curr) {
+            memset(out + flat + len, 0, flat * sizeof(*out));
+        } else {
+            memcpy(out + flat + len, buf + len / 2, flat * sizeof(*out));
+        }
+
+        if (add_prev) {
+            for (int i = 0; i < n / 2; i++) {
+                out[i]         += (UINTFLOAT)AAC_MUL31(saved[i], lwindow_prev[n - 1 - i]);
+                out[n - 1 - i] += (UINTFLOAT)AAC_MUL31(saved[i], lwindow_prev[i]);
+            }
+        } else if (add_curr) {
+            for (int i = 0; i < n / 2; i++) {
+                out[i]         += (UINTFLOAT)AAC_MSUB31_V3(0, buf[n / 2 - 1 - i], lwindow_prev[i]);
+                out[n - 1 - i] += (UINTFLOAT)AAC_MUL31(buf[n / 2 - 1 - i], lwindow_prev[n - 1 - i]);
+            }
+        }
+    }
+
+    if (eight) {
+        memcpy(saved, temp + len / 2, len / 2 * sizeof(*saved));
+        for (int i = 5; i < 8; i++)
+            ac->fdsp->vector_fmul_window(saved + (i - 4) * len - len / 2,
+                                         buf + i * len - len / 2, buf + i * len, swindow, len / 2);
+        memcpy(saved + flat, buf + n - len / 2, len / 2 * sizeof(*saved));
+    } else {
+        memcpy(saved, buf + n / 2, n / 2 * sizeof(*saved));
+    }
+}
+
+static inline void AAC_RENAME(imdct_long)(AACDecContext *ac, SingleChannelElement *sce,
+                                        int len)
+{
+    INTFLOAT *in  = sce->AAC_RENAME(coeffs);
+    INTFLOAT *buf = ac->AAC_RENAME(buf_mdct);
+#if USE_FIXED
+    /* Keep loud spectra in range, and use spare transform headroom before
+     * DRC restores the output gain. */
+    int extra = sce->saved_shift < 0 ? AAC_CORE_EXTRA_BITS : sce->saved_shift;
+    int shift = aac_prepare_fixed_transform(in, len, extra);
+    if (sce->saved_shift < 0)
+        shift += AAC_QMF_EXTRA_BITS - AAC_CORE_EXTRA_BITS;
+#endif
+    if (len == 960)
+        ac->mdct960_fn(ac->mdct960, buf, in, sizeof(*in));
+    else
+        ac->mdct1024_fn(ac->mdct1024, buf, in, sizeof(*in));
+#if USE_FIXED
+    aac_rescale_fixed(buf, len, shift);
+#endif
+}
+
 /**
  * Conduct IMDCT and windowing.
  */
@@ -357,13 +505,10 @@ static void AAC_RENAME(imdct_and_windowing)(AACDecContext *ac, SingleChannelElem
 {
     IndividualChannelStream *ics = &sce->ics;
     INTFLOAT *in    = sce->AAC_RENAME(coeffs);
-    INTFLOAT *out   = sce->AAC_RENAME(output);
-    INTFLOAT *saved = sce->AAC_RENAME(saved);
     const INTFLOAT *swindow      = ics->use_kb_window[0] ? AAC_RENAME2(aac_kbd_short_128) : AAC_RENAME2(sine_128);
     const INTFLOAT *lwindow_prev = ics->use_kb_window[1] ? AAC_RENAME2(aac_kbd_long_1024) : AAC_RENAME2(sine_1024);
     const INTFLOAT *swindow_prev = ics->use_kb_window[1] ? AAC_RENAME2(aac_kbd_short_128) : AAC_RENAME2(sine_128);
     INTFLOAT *buf  = ac->AAC_RENAME(buf_mdct);
-    INTFLOAT *temp = ac->AAC_RENAME(temp);
     int i;
 
     // imdct
@@ -371,47 +516,10 @@ static void AAC_RENAME(imdct_and_windowing)(AACDecContext *ac, SingleChannelElem
         for (i = 0; i < 1024; i += 128)
             ac->mdct128_fn(ac->mdct128, buf + i, in + i, sizeof(INTFLOAT));
     } else {
-        ac->mdct1024_fn(ac->mdct1024, buf, in, sizeof(INTFLOAT));
+        AAC_RENAME(imdct_long)(ac, sce, 1024);
     }
 
-    /* window overlapping
-     * NOTE: To simplify the overlapping code, all 'meaningless' short to long
-     * and long to short transitions are considered to be short to short
-     * transitions. This leaves just two cases (long to long and short to short)
-     * with a little special sauce for EIGHT_SHORT_SEQUENCE.
-     */
-    if ((ics->window_sequence[1] == ONLY_LONG_SEQUENCE || ics->window_sequence[1] == LONG_STOP_SEQUENCE) &&
-            (ics->window_sequence[0] == ONLY_LONG_SEQUENCE || ics->window_sequence[0] == LONG_START_SEQUENCE)) {
-        ac->fdsp->vector_fmul_window(    out,               saved,            buf,         lwindow_prev, 512);
-    } else {
-        memcpy(                         out,               saved,            448 * sizeof(*out));
-
-        if (ics->window_sequence[0] == EIGHT_SHORT_SEQUENCE) {
-            ac->fdsp->vector_fmul_window(out + 448 + 0*128, saved + 448,      buf + 0*128, swindow_prev, 64);
-            ac->fdsp->vector_fmul_window(out + 448 + 1*128, buf + 0*128 + 64, buf + 1*128, swindow,      64);
-            ac->fdsp->vector_fmul_window(out + 448 + 2*128, buf + 1*128 + 64, buf + 2*128, swindow,      64);
-            ac->fdsp->vector_fmul_window(out + 448 + 3*128, buf + 2*128 + 64, buf + 3*128, swindow,      64);
-            ac->fdsp->vector_fmul_window(temp,              buf + 3*128 + 64, buf + 4*128, swindow,      64);
-            memcpy(                     out + 448 + 4*128, temp, 64 * sizeof(*out));
-        } else {
-            ac->fdsp->vector_fmul_window(out + 448,         saved + 448,      buf,         swindow_prev, 64);
-            memcpy(                     out + 576,         buf + 64,         448 * sizeof(*out));
-        }
-    }
-
-    // buffer update
-    if (ics->window_sequence[0] == EIGHT_SHORT_SEQUENCE) {
-        memcpy(                     saved,       temp + 64,         64 * sizeof(*saved));
-        ac->fdsp->vector_fmul_window(saved + 64,  buf + 4*128 + 64, buf + 5*128, swindow, 64);
-        ac->fdsp->vector_fmul_window(saved + 192, buf + 5*128 + 64, buf + 6*128, swindow, 64);
-        ac->fdsp->vector_fmul_window(saved + 320, buf + 6*128 + 64, buf + 7*128, swindow, 64);
-        memcpy(                     saved + 448, buf + 7*128 + 64,  64 * sizeof(*saved));
-    } else if (ics->window_sequence[0] == LONG_START_SEQUENCE) {
-        memcpy(                     saved,       buf + 512,        448 * sizeof(*saved));
-        memcpy(                     saved + 448, buf + 7*128 + 64,  64 * sizeof(*saved));
-    } else { // LONG_STOP or ONLY_LONG
-        memcpy(                     saved,       buf + 512,        512 * sizeof(*saved));
-    }
+    AAC_RENAME(windowing)(ac, sce, lwindow_prev, swindow_prev, swindow, 1024);
 }
 
 /**
@@ -486,62 +594,25 @@ static void AAC_RENAME(imdct_and_windowing_960)(AACDecContext *ac, SingleChannel
 {
     IndividualChannelStream *ics = &sce->ics;
     INTFLOAT *in    = sce->AAC_RENAME(coeffs);
-    INTFLOAT *out   = sce->AAC_RENAME(output);
-    INTFLOAT *saved = sce->AAC_RENAME(saved);
     const INTFLOAT *swindow      = ics->use_kb_window[0] ? AAC_RENAME(aac_kbd_short_120) : AAC_RENAME(sine_120);
     const INTFLOAT *lwindow_prev = ics->use_kb_window[1] ? AAC_RENAME(aac_kbd_long_960) : AAC_RENAME(sine_960);
     const INTFLOAT *swindow_prev = ics->use_kb_window[1] ? AAC_RENAME(aac_kbd_short_120) : AAC_RENAME(sine_120);
     INTFLOAT *buf  = ac->AAC_RENAME(buf_mdct);
-    INTFLOAT *temp = ac->AAC_RENAME(temp);
     int i;
 
     // imdct
     if (ics->window_sequence[0] == EIGHT_SHORT_SEQUENCE) {
         for (i = 0; i < 8; i++)
             ac->mdct120_fn(ac->mdct120, buf + i * 120, in + i * 128, sizeof(INTFLOAT));
+#if USE_FIXED
+        /* Restore the factor of two reserved in init_dsp(). */
+        aac_rescale_fixed(buf, 960, 1);
+#endif
     } else {
-        ac->mdct960_fn(ac->mdct960, buf, in, sizeof(INTFLOAT));
+        AAC_RENAME(imdct_long)(ac, sce, 960);
     }
 
-    /* window overlapping
-     * NOTE: To simplify the overlapping code, all 'meaningless' short to long
-     * and long to short transitions are considered to be short to short
-     * transitions. This leaves just two cases (long to long and short to short)
-     * with a little special sauce for EIGHT_SHORT_SEQUENCE.
-     */
-
-    if ((ics->window_sequence[1] == ONLY_LONG_SEQUENCE || ics->window_sequence[1] == LONG_STOP_SEQUENCE) &&
-        (ics->window_sequence[0] == ONLY_LONG_SEQUENCE || ics->window_sequence[0] == LONG_START_SEQUENCE)) {
-        ac->fdsp->vector_fmul_window(    out,               saved,            buf,         lwindow_prev, 480);
-    } else {
-        memcpy(                          out,               saved,            420 * sizeof(*out));
-
-        if (ics->window_sequence[0] == EIGHT_SHORT_SEQUENCE) {
-            ac->fdsp->vector_fmul_window(out + 420 + 0*120, saved + 420,      buf + 0*120, swindow_prev, 60);
-            ac->fdsp->vector_fmul_window(out + 420 + 1*120, buf + 0*120 + 60, buf + 1*120, swindow,      60);
-            ac->fdsp->vector_fmul_window(out + 420 + 2*120, buf + 1*120 + 60, buf + 2*120, swindow,      60);
-            ac->fdsp->vector_fmul_window(out + 420 + 3*120, buf + 2*120 + 60, buf + 3*120, swindow,      60);
-            ac->fdsp->vector_fmul_window(temp,              buf + 3*120 + 60, buf + 4*120, swindow,      60);
-            memcpy(                      out + 420 + 4*120, temp, 60 * sizeof(*out));
-        } else {
-            ac->fdsp->vector_fmul_window(out + 420,         saved + 420,      buf,         swindow_prev, 60);
-            memcpy(                      out + 540,         buf + 60,         420 * sizeof(*out));
-        }
-    }
-
-    // buffer update
-    if (ics->window_sequence[0] == EIGHT_SHORT_SEQUENCE) {
-        memcpy(                      saved,       temp + 60,         60 * sizeof(*saved));
-        ac->fdsp->vector_fmul_window(saved + 60,  buf + 4*120 + 60, buf + 5*120, swindow, 60);
-        ac->fdsp->vector_fmul_window(saved + 180, buf + 5*120 + 60, buf + 6*120, swindow, 60);
-        ac->fdsp->vector_fmul_window(saved + 300, buf + 6*120 + 60, buf + 7*120, swindow, 60);
-        memcpy(                      saved + 420, buf + 7*120 + 60,  60 * sizeof(*saved));
-    } else if (ics->window_sequence[0] == LONG_START_SEQUENCE) {
-        memcpy(                      saved,       buf + 480,        420 * sizeof(*saved));
-        memcpy(                      saved + 420, buf + 7*120 + 60,  60 * sizeof(*saved));
-    } else { // LONG_STOP or ONLY_LONG
-        memcpy(                      saved,       buf + 480,        480 * sizeof(*saved));
-    }
+    AAC_RENAME(windowing)(ac, sce, lwindow_prev, swindow_prev, swindow, 960);
 }
 
 static void AAC_RENAME(imdct_and_windowing_ld)(AACDecContext *ac, SingleChannelElement *sce)
@@ -551,22 +622,34 @@ static void AAC_RENAME(imdct_and_windowing_ld)(AACDecContext *ac, SingleChannelE
     INTFLOAT *out   = sce->AAC_RENAME(output);
     INTFLOAT *saved = sce->AAC_RENAME(saved);
     INTFLOAT *buf   = ac->AAC_RENAME(buf_mdct);
+    const int short_frame = ac->oc[1].m4ac.frame_length_short;
+    const int n = short_frame ? 480 : 512;
 
     // imdct
-    ac->mdct512_fn(ac->mdct512, buf, in, sizeof(INTFLOAT));
+    if (short_frame)
+        ac->mdct480_fn(ac->mdct480, buf, in, sizeof(INTFLOAT));
+    else
+        ac->mdct512_fn(ac->mdct512, buf, in, sizeof(INTFLOAT));
 
     // window overlapping
     if (ics->use_kb_window[1]) {
         // AAC LD uses a low overlap sine window instead of a KBD window
-        memcpy(out, saved, 192 * sizeof(*out));
-        ac->fdsp->vector_fmul_window(out + 192, saved + 192, buf, AAC_RENAME2(sine_128), 64);
-        memcpy(                     out + 320, buf + 64, 192 * sizeof(*out));
+        const int half_overlap = n / 8;
+        const int flat = n / 2 - half_overlap;
+        const INTFLOAT *window = short_frame ? AAC_RENAME(sine_120) : AAC_RENAME2(sine_128);
+
+        /* The fixed-point window requires an aligned destination. */
+        ac->fdsp->vector_fmul_window(out, saved + flat, buf, window, half_overlap);
+        memcpy(out + flat, out, 2 * half_overlap * sizeof(*out));
+        memcpy(out, saved, flat * sizeof(*out));
+        memcpy(out + flat + 2 * half_overlap, buf + half_overlap, flat * sizeof(*out));
     } else {
-        ac->fdsp->vector_fmul_window(out, saved, buf, AAC_RENAME2(sine_512), 256);
+        const INTFLOAT *window = short_frame ? AAC_RENAME(sine_480) : AAC_RENAME2(sine_512);
+        ac->fdsp->vector_fmul_window(out, saved, buf, window, n / 2);
     }
 
     // buffer update
-    memcpy(saved, buf + 256, 256 * sizeof(*saved));
+    memcpy(saved, buf + n / 2, n / 2 * sizeof(*saved));
 }
 
 static void AAC_RENAME(imdct_and_windowing_eld)(AACDecContext *ac, SingleChannelElement *sce)
@@ -636,13 +719,15 @@ static void AAC_RENAME(clip_output)(AACDecContext *ac, ChannelElement *che,
                                     int type, int samples)
 {
 #if USE_FIXED
-    /* preparation for resampler */
-    for (int j = 0; j < samples; j++){
-        che->ch[0].output_fixed[j] = (int32_t)av_clip64((int64_t)che->ch[0].output_fixed[j]*128,
-                                                    INT32_MIN, INT32_MAX-0x8000)+0x8000;
-        if (type == TYPE_CPE || (type == TYPE_SCE && ac->oc[1].m4ac.ps == 1))
-            che->ch[1].output_fixed[j] = (int32_t)av_clip64((int64_t)che->ch[1].output_fixed[j]*128,
-                                                        INT32_MIN, INT32_MAX-0x8000)+0x8000;
+    const int32_t scale = 128 << ac->drc_shift;
+    for (int ch = 0; ch <= (type == TYPE_CPE || (type == TYPE_SCE && ac->oc[1].m4ac.ps == 1)); ch++) {
+        int32_t *out = che->ch[ch].output_fixed;
+        for (int j = 0; j < samples; j++){
+            int64_t sample = (int64_t)out[j] * scale;
+            /* Keep S16 rounding and map its negative half-LSB to digital silence. */
+            int32_t rounded = av_clip64(sample, INT32_MIN, INT32_MAX - 0x8000) + 0x8000;
+            out[j] = sample <= 0 ? FFMIN(rounded, 0) : rounded;
+        }
     }
 #endif
 }
@@ -680,9 +765,7 @@ static void AAC_RENAME(apply_prediction)(AACDecContext *ac, SingleChannelElement
             for (k = sce->ics.swb_offset[sfb];
                  k < sce->ics.swb_offset[sfb + 1];
                  k++) {
-                predict(&sce->AAC_RENAME(predictor_state)[k],
-                        &sce->AAC_RENAME(coeffs)[k],
-                        sce->ics.predictor_present &&
+                predict(sce, k, sce->ics.predictor_present &&
                         sce->ics.prediction_used[sfb]);
             }
         }

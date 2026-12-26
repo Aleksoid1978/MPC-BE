@@ -39,17 +39,15 @@ typedef SoftFloat           AAC_FLOAT;
 typedef int                 AAC_SIGNE;
 #define FIXR(a)             ((int)((a) * 1 + 0.5))
 #define FIXR10(a)           ((int)((a) * 1024.0 + 0.5))
+#define Q16(a)              (int)((a) * 65536.0 + 0.5)
 #define Q23(a)              (int)((a) * 8388608.0 + 0.5)
 #define Q30(x)              (int)((x)*1073741824.0 + 0.5)
 #define Q31(x)              (int)((x)*2147483648.0 + 0.5)
-#define GET_GAIN(x, y)      (-(y) * (1 << (x))) + 1024
+#define GET_GAIN(x, y)      (1024 - (y) * (1 << (x)))
 #define AAC_MUL16(x, y)     (int)(((int64_t)(x) * (y) + 0x8000) >> 16)
 #define AAC_MUL26(x, y)     (int)(((int64_t)(x) * (y) + 0x2000000) >> 26)
 #define AAC_MUL30(x, y)     (int)(((int64_t)(x) * (y) + 0x20000000) >> 30)
 #define AAC_MUL31(x, y)     (int)(((int64_t)(x) * (y) + 0x40000000) >> 31)
-#define AAC_MADD28(x, y, a, b) (int)((((int64_t)(x) * (y)) + \
-                                      ((int64_t)(a) * (b)) + \
-                                        0x8000000) >> 28)
 #define AAC_MADD30(x, y, a, b) (int)((((int64_t)(x) * (y)) + \
                                       ((int64_t)(a) * (b)) + \
                                         0x20000000) >> 30)
@@ -71,6 +69,20 @@ typedef int                 AAC_SIGNE;
                                         0x40000000) >> 31)
 #define AAC_HALF_SUM(x, y)  (((x) >> 1) + ((y) >> 1))
 
+/* Convert a normalized SoftFloat to fixed point, rounding ties up. */
+static inline int aac_round_sf(SoftFloat v, int frac_bits)
+{
+    int shift = ONE_BITS + 1 - frac_bits - v.exp;
+
+    if (shift > 30)
+        return 0;
+    if (shift > 0)
+        return (v.mant + (1 << (shift - 1))) >> shift;
+    if (shift >= -1)
+        return v.mant * (1 << -shift);
+    return v.mant < 0 ? INT_MIN : INT_MAX;
+}
+
 /**
  * Predictor State
  */
@@ -81,8 +93,7 @@ typedef struct PredictorStateFixed {
     SoftFloat var1;
     SoftFloat r0;
     SoftFloat r1;
-    SoftFloat k1;
-    SoftFloat x_est;
+    SoftFloat coef; ///< Dequantized spectral line before prediction
 } PredictorState;
 
 #ifdef LPC_USE_FIXED
@@ -106,6 +117,7 @@ typedef float               AAC_FLOAT;
 typedef unsigned            AAC_SIGNE;
 #define FIXR(x)             ((float)(x))
 #define FIXR10(x)           ((float)(x))
+#define Q16(x)              ((float)(x))
 #define Q23(x)              ((float)(x))
 #define Q30(x)              ((float)(x))
 #define Q31(x)              ((float)(x))
@@ -114,7 +126,6 @@ typedef unsigned            AAC_SIGNE;
 #define AAC_MUL26(x, y)     ((x) * (y))
 #define AAC_MUL30(x, y)     ((x) * (y))
 #define AAC_MUL31(x, y)     ((x) * (y))
-#define AAC_MADD28(x, y, a, b) ((x) * (y) + (a) * (b))
 #define AAC_MADD30(x, y, a, b) ((x) * (y) + (a) * (b))
 #define AAC_MADD30_V8(x, y, a, b, c, d, e, f) ((x) * (y) + (a) * (b) + \
                                                (c) * (d) + (e) * (f))

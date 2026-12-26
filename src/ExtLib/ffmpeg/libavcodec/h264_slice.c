@@ -186,56 +186,82 @@ static int init_table_pools(H264Context *h)
     return 0;
 }
 
-static int alloc_picture(H264Context *h, H264Picture *pic)
+static int alloc_picture(H264Context *h, H264Picture *pic, const H264Picture *prev)
 {
     int i, ret = 0;
 
     av_assert0(!pic->f->data[0]);
 
-    if (h->sei.common.itut_t35.lcevc) {
-        ret = ff_frame_new_side_data_from_buf(h->avctx, pic->f, AV_FRAME_DATA_LCEVC, &h->sei.common.itut_t35.lcevc);
-        if (ret < 0)
-            return ret;
-    }
-
     pic->tf.f = pic->f;
-    ret = ff_thread_get_ext_buffer(h->avctx, &pic->tf,
-                                   pic->reference ? AV_GET_BUFFER_FLAG_REF : 0);
-    if (ret < 0)
-        goto fail;
-
-    if (pic->needs_fg) {
-        pic->f_grain->format = pic->f->format;
-        pic->f_grain->width = pic->f->width;
-        pic->f_grain->height = pic->f->height;
-        ret = ff_thread_get_buffer(h->avctx, pic->f_grain, 0);
+    if (prev) {
+        ret = ff_thread_ref_frame(&pic->tf, &prev->tf);
         if (ret < 0)
             goto fail;
+        /* Hardware decoders keep DPB state (e.g. separate reference
+         * images) in hwaccel_picture_private; carry the duplicated
+         * picture's over so references to the dummy read its pixels,
+         * even after the duplicated picture leaves the DPB. */
+        av_refstruct_replace(&pic->hwaccel_picture_private,
+                             prev->hwaccel_picture_private);
     }
 
-    ret = ff_hwaccel_frame_priv_alloc(h->avctx, &pic->hwaccel_picture_private);
-    if (ret < 0)
-        goto fail;
+    /*
+     * Zero key_frame here; IDR markings per slice in frame or fields are ORed
+     * in later.
+     * See decode_nal_units().
+     */
+    pic->f->flags      &= ~AV_FRAME_FLAG_KEY;
+    pic->f->pict_type   = h->slice_ctx[0].slice_type;
+    pic->f->crop_left   = h->crop_left;
+    pic->f->crop_right  = h->crop_right;
+    pic->f->crop_top    = h->crop_top;
+    pic->f->crop_bottom = h->crop_bottom;
+
+    if (!prev) {
+        if (h->sei.common.itut_t35.lcevc) {
+            ret = ff_frame_new_side_data_from_buf(h->avctx, pic->f, AV_FRAME_DATA_LCEVC, &h->sei.common.itut_t35.lcevc);
+            if (ret < 0)
+                return ret;
+        }
+
+        ret = ff_thread_get_ext_buffer(h->avctx, &pic->tf,
+                                       pic->reference ? AV_GET_BUFFER_FLAG_REF : 0);
+        if (ret < 0)
+            goto fail;
+
+        if (pic->needs_fg) {
+            pic->f_grain->format = pic->f->format;
+            pic->f_grain->width = pic->f->width;
+            pic->f_grain->height = pic->f->height;
+            ret = ff_thread_get_buffer(h->avctx, pic->f_grain, 0);
+            if (ret < 0)
+                goto fail;
+        }
+
+        ret = ff_hwaccel_frame_priv_alloc(h->avctx, &pic->hwaccel_picture_private);
+        if (ret < 0)
+            goto fail;
+
+        if (CONFIG_GRAY && !h->avctx->hwaccel && !ff_decode_skip_all_pixels(h->avctx) &&
+            h->flags & AV_CODEC_FLAG_GRAY && pic->f->data[2]) {
+            int h_chroma_shift, v_chroma_shift;
+            av_pix_fmt_get_chroma_sub_sample(pic->f->format,
+                                             &h_chroma_shift, &v_chroma_shift);
+
+            for(i=0; i<AV_CEIL_RSHIFT(pic->f->height, v_chroma_shift); i++) {
+                memset(pic->f->data[1] + pic->f->linesize[1]*i,
+                       0x80, AV_CEIL_RSHIFT(pic->f->width, h_chroma_shift));
+                memset(pic->f->data[2] + pic->f->linesize[2]*i,
+                       0x80, AV_CEIL_RSHIFT(pic->f->width, h_chroma_shift));
+            }
+        }
+    }
 
     if (h->decode_error_flags_pool) {
         pic->decode_error_flags = av_refstruct_pool_get(h->decode_error_flags_pool);
         if (!pic->decode_error_flags)
             goto fail;
         atomic_init(pic->decode_error_flags, 0);
-    }
-
-    if (CONFIG_GRAY && !h->avctx->hwaccel && !ff_decode_skip_all_pixels(h->avctx) &&
-        h->flags & AV_CODEC_FLAG_GRAY && pic->f->data[2]) {
-        int h_chroma_shift, v_chroma_shift;
-        av_pix_fmt_get_chroma_sub_sample(pic->f->format,
-                                         &h_chroma_shift, &v_chroma_shift);
-
-        for(i=0; i<AV_CEIL_RSHIFT(pic->f->height, v_chroma_shift); i++) {
-            memset(pic->f->data[1] + pic->f->linesize[1]*i,
-                   0x80, AV_CEIL_RSHIFT(pic->f->width, h_chroma_shift));
-            memset(pic->f->data[2] + pic->f->linesize[2]*i,
-                   0x80, AV_CEIL_RSHIFT(pic->f->width, h_chroma_shift));
-        }
     }
 
     if (!h->qscale_table_pool) {
@@ -489,7 +515,7 @@ int ff_h264_update_thread_context_for_user(AVCodecContext *dst,
     return 0;
 }
 
-static int h264_frame_start(H264Context *h)
+static int h264_frame_start(H264Context *h, const H264Picture *prev)
 {
     H264Picture *pic;
     int i, ret;
@@ -513,25 +539,13 @@ static int h264_frame_start(H264Context *h)
     pic->reference              = h->droppable ? 0 : h->picture_structure;
     pic->field_picture          = h->picture_structure != PICT_FRAME;
     pic->frame_num               = h->poc.frame_num;
-    /*
-     * Zero key_frame here; IDR markings per slice in frame or fields are ORed
-     * in later.
-     * See decode_nal_units().
-     */
-    pic->f->flags   &= ~AV_FRAME_FLAG_KEY;
     pic->mmco_reset  = 0;
     pic->recovered   = 0;
     pic->invalid_gap = 0;
     pic->sei_recovery_frame_cnt = h->sei.recovery_point.recovery_frame_cnt;
 
-    pic->f->pict_type = h->slice_ctx[0].slice_type;
-
-    pic->f->crop_left   = h->crop_left;
-    pic->f->crop_right  = h->crop_right;
-    pic->f->crop_top    = h->crop_top;
-    pic->f->crop_bottom = h->crop_bottom;
-
     pic->needs_fg =
+        !prev &&
         h->sei.common.film_grain_characteristics &&
         h->sei.common.film_grain_characteristics->present &&
         !ff_decode_skip_all_pixels(h->avctx) &&
@@ -546,17 +560,20 @@ static int h264_frame_start(H264Context *h)
         pic->needs_fg = 0;
     }
 
-    if ((ret = alloc_picture(h, pic)) < 0)
+    if ((ret = alloc_picture(h, pic, prev)) < 0)
         return ret;
 
-    h->cur_pic_ptr = pic;
     ff_h264_unref_picture(&h->cur_pic);
     if (CONFIG_ERROR_RESILIENCE) {
         ff_h264_set_erpic(&h->er.cur_pic, NULL);
     }
 
-    if ((ret = ff_h264_ref_picture(&h->cur_pic, h->cur_pic_ptr)) < 0)
+    if ((ret = ff_h264_ref_picture(&h->cur_pic, pic)) < 0) {
+        ff_h264_unref_picture(pic);
         return ret;
+    }
+
+    h->cur_pic_ptr = pic;
 
     for (i = 0; i < h->nb_slice_ctx; i++) {
         h->slice_ctx[i].linesize   = h->cur_pic_ptr->f->linesize[0];
@@ -1606,7 +1623,24 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
         if (!sps->gaps_in_frame_num_allowed_flag)
             for(i=0; i<FF_ARRAY_ELEMS(h->last_pocs); i++)
                 h->last_pocs[i] = INT_MIN;
-        ret = h264_frame_start(h);
+        if (prev) {
+            /* VideoToolbox's alloc_frame() sets frame->width/height to
+             * cropped display dimensions rather than coded dimensions. */
+            const int expected_width  = h->avctx->pix_fmt == AV_PIX_FMT_VIDEOTOOLBOX ?
+                                        h->avctx->width  : h->width;
+            const int expected_height = h->avctx->pix_fmt == AV_PIX_FMT_VIDEOTOOLBOX ?
+                                        h->avctx->height : h->height;
+            if (prev->f->width  != expected_width  ||
+                prev->f->height != expected_height ||
+                prev->f->format != h->avctx->pix_fmt) {
+                prev = NULL;
+            } else {
+                ff_thread_await_progress(&prev->tf, INT_MAX, 0);
+                if (prev->field_picture)
+                    ff_thread_await_progress(&prev->tf, INT_MAX, 1);
+            }
+        }
+        ret = h264_frame_start(h, prev);
         if (ret < 0) {
             h->first_field = 0;
             return ret;
@@ -1617,7 +1651,8 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
         h->cur_pic_ptr->frame_num = h->poc.prev_frame_num;
         h->cur_pic_ptr->invalid_gap = !sps->gaps_in_frame_num_allowed_flag;
         ff_thread_report_progress(&h->cur_pic_ptr->tf, INT_MAX, 0);
-        ff_thread_report_progress(&h->cur_pic_ptr->tf, INT_MAX, 1);
+        if (!prev || h->cur_pic_ptr->field_picture)
+            ff_thread_report_progress(&h->cur_pic_ptr->tf, INT_MAX, 1);
 
         h->explicit_ref_marking = 0;
         ret = ff_h264_execute_ref_pic_marking(h);
@@ -1638,33 +1673,13 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
                 -1
             };
 
-            if (prev &&
-                h->short_ref[0]->f->width == prev->f->width &&
-                h->short_ref[0]->f->height == prev->f->height &&
-                h->short_ref[0]->f->format == prev->f->format) {
-                ff_thread_await_progress(&prev->tf, INT_MAX, 0);
-                if (prev->field_picture)
-                    ff_thread_await_progress(&prev->tf, INT_MAX, 1);
-                ff_thread_release_ext_buffer(&h->short_ref[0]->tf);
-                h->short_ref[0]->tf.f = h->short_ref[0]->f;
-                ret = ff_thread_ref_frame(&h->short_ref[0]->tf, &prev->tf);
-                if (ret < 0)
-                    return ret;
+            if (prev) {
                 h->short_ref[0]->poc = prev->poc + 2U;
                 /* The field POCs are what hwaccels see; leaving them at
                  * their INT_MAX init value breaks their reference ordering. */
                 h->short_ref[0]->field_poc[0] = h->short_ref[0]->poc;
                 h->short_ref[0]->field_poc[1] = h->short_ref[0]->poc;
                 h->short_ref[0]->gray = prev->gray;
-                /* Hardware decoders keep DPB state (e.g. separate reference
-                 * images) in hwaccel_picture_private; carry the duplicated
-                 * picture's over so references to the dummy read its pixels,
-                 * even after the duplicated picture leaves the DPB. */
-                av_refstruct_replace(&h->short_ref[0]->hwaccel_picture_private,
-                                     prev->hwaccel_picture_private);
-                ff_thread_report_progress(&h->short_ref[0]->tf, INT_MAX, 0);
-                if (h->short_ref[0]->field_picture)
-                    ff_thread_report_progress(&h->short_ref[0]->tf, INT_MAX, 1);
             } else if (!h->frame_recovered) {
                 if (!h->avctx->hwaccel && !ff_decode_skip_all_pixels(h->avctx))
                     color_frame(h->short_ref[0]->f, c);
@@ -1718,7 +1733,7 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
     }
 
     if (!FIELD_PICTURE(h) || h->first_field) {
-        if (h264_frame_start(h) < 0) {
+        if (h264_frame_start(h, NULL) < 0) {
             h->first_field = 0;
             return AVERROR_INVALIDDATA;
         }
@@ -2751,6 +2766,25 @@ static void er_add_slice(H264SliceContext *sl,
     }
 }
 
+/* End before the released MB when this slice decoded any MBs so a later slice
+ * starting there cannot clear ER_MB_ERROR; on a first-MB failure there is no
+ * prior prefix, so still report that MB to preserve ER's error state. */
+static void er_add_slice_error(H264SliceContext *sl)
+{
+    int end_x = sl->mb_x - (sl->mb_x != sl->resync_mb_x ||
+                            sl->mb_y != sl->resync_mb_y);
+    er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y,
+                 end_x, sl->mb_y, ER_MB_ERROR);
+}
+
+static void reset_mb_slice_table(const H264Context *h, const H264SliceContext *sl)
+{
+    const int mb_xy = sl->mb_x + sl->mb_y * h->mb_stride;
+    h->slice_table[mb_xy] = 0xFFFF;
+    if (FRAME_MBAFF(h))
+        h->slice_table[mb_xy + h->mb_stride] = 0xFFFF;
+}
+
 static int decode_slice(struct AVCodecContext *avctx, void *arg)
 {
     H264SliceContext *sl = arg;
@@ -2759,6 +2793,7 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
     int orig_deblock = sl->deblocking_filter;
     int ret;
 
+    sl->overread_final_mb = 0;
     sl->linesize   = h->cur_pic_ptr->f->linesize[0];
     sl->uvlinesize = h->cur_pic_ptr->f->linesize[1];
 
@@ -2811,9 +2846,13 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
             if (h->slice_table[sl->mb_x + sl->mb_y * h->mb_stride] != 0xFFFF) {
                 av_log(h->avctx, AV_LOG_ERROR, "Slice overlaps with previous at %d\n",
                        sl->mb_x + sl->mb_y * h->mb_width);
-                if (sl->mb_x != sl->resync_mb_x || sl->mb_y != sl->resync_mb_y)
+                if (sl->mb_x != sl->resync_mb_x || sl->mb_y != sl->resync_mb_y) {
                     er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y,
                                  sl->mb_x - 1, sl->mb_y, ER_MB_ERROR);
+                    if (sl->mb_x > lf_x_start)
+                        loop_filter(h, sl, lf_x_start, sl->mb_x);
+                }
+                sl->deblocking_filter = orig_deblock;
                 return AVERROR_INVALIDDATA;
             }
 
@@ -2836,6 +2875,8 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
 
             if ((h->workaround_bugs & FF_BUG_TRUNCATED) &&
                 sl->cabac.bytestream > sl->cabac.bytestream_end + 2) {
+                if (ret < 0)
+                    reset_mb_slice_table(h, sl);
                 er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y, sl->mb_x - 1,
                              sl->mb_y, ER_MB_END);
                 if (sl->mb_x >= lf_x_start)
@@ -2849,8 +2890,8 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
                        "error while decoding MB %d %d, bytestream %td\n",
                        sl->mb_x, sl->mb_y,
                        sl->cabac.bytestream_end - sl->cabac.bytestream);
-                er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y, sl->mb_x,
-                             sl->mb_y, ER_MB_ERROR);
+                reset_mb_slice_table(h, sl);
+                er_add_slice_error(sl);
                 return AVERROR_INVALIDDATA;
             }
 
@@ -2890,9 +2931,13 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
             if (h->slice_table[sl->mb_x + sl->mb_y * h->mb_stride] != 0xFFFF) {
                 av_log(h->avctx, AV_LOG_ERROR, "Slice overlaps with previous at %d\n",
                        sl->mb_x + sl->mb_y * h->mb_width);
-                if (sl->mb_x != sl->resync_mb_x || sl->mb_y != sl->resync_mb_y)
+                if (sl->mb_x != sl->resync_mb_x || sl->mb_y != sl->resync_mb_y) {
                     er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y,
                                  sl->mb_x - 1, sl->mb_y, ER_MB_ERROR);
+                    if (sl->mb_x > lf_x_start)
+                        loop_filter(h, sl, lf_x_start, sl->mb_x);
+                }
+                sl->deblocking_filter = orig_deblock;
                 return AVERROR_INVALIDDATA;
             }
 
@@ -2914,9 +2959,22 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
             if (ret < 0) {
                 av_log(h->avctx, AV_LOG_ERROR,
                        "error while decoding MB %d %d\n", sl->mb_x, sl->mb_y);
-                er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y, sl->mb_x,
-                             sl->mb_y, ER_MB_ERROR);
+                reset_mb_slice_table(h, sl);
+                er_add_slice_error(sl);
                 return ret;
+            }
+
+            if (get_bits_left(&sl->gb) < 0 && sl->mb_skip_run <= 0) {
+                ff_tlog(h->avctx, "slice end %d %d\n",
+                        get_bits_count(&sl->gb), sl->gb.size_in_bits);
+                reset_mb_slice_table(h, sl);
+                er_add_slice_error(sl);
+                if (sl->mb_x > lf_x_start)
+                    loop_filter(h, sl, lf_x_start, sl->mb_x);
+                sl->deblocking_filter = orig_deblock;
+                sl->overread_final_mb = sl->mb_x == h->mb_width - 1 &&
+                                        sl->mb_y + 1 + FIELD_OR_MBAFF_PICTURE(h) >= h->mb_height;
+                return AVERROR_INVALIDDATA;
             }
 
             if (++sl->mb_x >= h->mb_width) {
@@ -2948,23 +3006,16 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
                 }
             }
 
-            if (get_bits_left(&sl->gb) <= 0 && sl->mb_skip_run <= 0) {
+            if (get_bits_left(&sl->gb) == 0 && sl->mb_skip_run <= 0) {
                 ff_tlog(h->avctx, "slice end %d %d\n",
                         get_bits_count(&sl->gb), sl->gb.size_in_bits);
 
-                if (get_bits_left(&sl->gb) == 0) {
-                    er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y,
-                                 sl->mb_x - 1, sl->mb_y, ER_MB_END);
-                    if (sl->mb_x > lf_x_start)
-                        loop_filter(h, sl, lf_x_start, sl->mb_x);
+                er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y,
+                             sl->mb_x - 1, sl->mb_y, ER_MB_END);
+                if (sl->mb_x > lf_x_start)
+                    loop_filter(h, sl, lf_x_start, sl->mb_x);
 
-                    goto finish;
-                } else {
-                    er_add_slice(sl, sl->resync_mb_x, sl->resync_mb_y, sl->mb_x,
-                                 sl->mb_y, ER_MB_ERROR);
-
-                    return AVERROR_INVALIDDATA;
-                }
+                goto finish;
             }
         }
     }
@@ -3006,8 +3057,6 @@ int ff_h264_execute_decode_slices(H264Context *h)
 
         ret = decode_slice(avctx, &h->slice_ctx[0]);
         h->mb_y = FFMAX(h->mb_y, h->slice_ctx[0].mb_y);
-        if (ret < 0)
-            goto finish;
     } else {
         av_assert0(context_count > 0);
         for (i = 0; i < context_count; i++) {
@@ -3054,6 +3103,9 @@ int ff_h264_execute_decode_slices(H264Context *h)
             }
         }
     }
+
+    if (h->slice_ctx[context_count - 1].overread_final_mb)
+        h->mb_y = h->mb_height;
 
 finish:
     h->nb_slice_ctx_queued = 0;

@@ -1544,7 +1544,7 @@ static void spectrum_decode(AACDecContext *ac, AACUSACConfig *usac,
 
             /* Apply TNS, if the tns_on_lr bit is not set. */
             if (sce->tns.present && !us->tns_on_lr)
-                ac->dsp.apply_tns(sce->coeffs, &sce->tns, &sce->ics, 1);
+                ac->dsp.apply_tns(sce, sce->coeffs, 1);
         }
 
         if (us->ms_mask_mode == 3) {
@@ -1552,6 +1552,7 @@ static void spectrum_decode(AACDecContext *ac, AACUSACConfig *usac,
             complex_stereo_downmix_cur(ac, cpe, us->dmix_re);
             complex_stereo_downmix_prev(ac, cpe, us->prev_dmix_re);
 
+            memset(us->dmix_im, 0, sizeof(us->dmix_im));
             filt = complex_stereo_get_filter(cpe, 0);
             complex_stereo_interpolate_imag(us->dmix_im, us->dmix_re, filt,
                                             usac->core_frame_len, 1, 1);
@@ -1583,7 +1584,7 @@ static void spectrum_decode(AACDecContext *ac, AACUSACConfig *usac,
 
         /* Apply TNS, if it hasn't been applied yet. */
         if (sce->tns.present && ((nb_channels == 1) || (us->tns_on_lr)))
-            ac->dsp.apply_tns(sce->coeffs, &sce->tns, &sce->ics, 1);
+            ac->dsp.apply_tns(sce, sce->coeffs, 1);
 
         if (!sce->ue.core_mode)
             ac->oc[1].m4ac.frame_length_short ? ac->dsp.imdct_and_windowing_768(ac, sce) :

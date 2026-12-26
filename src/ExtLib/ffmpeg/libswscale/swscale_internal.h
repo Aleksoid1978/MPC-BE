@@ -338,6 +338,48 @@ typedef void (*planarX2_YV12_fn)(uint8_t *dst, uint8_t *dst2,
                                  const uint8_t *src[4], int width,
                                  int32_t *rgb2yuv, void *opaque);
 
+/**
+ * Scale one horizontal line of input data using a filter over the input
+ * lines, to produce one (differently sized) line of output data.
+ *
+ * @param src_format source pixel format
+ * @param dst        pointer to destination buffer for horizontally scaled
+ *                   data. If the number of bits per component of one
+ *                   destination pixel (SwsInternal->dstBpc) is <= 10, data
+ *                   will be 15 bpc in 16 bits (int16_t) width. Else (i.e.
+ *                   SwsInternal->dstBpc == 16), data will be 19bpc in
+ *                   32 bits (int32_t) width.
+ * @param dstW       width of destination image
+ * @param src        pointer to source data to be scaled. If the number of
+ *                   bits per component of a source pixel (SwsInternal->srcBpc)
+ *                   is 8, this is 8bpc in 8 bits (uint8_t) width. Else
+ *                   (i.e. SwsInternal->dstBpc > 8), this is native depth
+ *                   in 16 bits (uint16_t) width. In other words, for 9-bit
+ *                   YUV input, this is 9bpc, for 10-bit YUV input, this is
+ *                   10bpc, and for 16-bit RGB or YUV, this is 16bpc.
+ * @param filter     filter coefficients to be used per output pixel for
+ *                   scaling. This contains 14bpp filtering coefficients.
+ *                   Guaranteed to contain dstW * filterSize entries.
+ * @param filterPos  position of the first input pixel to be used for
+ *                   each output pixel during scaling. Guaranteed to
+ *                   contain dstW entries.
+ * @param filterSize the number of input coefficients to be used (and
+ *                   thus the number of input pixels to be used) for
+ *                   creating a single output pixel. Is aligned to 4
+ *                   (and input coefficients thus padded with zeroes)
+ *                   to simplify creating SIMD code.
+ */
+typedef void (*hscale_fn)(enum AVPixelFormat src_format, int16_t *dst,
+                          int dstW, const uint8_t *src, const int16_t *filter,
+                          const int32_t *filterPos, int filterSize);
+
+typedef struct SwsHScaleDSP {
+    hscale_fn fn;   ///< horizontal scaler function to call
+
+    /* Function to shuffle the filter coefficients (optional) */
+    int (*shuffle)(int32_t *filterPos, int filterSize, int16_t *filter, int dstW);
+} SwsHScaleDSP;
+
 struct SwsSlice;
 struct SwsFilterDescriptor;
 
@@ -624,42 +666,11 @@ struct SwsInternal {
     /** @} */
 
     /**
-     * Scale one horizontal line of input data using a filter over the input
-     * lines, to produce one (differently sized) line of output data.
-     *
-     * @param dst        pointer to destination buffer for horizontally scaled
-     *                   data. If the number of bits per component of one
-     *                   destination pixel (SwsInternal->dstBpc) is <= 10, data
-     *                   will be 15 bpc in 16 bits (int16_t) width. Else (i.e.
-     *                   SwsInternal->dstBpc == 16), data will be 19bpc in
-     *                   32 bits (int32_t) width.
-     * @param dstW       width of destination image
-     * @param src        pointer to source data to be scaled. If the number of
-     *                   bits per component of a source pixel (SwsInternal->srcBpc)
-     *                   is 8, this is 8bpc in 8 bits (uint8_t) width. Else
-     *                   (i.e. SwsInternal->dstBpc > 8), this is native depth
-     *                   in 16 bits (uint16_t) width. In other words, for 9-bit
-     *                   YUV input, this is 9bpc, for 10-bit YUV input, this is
-     *                   10bpc, and for 16-bit RGB or YUV, this is 16bpc.
-     * @param filter     filter coefficients to be used per output pixel for
-     *                   scaling. This contains 14bpp filtering coefficients.
-     *                   Guaranteed to contain dstW * filterSize entries.
-     * @param filterPos  position of the first input pixel to be used for
-     *                   each output pixel during scaling. Guaranteed to
-     *                   contain dstW entries.
-     * @param filterSize the number of input coefficients to be used (and
-     *                   thus the number of input pixels to be used) for
-     *                   creating a single output pixel. Is aligned to 4
-     *                   (and input coefficients thus padded with zeroes)
-     *                   to simplify creating SIMD code.
+     * Horizontal scalers. See `hscale_fn`.
      */
     /** @{ */
-    void (*hyScale)(SwsInternal *c, int16_t *dst, int dstW,
-                    const uint8_t *src, const int16_t *filter,
-                    const int32_t *filterPos, int filterSize);
-    void (*hcScale)(SwsInternal *c, int16_t *dst, int dstW,
-                    const uint8_t *src, const int16_t *filter,
-                    const int32_t *filterPos, int filterSize);
+    hscale_fn hyScale;
+    hscale_fn hcScale;
     /** @} */
 
     /**
@@ -712,7 +723,85 @@ struct SwsInternal {
     int is_legacy_init;
 
     FFFramePool frame_pool; /* for sws_scale_frame() data allocations */
+
+    int64_t yuv2rgb_safe_min, yuv2rgb_safe_max;
+    int yuv2rgb_all_safe;
 };
+
+static av_always_inline int ff_yuv2rgb_luma_safe(const SwsInternal *c,
+                                                 int y1, int y2)
+{
+    return y1 >= c->yuv2rgb_safe_min && y1 <= c->yuv2rgb_safe_max &&
+           y2 >= c->yuv2rgb_safe_min && y2 <= c->yuv2rgb_safe_max;
+}
+
+static av_always_inline int64_t ff_yuv2rgb_table_offset(const SwsInternal *c,
+                                                        const void *table)
+{
+    uintptr_t base = (uintptr_t)c->yuvTable;
+    uintptr_t ptr  = (uintptr_t)table;
+
+    return ptr >= base ? (int64_t)(ptr - base) : -(int64_t)(base - ptr);
+}
+
+/* Chroma shifts the table pointers and the writer adds dithering. Clip the
+ * final lookup to entries initialized in its own color plane. */
+static av_always_inline ptrdiff_t ff_yuv2rgb_plane_index(const SwsInternal *c,
+                                                         const void *table,
+                                                         int elemsize, int plane,
+                                                         int index)
+{
+    const int plane_size = 1024 + 2 * YUVRGB_TABLE_LUMA_HEADROOM;
+    int64_t offset = ff_yuv2rgb_table_offset(c, table) / elemsize -
+                     (int64_t)plane * plane_size;
+
+    return (ptrdiff_t)plane * plane_size +
+           av_clip64(offset + index, 0, plane_size - 1);
+}
+
+static av_always_inline uint8_t ff_yuv2rgb8_lookup(const SwsInternal *c,
+                                                   const uint8_t *table,
+                                                   int plane, int index)
+{
+    return ((const uint8_t *)c->yuvTable)[ff_yuv2rgb_plane_index(c, table, 1, plane, index)];
+}
+
+static av_always_inline uint8_t ff_yuv2rgb8_pixel(const SwsInternal *c,
+                                                  const uint8_t *r,
+                                                  const uint8_t *g,
+                                                  const uint8_t *b,
+                                                  int y, int dr, int dg, int db)
+{
+    return ff_yuv2rgb8_lookup(c, r, 0, y + dr) +
+           ff_yuv2rgb8_lookup(c, g, 1, y + dg) +
+           ff_yuv2rgb8_lookup(c, b, 2, y + db);
+}
+
+static av_always_inline uint16_t ff_yuv2rgb16_pixel(const SwsInternal *c,
+                                                    const uint16_t *r,
+                                                    const uint16_t *g,
+                                                    const uint16_t *b,
+                                                    int y, int dr, int dg, int db)
+{
+    const uint16_t *base = c->yuvTable;
+
+    return base[ff_yuv2rgb_plane_index(c, r, 2, 0, y + dr)] +
+           base[ff_yuv2rgb_plane_index(c, g, 2, 1, y + dg)] +
+           base[ff_yuv2rgb_plane_index(c, b, 2, 2, y + db)];
+}
+
+static av_always_inline uint32_t ff_yuv2rgb32_pixel(const SwsInternal *c,
+                                                    const uint32_t *r,
+                                                    const uint32_t *g,
+                                                    const uint32_t *b, int y)
+{
+    const uint32_t *base = c->yuvTable;
+
+    return base[ff_yuv2rgb_plane_index(c, r, 4, 0, y)] +
+           base[ff_yuv2rgb_plane_index(c, g, 4, 1, y)] +
+           base[ff_yuv2rgb_plane_index(c, b, 4, 2, y)];
+}
+
 //FIXME check init (where 0)
 
 static_assert(offsetof(SwsInternal, redDither) + DITHER32_INT == offsetof(SwsInternal, dither32),
@@ -1054,6 +1143,51 @@ void ff_sws_init_swscale_arm(SwsInternal *c);
 void ff_sws_init_swscale_loongarch(SwsInternal *c);
 void ff_sws_init_swscale_riscv(SwsInternal *c);
 
+/**
+ * Bit depth of the input to the horizontal scaler, i.e. of the output of the
+ * input functions for the given source format.
+ */
+static inline int ff_sws_hscale_src_bits(enum AVPixelFormat format)
+{
+    const AVPixFmtDescriptor *desc = av_pix_fmt_desc_get(format);
+    const int depth = desc->comp[0].depth;
+
+    if ((isAnyRGB(format) || format == AV_PIX_FMT_PAL8) && depth < 16)
+        return 14; /* RGB input is converted to 14 bits */
+    if (depth > 16 || desc->flags & AV_PIX_FMT_FLAG_FLOAT)
+        return 16; /* float input is converted to 16 bits */
+    return FFMAX(depth, 8);
+}
+
+/**
+ * Bit depth of the output of the horizontal scaler (15 or 19).
+ */
+static inline int ff_sws_hscale_dst_bits(int dst_bpc)
+{
+    return dst_bpc > 14 ? 19 : 15;
+}
+
+/**
+ * Get the horizontal scaler for the given bit depth, filter size and CPU flags.
+ */
+#define SWS_HSCALE_DSP_INIT(NAME)                           \
+void NAME(SwsHScaleDSP *dsp, int src_bits, int dst_bits,    \
+          int filter_size, int cpu_flags)
+
+#define SWS_HSCALE_ASSIGN(DSP, ...)             \
+    do {                                        \
+        *(DSP) = (SwsHScaleDSP) {__VA_ARGS__};  \
+    } while (0)
+
+SWS_HSCALE_DSP_INIT(ff_sws_hscale_dsp_init);
+SWS_HSCALE_DSP_INIT(ff_sws_hscale_dsp_init_x86);
+SWS_HSCALE_DSP_INIT(ff_sws_hscale_dsp_init_aarch64);
+SWS_HSCALE_DSP_INIT(ff_sws_hscale_dsp_init_arm);
+SWS_HSCALE_DSP_INIT(ff_sws_hscale_dsp_init_ppc);
+SWS_HSCALE_DSP_INIT(ff_sws_hscale_dsp_init_altivec);
+SWS_HSCALE_DSP_INIT(ff_sws_hscale_dsp_init_vsx);
+SWS_HSCALE_DSP_INIT(ff_sws_hscale_dsp_init_loongarch);
+
 int ff_sws_init_altivec_bufs(SwsInternal *c);
 void ff_sws_free_altivec_bufs(SwsInternal *c);
 
@@ -1222,6 +1356,4 @@ int ff_sws_thread_exec(void *priv,
 //number of extra lines to process
 #define MAX_LINES_AHEAD 4
 
-//shuffle filter and filterPos for hyScale and hcScale filters in avx2
-int ff_shuffle_filter_coefficients(SwsInternal *c, int* filterPos, int filterSize, int16_t *filter, int dstW);
 #endif /* SWSCALE_SWSCALE_INTERNAL_H */

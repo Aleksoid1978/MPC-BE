@@ -387,7 +387,7 @@ static inline int mpeg4_is_resync(Mpeg4DecContext *ctx)
     int bits_count = get_bits_count(&h->gb);
     int v          = show_bits(&h->gb, 16);
 
-    if (h->c.workaround_bugs & FF_BUG_NO_PADDING && !ctx->resync_marker)
+    if (h->padding_bug.workaround && !ctx->resync_marker)
         return 0;
 
     while (v <= 0xFF) {
@@ -2773,7 +2773,6 @@ static int decode_vol_header(Mpeg4DecContext *ctx, GetBitContext *gb)
 
         h->c.progressive_sequence  =
         h->c.progressive_frame     = get_bits1(gb) ^ 1;
-        h->c.interlaced_dct        = 0;
         if (!get_bits1(gb) && (h->c.avctx->debug & FF_DEBUG_PICT_INFO))
             av_log(h->c.avctx, AV_LOG_INFO,           /* OBMC Disable */
                    "MPEG-4 OBMC not supported (very likely buggy encoder)\n");
@@ -3386,7 +3385,6 @@ static int decode_studio_vop_header(Mpeg4DecContext *ctx, GetBitContext *gb)
         return 0;
 
     h->partitioned_frame = 0;
-    h->c.interlaced_dct = 0;
     h->decode_mb = mpeg4_decode_studio_mb;
 
     decode_smpte_tc(ctx, gb);
@@ -3682,7 +3680,7 @@ void ff_mpeg4_workaround_bugs(AVCodecContext *avctx)
             h->c.workaround_bugs |= FF_BUG_QPEL_CHROMA2;
 
         if (ctx->xvid_build <= 3U)
-            h->padding_bug_score = 256 * 256 * 256 * 64;
+            h->padding_bug.score = 256 * 256 * 256 * 64;
 
         if (ctx->xvid_build <= 1U)
             h->c.workaround_bugs |= FF_BUG_QPEL_CHROMA;
@@ -3720,7 +3718,7 @@ void ff_mpeg4_workaround_bugs(AVCodecContext *avctx)
         if (ctx->divx_version >= 0)
             h->c.workaround_bugs |= FF_BUG_DIRECT_BLOCKSIZE;
         if (ctx->divx_version == 501 && ctx->divx_build == 20020416)
-            h->padding_bug_score = 256 * 256 * 256 * 64;
+            h->padding_bug.score = 256 * 256 * 256 * 64;
 
         if (ctx->divx_version < 500U)
             h->c.workaround_bugs |= FF_BUG_EDGE;
@@ -3841,56 +3839,24 @@ int ff_mpeg4_frame_end(AVCodecContext *avctx, const AVPacket *pkt)
 }
 
 #if HAVE_THREADS
-static av_cold void clear_context(MpegEncContext *s)
+static void copy_idct_state(MpegEncContext *s, const MpegEncContext *s1)
 {
-    memset(&s->buffer_pools, 0, sizeof(s->buffer_pools));
-    memset(&s->next_pic, 0, sizeof(s->next_pic));
-    memset(&s->last_pic, 0, sizeof(s->last_pic));
-    memset(&s->cur_pic,  0, sizeof(s->cur_pic));
-
-    memset(s->thread_context, 0, sizeof(s->thread_context));
-
-    s->ac_val_base = NULL;
-    s->ac_val = NULL;
-    memset(&s->sc, 0, sizeof(s->sc));
-
-    s->p_field_mv_table_base = NULL;
-    for (int i = 0; i < 2; i++)
-        for (int j = 0; j < 2; j++)
-            s->p_field_mv_table[i][j] = NULL;
-
-    s->dc_val_base = NULL;
-    s->coded_block_base = NULL;
-    s->mbintra_table = NULL;
-    s->cbp_table = NULL;
-    s->pred_dir_table = NULL;
-
-    s->mbskip_table = NULL;
-
-    s->er.error_status_table = NULL;
-    s->er.er_temp_buffer = NULL;
-    s->mb_index2xy = NULL;
-
-    s->context_initialized   = 0;
-    s->context_reinit        = 0;
+    s->idsp            = s1->idsp;
+    s->inter_scantable = s1->inter_scantable;
+    s->intra_scantable = s1->intra_scantable;
+    memcpy(s->intra_matrix,        s1->intra_matrix,        sizeof(s->intra_matrix));
+    memcpy(s->chroma_intra_matrix, s1->chroma_intra_matrix, sizeof(s->chroma_intra_matrix));
+    memcpy(s->inter_matrix,        s1->inter_matrix,        sizeof(s->inter_matrix));
+    memcpy(s->chroma_inter_matrix, s1->chroma_inter_matrix, sizeof(s->chroma_inter_matrix));
 }
 
-static av_cold int update_mpvctx(MpegEncContext *s, const MpegEncContext *s1)
+static void update_padding_bug_score(PaddingBug *dst, const PaddingBug *src)
 {
-    AVCodecContext *avctx = s->avctx;
-    // FIXME the following leads to a data race; instead copy only
-    // the necessary fields.
-    memcpy(s, s1, sizeof(*s));
-    clear_context(s);
-
-    s->avctx = avctx;
-
-    if (s1->context_initialized) {
-        int err = ff_mpv_common_init(s);
-        if (err < 0)
-            return err;
-    }
-    return 0;
+    // dst is idle, but src may still be decoding. We add the contribution
+    // from dst's previous frame to the score src published at frame setup.
+    const int64_t delta = dst->score - dst->score_at_setup;
+    dst->score = src->score_at_setup + delta;
+    dst->score_at_setup = dst->score;
 }
 
 static int mpeg4_update_thread_context(AVCodecContext *dst,
@@ -3898,14 +3864,20 @@ static int mpeg4_update_thread_context(AVCodecContext *dst,
 {
     Mpeg4DecContext *s = dst->priv_data;
     const Mpeg4DecContext *s1 = src->priv_data;
-    int init = s->h.c.context_initialized;
     int ret;
 
-    if (!init) {
-        ret = update_mpvctx(&s->h.c, &s1->h.c);
-        if (ret < 0)
-            return ret;
+    if (!s->h.c.context_initialized) {
+        s->h.c.width  = s1->h.c.width;
+        s->h.c.height = s1->h.c.height;
+        if (s1->h.c.context_initialized) {
+            ret = ff_mpv_common_init(&s->h.c);
+            if (ret < 0)
+                return ret;
+        }
     }
+
+    // Late detection of Xvid user data can change the IDCT midstream.
+    copy_idct_state(&s->h.c, &s1->h.c);
 
     ret = ff_mpeg_update_thread_context(dst, src);
     if (ret < 0)
@@ -3943,9 +3915,9 @@ static int mpeg4_update_thread_context(AVCodecContext *dst,
     s->h.c.context_reinit        = s1->h.c.context_reinit;
 
     s->h.skipped_last_frame      = s1->h.skipped_last_frame;
-    s->h.padding_bug_score       = s1->h.padding_bug_score; // FIXME: racy
-
     s->h.picture_number          = s1->h.picture_number;
+
+    update_padding_bug_score(&s->h.padding_bug, &s1->h.padding_bug);
 
     memcpy(s->sprite_shift, s1->sprite_shift, sizeof(s1->sprite_shift));
     memcpy(s->sprite_traj,  s1->sprite_traj,  sizeof(s1->sprite_traj));

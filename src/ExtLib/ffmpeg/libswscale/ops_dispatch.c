@@ -55,8 +55,10 @@ typedef struct SwsOpPass {
     int *offsets_y;
     int filter_size_h;
     int filter_size_v;
+    int lines_in;
     bool memcpy_in;
     bool memcpy_out;
+    size_t input_bytes[4];
     size_t tail_blocks;
     uint8_t *tail_buf; /* extra memory for fixing unpadded tails */
     unsigned int tail_buf_size;
@@ -153,9 +155,9 @@ static inline void get_row_data(const SwsOpPass *p, const int y_dst,
     const SwsOpExec *base = &p->exec_base;
     const int y_src = p->offsets_y ? p->offsets_y[y_dst] : y_dst;
     for (int i = 0; i < p->planes_in; i++)
-        in[i] = base->in[i] + (y_src >> base->in_sub_y[i]) * base->in_stride[i];
+        in[i] = base->in[i] + y_src * base->in_stride[i];
     for (int i = 0; i < p->planes_out; i++)
-        out[i] = base->out[i] + (y_dst >> base->out_sub_y[i]) * base->out_stride[i];
+        out[i] = base->out[i] + y_dst * base->out_stride[i];
 }
 
 static inline size_t pixel_bytes(size_t pixels, int pixel_bits,
@@ -208,10 +210,9 @@ static int op_pass_setup(const SwsFrame *out, const SwsFrame *in,
 {
     const AVPixFmtDescriptor *indesc  = av_pix_fmt_desc_get(in->format);
     const bool float_in = indesc->flags & AV_PIX_FMT_FLAG_FLOAT;
-    const int width = out->width;
-
     SwsOpPass *p = pass->priv;
     SwsOpExec *exec = &p->exec_base;
+    const int width = exec->width;
     const SwsCompiledOp *comp = &p->comp;
 
     /* Set up main loop parameters */
@@ -224,8 +225,7 @@ static int op_pass_setup(const SwsFrame *out, const SwsFrame *in,
     size_t safe_blocks = num_blocks;
     for (int i = 0; i < p->planes_in; i++) {
         const int idx = p->idx_in[i];
-        const int plane_w = AV_CEIL_RSHIFT(in->width, exec->in_sub_x[i]);
-        size_t input_bytes = pixel_bytes(plane_w, p->pixel_bits_in, AV_ROUND_UP);
+        size_t input_bytes = p->input_bytes[i];
         /* Floating point inputs may contain NaN / Infinity in the padding */
         if (!p->filter_size_h || !float_in)
             input_bytes += in->padding[idx];
@@ -255,8 +255,7 @@ static int op_pass_setup(const SwsFrame *out, const SwsFrame *in,
 
     for (int i = 0; i < p->planes_out; i++) {
         const int idx = p->idx_out[i];
-        const int plane_w = AV_CEIL_RSHIFT(out->width, exec->out_sub_x[i]);
-        size_t output_bytes = pixel_bytes(plane_w, p->pixel_bits_out, AV_ROUND_UP) +
+        size_t output_bytes = pixel_bytes(width, p->pixel_bits_out, AV_ROUND_UP) +
                               out->padding[idx];
         size_t safe_bytes = safe_bytes_pad(output_bytes, comp->over_write[i]);
         size_t safe_blocks_out = safe_bytes / exec->block_size_out[i];
@@ -359,10 +358,9 @@ static int op_pass_setup(const SwsFrame *out, const SwsFrame *in,
     /* If vertically filtering, we need to copy all lines before processing
      * any slice, because filters may read past the current slice bounds */
     for (int i = 0; p->memcpy_in && p->offsets_y && i < p->planes_in; i++) {
-        const int lines = AV_CEIL_RSHIFT(in->height, exec->in_sub_y[i]);
         copy_lines((uint8_t *) tail->in[i], tail->in_stride[i],
                    exec->in[i] + p->tail_off_in, exec->in_stride[i],
-                   lines, p->tail_size_in);
+                   p->lines_in, p->tail_size_in);
     }
 
     return 0;
@@ -428,7 +426,7 @@ static void op_pass_run(const SwsFrame *out, const SwsFrame *in, const int y,
         /* Input offsets are relative to the base pointer */
         if (!exec.in_offset_x || memcpy_in)
             exec.in[i] += p->tail_off_in;
-        tail.in[i] += (y_in >> exec.in_sub_y[i]) * tail.in_stride[i];
+        tail.in[i] += y_in * tail.in_stride[i];
     }
     for (int i = 0; i < p->planes_out; i++) {
         exec.out[i] += p->tail_off_out;
@@ -438,9 +436,8 @@ static void op_pass_run(const SwsFrame *out, const SwsFrame *in, const int y,
     for (int i = 0; i < p->planes_in; i++) {
         if (memcpy_in) {
             if (!p->offsets_y) { /* already copied by op_pass_setup() */
-                const int lines = h >> exec.in_sub_y[i];
                 copy_lines((uint8_t *) tail.in[i], tail.in_stride[i],
-                           exec.in[i], exec.in_stride[i], lines, p->tail_size_in);
+                           exec.in[i], exec.in_stride[i], h, p->tail_size_in);
             }
         } else {
             /* Reuse input pointers directly */
@@ -464,9 +461,8 @@ static void op_pass_run(const SwsFrame *out, const SwsFrame *in, const int y,
     comp->func(&tail, comp->priv, num_blocks - tail_blocks, y, num_blocks, y + h);
 
     for (int i = 0; memcpy_out && i < p->planes_out; i++) {
-        const int lines = h >> tail.out_sub_y[i];
         copy_lines(exec.out[i], exec.out_stride[i],
-                   tail.out[i], tail.out_stride[i], lines, p->tail_size_out);
+                   tail.out[i], tail.out_stride[i], h, p->tail_size_out);
     }
 }
 
@@ -587,17 +583,6 @@ static int compile_single(const CompileArgs *args, const SwsOpList *ops,
     p->planes_out     = rw_data_planes(write);
     p->pixel_bits_out = rw_pixel_bits(write);
     p->palette_idx    = -1;
-    p->num_blocks     = (dst->width + comp->block_size - 1) / comp->block_size;
-    if (p->num_blocks * comp->block_size < (unsigned) dst->width) {
-        ret = AVERROR(ERANGE);
-        goto fail;
-    }
-
-    SwsOpExec *exec = &p->exec_base;
-    *exec = (SwsOpExec) {
-        .width  = dst->width,
-        .height = dst->height,
-    };
 
     const SwsOp *read = ff_sws_op_list_input(ops);
     if (read) {
@@ -618,15 +603,16 @@ static int compile_single(const CompileArgs *args, const SwsOpList *ops,
     for (int i = 0; i < 4; i++)
         p->idx_in[i] = p->idx_out[i] = -1;
 
+    SwsOpExec *exec = &p->exec_base;
     for (int i = 0; i < p->planes_in; i++) {
         const int idx = ops->plane_src[i];
         const int chroma = idx == 1 || idx == 2;
         const int sub_x = chroma ? indesc->log2_chroma_w : 0;
-        const int sub_y = chroma ? indesc->log2_chroma_h : 0;
-        exec->in_sub_x[i] = sub_x;
-        exec->in_sub_y[i] = sub_y;
         exec->block_size_in[i] = block_bits_in >> 3;
         p->idx_in[i] = idx;
+
+        const int plane_w = AV_CEIL_RSHIFT(src->width, sub_x);
+        p->input_bytes[i] = pixel_bytes(plane_w, p->pixel_bits_in, AV_ROUND_UP);
     }
 
     for (int i = 0; i < p->planes_out; i++) {
@@ -634,16 +620,34 @@ static int compile_single(const CompileArgs *args, const SwsOpList *ops,
         const int chroma = idx == 1 || idx == 2;
         const int sub_x = chroma ? outdesc->log2_chroma_w : 0;
         const int sub_y = chroma ? outdesc->log2_chroma_h : 0;
-        exec->out_sub_x[i] = sub_x;
-        exec->out_sub_y[i] = sub_y;
         exec->block_size_out[i] = block_bits_out >> 3;
         p->idx_out[i] = idx;
+
+        const int plane_w = AV_CEIL_RSHIFT(dst->width,  sub_x);
+        const int plane_h = AV_CEIL_RSHIFT(dst->height, sub_y);
+        if (!exec->width || !exec->height) {
+            /* Set output size from first plane */
+            exec->width  = plane_w;
+            exec->height = plane_h;
+        } else if (plane_w != exec->width || plane_h != exec->height) {
+            /* Subsampled output planes should have been split into separate
+             * subpasses by the dispatch layer */
+            ret = AVERROR_BUG;
+            goto fail;
+        }
+    }
+
+    p->num_blocks = (exec->width + comp->block_size - 1) / comp->block_size;
+    if (p->num_blocks * comp->block_size < (unsigned) exec->width) {
+        ret = AVERROR(ERANGE);
+        goto fail;
     }
 
     const SwsFilterWeights *filter = read ? read->rw.filter.kernel : NULL;
     if (read && read->rw.filter.op == SWS_OP_FILTER_V) {
         p->offsets_y = av_refstruct_ref(filter->offsets);
         p->filter_size_v = filter->filter_size;
+        p->lines_in = filter->src_size;
 
         /* Compute relative pointer bumps for each output line */
         int32_t *bump = av_malloc_array(filter->dst_size, sizeof(*bump));
@@ -688,8 +692,9 @@ static int compile_single(const CompileArgs *args, const SwsOpList *ops,
         p->filter_size_h = filter->filter_size;
     }
 
+    av_assert0(exec->height);
     ret = ff_sws_graph_add_pass(graph, dst->format, dst->width, dst->height,
-                                input, 0, comp->slice_align, op_pass_run,
+                                input, exec->height, comp->slice_align, op_pass_run,
                                 op_pass_setup, p, op_pass_free, output);
     if (ret < 0)
         return ret;
@@ -701,6 +706,9 @@ static int compile_single(const CompileArgs *args, const SwsOpList *ops,
     align_pass(*output, comp->block_size, comp->over_write, p->pixel_bits_out);
     if (read)
         align_pass(input, comp->block_size, comp->over_read,  p->pixel_bits_in);
+
+    av_log(ctx, AV_LOG_DEBUG, "Sub-pass dispatch dimensions = %dx%d\n",
+           exec->width, exec->height);
     return 0;
 
 fail:

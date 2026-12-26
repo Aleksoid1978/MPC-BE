@@ -21,6 +21,8 @@
  */
 
 #include "libavutil/error.h"
+#include "libavutil/intreadwrite.h"
+#include "libavutil/mem.h"
 #include "libavutil/refstruct.h"
 
 #include "cabac.h"
@@ -40,6 +42,59 @@ typedef enum VVCModeType {
     MODE_TYPE_INTRA,
 } VVCModeType;
 
+static av_always_inline void fill_tab_row(uint8_t *dst, int width, uint8_t value,
+    uint64_t repeated)
+{
+    if (width == 1)
+        *dst = value;
+    else if (width == 2)
+        AV_WN16(dst, repeated);
+    else if (width == 4)
+        AV_WN32(dst, repeated);
+    else
+        for (int x = 0; x < width; x += 8)
+            AV_WN64(dst + x, repeated);
+}
+
+static av_always_inline void fill_tabs(uint8_t *const dst[], const uint8_t values[],
+    int nb_planes, ptrdiff_t stride, int width, int height)
+{
+    ptrdiff_t offset = 0;
+    uint64_t repeated[VVC_MAX_SAMPLE_ARRAYS];
+
+    for (int p = 0; p < nb_planes; p++)
+        repeated[p] = UINT64_C(0x0101010101010101) * values[p];
+
+    switch (width) {
+#define FILL_TABS_W(w)                                                    \
+    case w:                                                               \
+        for (int y = 0; y < height; y++) {                                \
+            for (int p = 0; p < nb_planes; p++)                           \
+                fill_tab_row(dst[p] + offset, w, values[p], repeated[p]); \
+            offset += stride;                                             \
+        }                                                                 \
+        break
+        FILL_TABS_W(1);
+        FILL_TABS_W(2);
+        FILL_TABS_W(4);
+        FILL_TABS_W(8);
+        FILL_TABS_W(16);
+        FILL_TABS_W(32);
+        FILL_TABS_W(64);
+#undef FILL_TABS_W
+    default:
+        for (int y = 0; y < height; y++, offset += stride)
+            for (int p = 0; p < nb_planes; p++)
+                memset(dst[p] + offset, values[p], width);
+    }
+}
+
+static void fill_tab(uint8_t *dst, ptrdiff_t stride, int width, int height,
+                     uint8_t value)
+{
+    fill_tabs(&dst, &value, 1, stride, width, height);
+}
+
 static void set_tb_size(const VVCFrameContext *fc, const TransformBlock *tb)
 {
     const int x_tb      = tb->x0 >> MIN_TU_LOG2;
@@ -48,13 +103,15 @@ static void set_tb_size(const VVCFrameContext *fc, const TransformBlock *tb)
     const int vs        = fc->ps.sps->vshift[tb->c_idx];
     const int is_chroma = tb->c_idx != 0;
     const int width     = FFMAX(1, tb->tb_width >> (MIN_TU_LOG2 - hs));
-    const int end       = y_tb + FFMAX(1, tb->tb_height >> (MIN_TU_LOG2 - vs));
+    const int height    = FFMAX(1, tb->tb_height >> (MIN_TU_LOG2 - vs));
+    const int stride    = fc->ps.pps->min_tu_width;
+    const int off       = y_tb * stride + x_tb;
 
-    for (int y = y_tb; y < end; y++) {
-        const int off = y * fc->ps.pps->min_tu_width + x_tb;
-        memset(fc->tab.tb_width [is_chroma] + off, tb->tb_width,  width);
-        memset(fc->tab.tb_height[is_chroma] + off, tb->tb_height, width);
-    }
+    uint8_t *const dst[]   = { fc->tab.tb_width[is_chroma] + off,
+                               fc->tab.tb_height[is_chroma] + off };
+    const uint8_t values[] = { tb->tb_width, tb->tb_height };
+
+    fill_tabs(dst, values, FF_ARRAY_ELEMS(dst), stride, width, height);
 }
 
 static void set_tb_tab(uint8_t *tab, uint8_t v, const VVCFrameContext *fc,
@@ -63,12 +120,10 @@ static void set_tb_tab(uint8_t *tab, uint8_t v, const VVCFrameContext *fc,
     const int width  = tb->tb_width  << fc->ps.sps->hshift[tb->c_idx];
     const int height = tb->tb_height << fc->ps.sps->vshift[tb->c_idx];
 
-    for (int h = 0; h < height; h += MIN_TU_SIZE) {
-        const int y = (tb->y0 + h) >> MIN_TU_LOG2;
-        const int off = y * fc->ps.pps->min_tu_width + (tb->x0 >> MIN_TU_LOG2);
-        const int w = FFMAX(1, width >> MIN_TU_LOG2);
-        memset(tab + off, v, w);
-    }
+    const int stride = fc->ps.pps->min_tu_width;
+    const int off = (tb->y0 >> MIN_TU_LOG2) * stride + (tb->x0 >> MIN_TU_LOG2);
+
+    fill_tab(tab + off, stride, FFMAX(1, width >> MIN_TU_LOG2), (height + MIN_TU_SIZE - 1) >> MIN_TU_LOG2, v);
 }
 
 // 8.7.1 Derivation process for quantization parameters
@@ -129,14 +184,9 @@ static void set_cb_tab(const VVCLocalContext *lc, uint8_t *tab, const uint8_t v)
     const int y_cb              = cu->y0 >> log2_min_cb_size;
     const int cb_width          = cu->cb_width;
     const int cb_height         = cu->cb_height;
-    int x                       = y_cb * pps->min_cb_width + x_cb;
+    const int off              = y_cb * pps->min_cb_width + x_cb;
 
-    for (int y = 0; y < (cb_height >> log2_min_cb_size); y++) {
-        const int width = cb_width >> log2_min_cb_size;
-
-        memset(&tab[x], v, width);
-        x += pps->min_cb_width;
-    }
+    fill_tab(tab + off, pps->min_cb_width, cb_width >> log2_min_cb_size, cb_height >> log2_min_cb_size, v);
 }
 
 static int set_qp_y(VVCLocalContext *lc, const int x0, const int y0, const int has_qp_delta)
@@ -209,16 +259,36 @@ static void set_qp_c(VVCLocalContext *lc)
     }
 }
 
-static TransformUnit* alloc_tu(VVCFrameContext *fc, CodingUnit *cu)
+static av_always_inline VVCUnitPage *alloc_unit_page(VVCUnitPage **pages, AVRefStructPool *pool)
 {
-    TransformUnit *tu = av_refstruct_pool_get(fc->tu_pool);
-    if (!tu)
+    VVCUnitPage *page = *pages;
+
+    if (!page || page->used == VVC_CTU_PAGE_ENTRIES) {
+        page = av_refstruct_pool_get(pool);
+        if (!page)
+            return NULL;
+
+        page->next = *pages;
+        page->used = 0;
+        *pages     = page;
+    }
+
+    return page;
+}
+
+static TransformUnit *alloc_tu(VVCLocalContext *lc, CodingUnit *cu)
+{
+    VVCUnitPage *page = alloc_unit_page(&lc->parse.units->tu_pages, lc->fc->tu_pool);
+    TransformUnit *tu;
+
+    if (!page)
         return NULL;
 
+    tu       = &((VVCTransformUnitPage *)page)->entries[page->used++];
     tu->next = NULL;
 
     if (cu->tus.tail)
-        cu->tus.tail->next =  tu;
+        cu->tus.tail->next = tu;
     else
         cu->tus.head = tu;
     cu->tus.tail = tu;
@@ -226,9 +296,10 @@ static TransformUnit* alloc_tu(VVCFrameContext *fc, CodingUnit *cu)
     return tu;
 }
 
-static TransformUnit* add_tu(VVCFrameContext *fc, CodingUnit *cu, const int x0, const int y0, const int tu_width, const int tu_height)
+static TransformUnit *add_tu(VVCLocalContext *lc, CodingUnit *cu,
+                             int x0, int y0, int tu_width, int tu_height)
 {
-    TransformUnit *tu = alloc_tu(fc, cu);
+    TransformUnit *tu = alloc_tu(lc, cu);
 
     if (!tu)
         return NULL;
@@ -250,6 +321,8 @@ static TransformBlock* add_tb(TransformUnit *tu, VVCLocalContext *lc,
 {
     TransformBlock *tb;
 
+    (void)lc;
+
     tb = &tu->tbs[tu->nb_tbs++];
     tb->has_coeffs = 0;
     tb->x0 = x0;
@@ -262,12 +335,18 @@ static TransformBlock* add_tb(TransformUnit *tu, VVCLocalContext *lc,
     tb->max_scan_x = tb->max_scan_y = 0;
     tb->min_scan_x = tb->min_scan_y = 0;
 
-    tb->c_idx = c_idx;
-    tb->ts = 0;
-    tb->coeffs = lc->coeffs;
-    lc->coeffs += tb_width * tb_height;
+    tb->c_idx         = c_idx;
+    tb->ts            = 0;
+    tb->coeffs        = NULL;
+    tb->packed_coeffs = 0;
     tu->avail[!!c_idx] = true;
     return tb;
+}
+
+static av_always_inline void alloc_tb_coeffs(VVCLocalContext *lc, TransformBlock *tb)
+{
+    tb->coeffs = lc->coeffs;
+    lc->coeffs += tb->tb_width * tb->tb_height;
 }
 
 static uint8_t tu_y_coded_flag_decode(VVCLocalContext *lc, const int is_sbt_not_coded,
@@ -317,8 +396,7 @@ static int hls_transform_unit(VVCLocalContext *lc, int x0, int y0,int tu_width, 
     const VVCSPS *sps   = fc->ps.sps;
     const VVCPPS *pps   = fc->ps.pps;
     CodingUnit *cu      = lc->cu;
-    TransformUnit *tu   = add_tu(fc, cu, x0, y0, tu_width, tu_height);
-    const int min_cb_width      = pps->min_cb_width;
+    TransformUnit *tu   = add_tu(lc, cu, x0, y0, tu_width, tu_height);
     const VVCTreeType tree_type = cu->tree_type;
     const int is_128            = cu->cb_width > 64 || cu->cb_height > 64;
     const int is_isp            = cu->isp_split_type != ISP_NO_SPLIT;
@@ -333,12 +411,10 @@ static int hls_transform_unit(VVCLocalContext *lc, int x0, int y0,int tu_width, 
         return AVERROR_INVALIDDATA;
 
     if (tree_type == SINGLE_TREE && is_isp_last_tu) {
-        const int x_cu = x0 >> fc->ps.sps->min_cb_log2_size_y;
-        const int y_cu = y0 >> fc->ps.sps->min_cb_log2_size_y;
-        xc = SAMPLE_CTB(fc->tab.cb_pos_x[ch_type],  x_cu, y_cu);
-        yc = SAMPLE_CTB(fc->tab.cb_pos_y[ch_type],  x_cu, y_cu);
-        wc = SAMPLE_CTB(fc->tab.cb_width[ch_type],  x_cu, y_cu);
-        hc = SAMPLE_CTB(fc->tab.cb_height[ch_type], x_cu, y_cu);
+        xc = cu->x0;
+        yc = cu->y0;
+        wc = cu->cb_width;
+        hc = cu->cb_height;
     } else {
         xc = x0, yc = y0, wc = tu_width, hc = tu_height;
     }
@@ -382,6 +458,9 @@ static int hls_transform_unit(VVCLocalContext *lc, int x0, int y0,int tu_width, 
         tb->has_coeffs = tu->coded_flag[tb->c_idx];
         if (tb->has_coeffs && is_chroma)
             tb->has_coeffs = tb->c_idx == CB ? 1 : !(tu->coded_flag[CB] && tu->joint_cbcr_residual_flag);
+        if (tb->has_coeffs || cu->act_enabled_flag ||
+            (is_chroma && tu->joint_cbcr_residual_flag))
+            alloc_tb_coeffs(lc, tb);
         if (tb->has_coeffs) {
             tb->ts = cu->bdpcm_flag[tb->c_idx];
             if (sps->r->sps_transform_skip_enabled_flag && !cu->bdpcm_flag[tb->c_idx] &&
@@ -389,9 +468,15 @@ static int hls_transform_unit(VVCLocalContext *lc, int x0, int y0,int tu_width, 
                 !cu->sbt_flag && (is_chroma || !is_isp)) {
                 tb->ts = ff_vvc_transform_skip_flag(lc, is_chroma);
             }
+            const int count = tb->tb_width * tb->tb_height;
+
+            tb->packed_coeffs = count >= 64 && !tb->ts && !cu->act_enabled_flag &&
+                                fc->ps.sps->log2_transform_range <= 15;
             ret = ff_vvc_residual_coding(lc, tb);
             if (ret < 0)
                 return ret;
+            if (tb->packed_coeffs)
+                lc->coeffs -= count / 2;
             set_tb_tab(fc->tab.tu_coded_flag[tb->c_idx], tu->coded_flag[tb->c_idx], fc, tb);
         } else if (cu->act_enabled_flag) {
             memset(tb->coeffs, 0, tb->tb_width * tb->tb_height * sizeof(*tb->coeffs));
@@ -504,7 +589,7 @@ static int skipped_transform_tree(VVCLocalContext *lc, int x0, int y0,int tu_wid
         else
             SKIPPED_TRANSFORM_TREE(x0, y0 + trafo_height);
     } else {
-        TransformUnit *tu    = add_tu(fc, lc->cu, x0, y0, tu_width, tu_height);
+        TransformUnit *tu    = add_tu(lc, lc->cu, x0, y0, tu_width, tu_height);
         int start, end;
 
         if (!tu)
@@ -1170,50 +1255,63 @@ static int skipped_transform_tree_unit(VVCLocalContext *lc)
     return 0;
 }
 
+static void set_cb_size(const VVCFrameContext *fc, const CodingUnit *cu)
+{
+    const int log2_min_cb_size = fc->ps.sps->min_cb_log2_size_y;
+    const int stride          = fc->ps.pps->min_cb_width;
+    const int width           = cu->cb_width  >> log2_min_cb_size;
+    const int height          = cu->cb_height >> log2_min_cb_size;
+    const int off             = (cu->y0 >> log2_min_cb_size) * stride +
+                                (cu->x0 >> log2_min_cb_size);
+    const int ch_type         = cu->ch_type;
+
+    uint8_t *const dst[]   = { fc->tab.cb_width[ch_type] + off,
+                               fc->tab.cb_height[ch_type] + off,
+                               fc->tab.cqt_depth[ch_type] + off };
+    const uint8_t values[] = { cu->cb_width, cu->cb_height, cu->cqt_depth };
+
+    fill_tabs(dst, values, FF_ARRAY_ELEMS(dst), stride, width, height);
+}
+
 static void set_cb_pos(const VVCFrameContext *fc, const CodingUnit *cu)
 {
-    const VVCSPS *sps           = fc->ps.sps;
-    const VVCPPS *pps           = fc->ps.pps;
-    const int log2_min_cb_size  = sps->min_cb_log2_size_y;
-    const int x_cb              = cu->x0 >> log2_min_cb_size;
-    const int y_cb              = cu->y0 >> log2_min_cb_size;
-    const int ch_type           = cu->ch_type;
-    int x, y;
+    const int log2_min_cb_size = fc->ps.sps->min_cb_log2_size_y;
+    const int stride          = fc->ps.pps->min_cb_width;
+    const int width           = cu->cb_width  >> log2_min_cb_size;
+    const int height          = cu->cb_height >> log2_min_cb_size;
+    const int off             = (cu->y0 >> log2_min_cb_size) * stride +
+                                (cu->x0 >> log2_min_cb_size);
+    const int ch_type         = cu->ch_type;
 
-    x = y_cb * pps->min_cb_width + x_cb;
-    for (y = 0; y < (cu->cb_height >> log2_min_cb_size); y++) {
-        const int width = cu->cb_width >> log2_min_cb_size;
+    int *dst_x = fc->tab.cb_pos_x[ch_type] + off;
+    int *dst_y = fc->tab.cb_pos_y[ch_type] + off;
 
-        for (int i = 0; i < width; i++) {
-            fc->tab.cb_pos_x[ch_type][x + i] = cu->x0;
-            fc->tab.cb_pos_y[ch_type][x + i] = cu->y0;
+    for (int y = 0; y < height; y++) {
+        for (int x = 0; x < width; x++) {
+            dst_x[x] = cu->x0;
+            dst_y[x] = cu->y0;
         }
-        memset(&fc->tab.cb_width[ch_type][x], cu->cb_width, width);
-        memset(&fc->tab.cb_height[ch_type][x], cu->cb_height, width);
-        memset(&fc->tab.cqt_depth[ch_type][x], cu->cqt_depth, width);
-
-        x += pps->min_cb_width;
+        dst_x += stride;
+        dst_y += stride;
     }
 }
 
-static CodingUnit* alloc_cu(VVCLocalContext *lc, const int x0, const int y0)
+static CodingUnit *alloc_cu(VVCLocalContext *lc)
 {
-    VVCFrameContext *fc = lc->fc;
-    const VVCSPS *sps   = fc->ps.sps;
-    const VVCPPS *pps   = fc->ps.pps;
-    const int rx        = x0 >> sps->ctb_log2_size_y;
-    const int ry        = y0 >> sps->ctb_log2_size_y;
-    CodingUnit **cus    = fc->tab.cus + ry * pps->ctb_width + rx;
-    CodingUnit *cu      = av_refstruct_pool_get(fc->cu_pool);
+    VVCUnitPage *page = alloc_unit_page(&lc->parse.units->cu_pages, lc->fc->cu_pool);
+    CodingUnit *cu;
 
-    if (!cu)
+    if (!page)
         return NULL;
+
+    cu       = &((VVCCodingUnitPage *)page)->entries[page->used++];
     cu->next = NULL;
+    cu->plt  = NULL;
 
     if (lc->cu)
         lc->cu->next = cu;
     else
-        *cus = cu;
+        lc->parse.units->head = cu;
     lc->cu = cu;
 
     return cu;
@@ -1224,7 +1322,7 @@ static CodingUnit* add_cu(VVCLocalContext *lc, const int x0, const int y0,
 {
     VVCFrameContext *fc = lc->fc;
     const int ch_type   = tree_type == DUAL_TREE_CHROMA ? 1 : 0;
-    CodingUnit *cu      = alloc_cu(lc, x0, y0);
+    CodingUnit *cu      = alloc_cu(lc);
 
     if (!cu)
         return NULL;
@@ -1252,7 +1350,7 @@ static CodingUnit* add_cu(VVCLocalContext *lc, const int x0, const int y0,
     cu->num_intra_subpartitions = 1;
     cu->pu.dmvr_flag = 0;
 
-    set_cb_pos(fc, cu);
+    set_cb_size(fc, cu);
     return cu;
 }
 
@@ -1261,6 +1359,9 @@ static void set_cu_tabs(const VVCLocalContext *lc, const CodingUnit *cu)
     const VVCFrameContext *fc = lc->fc;
     const PredictionUnit *pu  = &cu->pu;
     const TransformUnit *tu   = cu->tus.head;
+
+    if (pu->mi.motion_model_idc)
+        set_cb_pos(fc, cu);
 
     set_cb_tab(lc, fc->tab.mmi, pu->mi.motion_model_idc);
     set_cb_tab(lc, fc->tab.msf, pu->merge_subblock_flag);
@@ -1784,14 +1885,22 @@ static void fill_dmvr_info(const VVCLocalContext *lc)
         ff_vvc_set_intra_mvf(lc, true, cu->pred_mode == MODE_IBC ? PF_IBC : PF_PLT, false);
     } else {
         const VVCPPS *pps = fc->ps.pps;
-        const int w       = cu->cb_width >> MIN_PU_LOG2;
+        const int stride  = AV_CEIL_RSHIFT(pps->width, COL_MVF_LOG2);
+        const int shift   = COL_MVF_LOG2 - MIN_PU_LOG2;
+        const int x0      = AV_CEIL_RSHIFT(cu->x0, COL_MVF_LOG2);
+        const int y0      = AV_CEIL_RSHIFT(cu->y0, COL_MVF_LOG2);
+        const int x1      = AV_CEIL_RSHIFT(cu->x0 + cu->cb_width, COL_MVF_LOG2);
+        const int y1      = AV_CEIL_RSHIFT(cu->y0 + cu->cb_height, COL_MVF_LOG2);
 
-        for (int y = cu->y0 >> MIN_PU_LOG2; y < (cu->y0 + cu->cb_height) >> MIN_PU_LOG2; y++) {
-            const int idx = pps->min_pu_width * y + (cu->x0 >> MIN_PU_LOG2);
-            const MvField *mvf = fc->tab.mvf + idx;
-            MvField *dmvr_mvf  = fc->ref->tab_dmvr_mvf + idx;
+        if (x0 >= x1)
+            return;
 
-            memcpy(dmvr_mvf, mvf, sizeof(MvField) * w);
+        for (int y = y0; y < y1; y++) {
+            const MvField *src = fc->tab.mvf + (y << shift) * pps->min_pu_width + (x0 << shift);
+            MvField *dst       = fc->ref->tab_dmvr_mvf + y * stride + x0;
+
+            for (int x = 0; x < x1 - x0; x++)
+                dst[x] = src[x << shift];
         }
     }
 }
@@ -1834,7 +1943,7 @@ static TransformUnit* palette_add_tu(VVCLocalContext *lc, const int start, const
 {
     CodingUnit   *cu  = lc->cu;
     const VVCSPS *sps = lc->fc->ps.sps;
-    TransformUnit *tu = add_tu(lc->fc, cu, cu->x0, cu->y0, cu->cb_width, cu->cb_height);
+    TransformUnit *tu = add_tu(lc, cu, cu->x0, cu->y0, cu->cb_width, cu->cb_height);
 
     if (!tu)
         return NULL;
@@ -1843,11 +1952,17 @@ static TransformUnit* palette_add_tu(VVCLocalContext *lc, const int start, const
         const int w = tu->width >> sps->hshift[c];
         const int h = tu->height >> sps->vshift[c];
         TransformBlock *tb = add_tb(tu, lc, tu->x0, tu->y0, w, h, c);
+        alloc_tb_coeffs(lc, tb);
         if (c != CR)
             set_tb_size(lc->fc, tb);
     }
 
-    for (int i = 0; i < FF_ARRAY_ELEMS(cu->plt); i++)
+    if (!cu->plt) {
+        cu->plt = av_calloc(VVC_MAX_SAMPLE_ARRAYS, sizeof(*cu->plt));
+        if (!cu->plt)
+            return NULL;
+    }
+    for (int i = 0; i < VVC_MAX_SAMPLE_ARRAYS; i++)
         cu->plt[i].size = 0;
 
     return tu;
@@ -2839,7 +2954,7 @@ static void ctu_get_pred(VVCLocalContext *lc, const int rs)
     const VVCFrameContext *fc       = lc->fc;
     const H266RawSliceHeader *rsh   = lc->sc->sh.r;
     CTU *ctu                        = fc->tab.ctus + rs;
-    const CodingUnit *cu            = fc->tab.cus[rs];
+    const CodingUnit *cu            = fc->tab.units[rs].head;
 
     ctu->has_dmvr = 0;
 
@@ -2879,6 +2994,7 @@ int ff_vvc_coding_tree_unit(VVCLocalContext *lc,
 
     lc->coeffs = fc->tab.coeffs + rs * ctb_size * VVC_MAX_SAMPLE_ARRAYS;
     lc->cu     = NULL;
+    lc->parse.units = fc->tab.units + rs;
 
     ret = ff_vvc_cabac_init(lc, ctu_idx, rx, ry);
     if (ret < 0)
@@ -2940,23 +3056,29 @@ void ff_vvc_set_neighbour_available(VVCLocalContext *lc,
     lc->na.cand_up_right = lc->na.cand_up_right_sap && (x0 + w) < lc->end_of_tiles_x;
 }
 
-void ff_vvc_ctu_free_cus(CodingUnit **cus)
+static av_always_inline void free_unit_pages(VVCUnitPage **pages, int is_cu)
 {
-    while (*cus) {
-        CodingUnit *cu          = *cus;
-        TransformUnit **head    = &cu->tus.head;
+    while (*pages) {
+        VVCUnitPage *page = *pages;
 
-        *cus = cu->next;
+        *pages = page->next;
+        if (is_cu) {
+            VVCCodingUnitPage *cu_page = (VVCCodingUnitPage *)page;
 
-        while (*head) {
-            TransformUnit *tu = *head;
-            *head = tu->next;
-            av_refstruct_unref(&tu);
+            for (unsigned i = 0; i < page->used; i++) {
+                if (cu_page->entries[i].plt)
+                    av_free(cu_page->entries[i].plt);
+            }
         }
-        cu->tus.tail = NULL;
-
-        av_refstruct_unref(&cu);
+        av_refstruct_unref(&page);
     }
+}
+
+void ff_vvc_ctu_free_units(VVCCTUUnits *units)
+{
+    free_unit_pages(&units->tu_pages, 0);
+    free_unit_pages(&units->cu_pages, 1);
+    units->head = NULL;
 }
 
 int ff_vvc_get_qPy(const VVCFrameContext *fc, const int xc, const int yc)

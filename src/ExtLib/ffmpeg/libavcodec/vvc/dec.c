@@ -117,7 +117,7 @@ static void ctu_nz_tl_init(TabList *l, VVCFrameContext *fc)
 
     tl_init(l, 0, changed);
 
-    TL_ADD(cus,     ctu_count);
+    TL_ADD(units,   ctu_count);
     TL_ADD(ctus,    ctu_count);
     TL_ADD(deblock, ctu_count);
     TL_ADD(sao,     ctu_count);
@@ -345,17 +345,17 @@ static int frame_context_for_each_tl(VVCFrameContext *fc, int (*unary_fn)(TabLis
     return 0;
 }
 
-static void free_cus(VVCFrameContext *fc)
+static void free_units(VVCFrameContext *fc)
 {
-    if (fc->tab.cus) {
+    if (fc->tab.units) {
         for (int i = 0; i < fc->tab.sz.ctu_count; i++)
-            ff_vvc_ctu_free_cus(fc->tab.cus + i);
+            ff_vvc_ctu_free_units(fc->tab.units + i);
     }
 }
 
 static void pic_arrays_free(VVCFrameContext *fc)
 {
-    free_cus(fc);
+    free_units(fc);
     frame_context_for_each_tl(fc, tl_free);
     av_refstruct_pool_uninit(&fc->rpl_tab_pool);
     av_refstruct_pool_uninit(&fc->tab_dmvr_mvf_pool);
@@ -369,14 +369,15 @@ static int pic_arrays_init(VVCContext *s, VVCFrameContext *fc)
     const VVCPPS *pps            = fc->ps.pps;
     const int ctu_count          = pps->ctb_count;
     const int pic_size_in_min_pu = pps->min_pu_width * pps->min_pu_height;
+    const int pic_size_in_col_mvf = AV_CEIL_RSHIFT(pps->width, COL_MVF_LOG2) *
+                                    AV_CEIL_RSHIFT(pps->height, COL_MVF_LOG2);
 
-    free_cus(fc);
+    free_units(fc);
 
     if (frame_context_for_each_tl(fc, tl_create) < 0)
         goto fail;
 
-    // for error handling case, we may call free_cus before VVC_TASK_STAGE_INIT, so we need to set cus to 0 here
-    memset(fc->tab.cus, 0, sizeof(*fc->tab.cus) * ctu_count);
+    memset(fc->tab.units, 0, sizeof(*fc->tab.units) * ctu_count);
 
     memset(fc->tab.slice_idx, -1, sizeof(*fc->tab.slice_idx) * ctu_count);
 
@@ -387,10 +388,10 @@ static int pic_arrays_init(VVCContext *s, VVCFrameContext *fc)
             goto fail;
     }
 
-    if (fc->tab.sz.pic_size_in_min_pu != pic_size_in_min_pu) {
+    if (fc->tab.sz.pic_size_in_col_mvf != pic_size_in_col_mvf) {
         av_refstruct_pool_uninit(&fc->tab_dmvr_mvf_pool);
         fc->tab_dmvr_mvf_pool = av_refstruct_pool_alloc(
-            pic_size_in_min_pu * sizeof(MvField), AV_REFSTRUCT_POOL_FLAG_ZERO_EVERY_TIME);
+            pic_size_in_col_mvf * sizeof(MvField), AV_REFSTRUCT_POOL_FLAG_ZERO_EVERY_TIME);
         if (!fc->tab_dmvr_mvf_pool)
             goto fail;
     }
@@ -399,6 +400,7 @@ static int pic_arrays_init(VVCContext *s, VVCFrameContext *fc)
     fc->tab.sz.ctu_size           = 1 << sps->ctb_log2_size_y << sps->ctb_log2_size_y;
     fc->tab.sz.pic_size_in_min_cb = pps->min_cb_width * pps->min_cb_height;
     fc->tab.sz.pic_size_in_min_pu = pic_size_in_min_pu;
+    fc->tab.sz.pic_size_in_col_mvf = pic_size_in_col_mvf;
     fc->tab.sz.pic_size_in_min_tu = pps->min_tu_width * pps->min_tu_height;
     fc->tab.sz.width              = pps->width;
     fc->tab.sz.height             = pps->height;
@@ -417,6 +419,21 @@ fail:
 
 int ff_vvc_per_frame_init(VVCFrameContext *fc)
 {
+    const H266RawSPS *sps = fc->ps.sps->r;
+
+    fc->sao_mask = 0;
+    fc->alf_mask = 0;
+    for (int i = 0; i < fc->nb_slices; i++) {
+        const H266RawSliceHeader *sh = fc->slices[i]->sh.r;
+
+        if (sps->sps_sao_enabled_flag)
+            fc->sao_mask |= sh->sh_sao_luma_used_flag |
+                (sh->sh_sao_chroma_used_flag ? (1 << CB) | (1 << CR) : 0);
+        if (sps->sps_alf_enabled_flag && sh->sh_alf_enabled_flag) {
+            fc->alf_mask |= (1 << LUMA) |
+                (sh->sh_alf_cb_enabled_flag << CB) | (sh->sh_alf_cr_enabled_flag << CR);
+        }
+    }
     return frame_context_for_each_tl(fc, tl_zero);
 }
 
@@ -696,11 +713,11 @@ static av_cold int frame_context_init(VVCFrameContext *fc, AVCodecContext *avctx
         if (!fc->DPB[j].frame_grain)
             return AVERROR(ENOMEM);
     }
-    fc->cu_pool = av_refstruct_pool_alloc(sizeof(CodingUnit), 0);
+    fc->cu_pool = av_refstruct_pool_alloc(sizeof(VVCCodingUnitPage), 0);
     if (!fc->cu_pool)
         return AVERROR(ENOMEM);
 
-    fc->tu_pool = av_refstruct_pool_alloc(sizeof(TransformUnit), 0);
+    fc->tu_pool = av_refstruct_pool_alloc(sizeof(VVCTransformUnitPage), 0);
     if (!fc->tu_pool)
         return AVERROR(ENOMEM);
 

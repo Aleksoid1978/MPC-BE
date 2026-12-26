@@ -114,7 +114,7 @@
 #define WMAPRO_MAX_CHANNELS    8                             ///< max number of handled channels
 #define MAX_SUBFRAMES  32                                    ///< max number of subframes per channel
 #define MAX_BANDS      29                                    ///< max number of scale factor bands
-#define MAX_FRAMESIZE  32768                                 ///< maximum compressed frame size
+#define MIN_FRAME_BUFFER_SIZE 32768
 #define XMA_MAX_STREAMS         8
 #define XMA_MAX_CHANNELS_STREAM 2
 #define XMA_MAX_CHANNELS        (XMA_MAX_STREAMS * XMA_MAX_CHANNELS_STREAM)
@@ -150,7 +150,6 @@ typedef struct WMAProChannelCtx {
     uint8_t  transmit_coefs;
     uint8_t  num_subframes;
     uint16_t subframe_len[MAX_SUBFRAMES];             ///< subframe length in samples
-    uint16_t subframe_offset[MAX_SUBFRAMES];          ///< subframe positions in the current frame
     uint8_t  cur_subframe;                            ///< current subframe number
     uint16_t decoded_samples;                         ///< number of already processed samples
     uint8_t  grouped;                                 ///< channel is part of a group
@@ -185,8 +184,8 @@ typedef struct WMAProDecodeCtx {
     /* generic decoder variables */
     AVCodecContext*  avctx;                         ///< codec context for av_log
     AVFloatDSPContext *fdsp;
-    uint8_t          frame_data[MAX_FRAMESIZE +
-                      AV_INPUT_BUFFER_PADDING_SIZE];///< compressed frame data
+    uint8_t         *frame_data;                    ///< compressed frame data, end of a packet and start of the next
+    int              frame_data_size;               ///< frame_data size without padding
     PutBitContext    pb;                            ///< context for filling the frame_data buffer
     AVTXContext *tx[WMAPRO_BLOCK_SIZES];            ///< MDCT context per block size
     av_tx_fn tx_fn[WMAPRO_BLOCK_SIZES];
@@ -227,10 +226,20 @@ typedef struct WMAProDecodeCtx {
     /* frame decode state */
     uint32_t         frame_num;                     ///< current frame number (not used for decoding)
     GetBitContext    gb;                            ///< bitstream reader context
-    int              buf_bit_size;                  ///< buffer size in bits
     uint8_t          drc_gain;                      ///< gain for the DRC tool
+    uint8_t          postproc_default;              ///< the stream has a predefined postproc matrix
+    uint8_t          has_prev_matrix;               ///< previous frame used a postproc matrix
+    int              postproc_start;                ///< first sample not yet processed in the output buffer
+    float            prev_matrix[WMAPRO_MAX_CHANNELS * WMAPRO_MAX_CHANNELS];
     int8_t           skip_frame;                    ///< skip output step
-    int8_t           parsed_all_subframes;          ///< all subframes decoded?
+    int              flush_samples;                 ///< number of samples to output at the end of the stream
+    int64_t          clock;                         ///< timestamp of the next output sample, in samples
+    int64_t          anchor_pts;                    ///< timestamp in samples of the packet the next frame starts in
+    WMAEndPadding    end_padding;
+    uint8_t          skip_reason;
+    int              overlap_discard_flag;
+    void            *overlap_opaque;
+    AVBufferRef     *overlap_opaque_ref;
     uint8_t          skip_packets;                  ///< packets to skip to find next packet in a stream (XMA1/2)
 
     /* subframe/block decode state */
@@ -288,7 +297,9 @@ static av_cold int decode_end(WMAProDecodeCtx *s)
 {
     int i;
 
+    av_buffer_unref(&s->overlap_opaque_ref);
     av_freep(&s->fdsp);
+    av_freep(&s->frame_data);
 
     for (i = 0; i < WMAPRO_BLOCK_SIZES; i++)
         av_tx_uninit(&s->tx[i]);
@@ -373,8 +384,6 @@ static av_cold int decode_init(WMAProDecodeCtx *s, AVCodecContext *avctx, int nu
 
     s->avctx = avctx;
 
-    init_put_bits(&s->pb, s->frame_data, MAX_FRAMESIZE);
-
     avctx->sample_fmt = AV_SAMPLE_FMT_FLTP;
 
     /** dump the extradata */
@@ -404,6 +413,7 @@ static av_cold int decode_init(WMAProDecodeCtx *s, AVCodecContext *avctx, int nu
     } else if (avctx->codec_id == AV_CODEC_ID_WMAPRO && avctx->extradata_size >= 18) {
         s->decode_flags    = AV_RL16(edata_ptr+14);
         channel_mask       = AV_RL32(edata_ptr+2);
+        s->postproc_default = channel_mask == AV_CH_LAYOUT_5POINT1_BACK;
         s->bits_per_sample = AV_RL16(edata_ptr);
         s->nb_channels     = channel_mask ? av_popcount(channel_mask) : avctx->ch_layout.nb_channels;
 
@@ -422,6 +432,13 @@ static av_cold int decode_init(WMAProDecodeCtx *s, AVCodecContext *avctx, int nu
         avpriv_request_sample(avctx, "Large block align");
         return AVERROR_PATCHWELCOME;
     }
+
+    /* a frame can span twice a packet, plus its first bit offset */
+    s->frame_data_size = FFMAX(MIN_FRAME_BUFFER_SIZE, 2 * avctx->block_align + 1);
+    s->frame_data = av_mallocz(s->frame_data_size + AV_INPUT_BUFFER_PADDING_SIZE);
+    if (!s->frame_data)
+        return AVERROR(ENOMEM);
+    init_put_bits(&s->pb, s->frame_data, s->frame_data_size);
 
     /** frame info */
     s->skip_frame = 1; /* skip first frame */
@@ -714,6 +731,8 @@ static int decode_tilehdr(WMAProDecodeCtx *s)
                            "broken frame: num subframes > 31\n");
                     return AVERROR_INVALIDDATA;
                 }
+                ff_dlog(s->avctx, "frame[%"PRIu32"] channel[%i] subframe[%i] len %i\n",
+                        s->frame_num, c, chan->num_subframes, subframe_len);
                 chan->subframe_len[chan->num_subframes] = subframe_len;
                 num_samples[c] += subframe_len;
                 ++chan->num_subframes;
@@ -731,18 +750,6 @@ static int decode_tilehdr(WMAProDecodeCtx *s)
             }
         }
     } while (min_channel_len < s->samples_per_frame);
-
-    for (c = 0; c < s->nb_channels; c++) {
-        int i;
-        int offset = 0;
-        for (i = 0; i < s->channel[c].num_subframes; i++) {
-            ff_dlog(s->avctx, "frame[%"PRIu32"] channel[%i] subframe[%i]"
-                    " len %i\n", s->frame_num, c, i,
-                    s->channel[c].subframe_len[i]);
-            s->channel[c].subframe_offset[i] = offset;
-            offset += s->channel[c].subframe_len[i];
-        }
-    }
 
     return 0;
 }
@@ -889,6 +896,11 @@ static int decode_channel_transform(WMAProDecodeCtx* s)
                                    sizeof(*chgroup->decorrelation_matrix));
                         }
                     }
+                    /** the WMA Pro reference decoder keeps 8 fractional bits */
+                    if (s->avctx->codec_id == AV_CODEC_ID_WMAPRO)
+                        for (i = 0; i < chgroup->num_channels * chgroup->num_channels; i++)
+                            chgroup->decorrelation_matrix[i] =
+                                roundf(chgroup->decorrelation_matrix[i] * 256) / 256;
                 }
             }
 
@@ -1111,56 +1123,68 @@ static int decode_scale_factors(WMAProDecodeCtx* s)
     return 0;
 }
 
+/* Apply a channel matrix in place, interpolating from the previous
+ * matrix only when the postprocessing coefficients change. */
+static av_always_inline void apply_matrix(float **out, int nch, int start, int end,
+                                          const float *cur, const float *prev)
+{
+    for (int i = start; i < end; i++) {
+        const float t = prev ? (float)(i - start) / (end - start) : 1.0f;
+        float in[WMAPRO_MAX_CHANNELS];
+
+        for (int j = 0; j < nch; j++)
+            in[j] = out[j][i];
+        for (int j = 0; j < nch; j++) {
+            float sum = 0.0f;
+            for (int k = 0; k < nch; k++) {
+                const int p = j * nch + k;
+                sum += in[k] * (prev ? prev[p] * (1.0f - t) + cur[p] * t : cur[p]);
+            }
+            out[j][i] = sum;
+        }
+    }
+}
+
+static void decorrelate(float **out, int nch, int start, int end, const float *cur)
+{
+    /* Accumulate independent samples in parallel without reordering channels. */
+    for (; start + 16 <= end; start += 16) {
+        float in[WMAPRO_MAX_CHANNELS][16];
+        for (int k = 0; k < nch; k++)
+            memcpy(in[k], out[k] + start, sizeof(in[k]));
+        for (int j = 0; j < nch; j++) {
+            float sum[16] = { 0 };
+            for (int k = 0; k < nch; k++)
+                for (int i = 0; i < 16; i++)
+                    sum[i] += in[k][i] * cur[j * nch + k];
+            memcpy(out[j] + start, sum, sizeof(sum));
+        }
+    }
+    apply_matrix(out, nch, start, end, cur, NULL);
+}
+
 /**
  *@brief Reconstruct the individual channel data.
  *@param s codec context
  */
 static void inverse_channel_transform(WMAProDecodeCtx *s)
 {
-    int i;
+    for (int i = 0; i < s->num_chgroups; i++) {
+        WMAProChannelGrp *group = &s->chgroup[i];
+        float **data = group->channel_data;
 
-    for (i = 0; i < s->num_chgroups; i++) {
-        if (s->chgroup[i].transform) {
-            float data[WMAPRO_MAX_CHANNELS];
-            const int num_channels = s->chgroup[i].num_channels;
-            float** ch_data = s->chgroup[i].channel_data;
-            float** ch_end = ch_data + num_channels;
-            const int8_t* tb = s->chgroup[i].transform_band;
-            int16_t* sfb;
+        if (!group->transform)
+            continue;
+        for (int band = 0; band < s->num_bands; band++) {
+            const int start = s->cur_sfb_offsets[band];
+            const int end   = FFMIN(s->cur_sfb_offsets[band + 1], s->subframe_len);
 
-            /** multichannel decorrelation */
-            for (sfb = s->cur_sfb_offsets;
-                 sfb < s->cur_sfb_offsets + s->num_bands; sfb++) {
-                int y;
-                if (*tb++ == 1) {
-                    /** multiply values with the decorrelation_matrix */
-                    for (y = sfb[0]; y < FFMIN(sfb[1], s->subframe_len); y++) {
-                        const float* mat = s->chgroup[i].decorrelation_matrix;
-                        const float* data_end = data + num_channels;
-                        float* data_ptr = data;
-                        float** ch;
-
-                        for (ch = ch_data; ch < ch_end; ch++)
-                            *data_ptr++ = (*ch)[y];
-
-                        for (ch = ch_data; ch < ch_end; ch++) {
-                            float sum = 0;
-                            data_ptr = data;
-                            while (data_ptr < data_end)
-                                sum += *data_ptr++ * *mat++;
-
-                            (*ch)[y] = sum;
-                        }
-                    }
-                } else if (s->nb_channels == 2) {
-                    int len = FFMIN(sfb[1], s->subframe_len) - sfb[0];
-                    s->fdsp->vector_fmul_scalar(ch_data[0] + sfb[0],
-                                               ch_data[0] + sfb[0],
-                                               181.0 / 128, len);
-                    s->fdsp->vector_fmul_scalar(ch_data[1] + sfb[0],
-                                               ch_data[1] + sfb[0],
-                                               181.0 / 128, len);
-                }
+            if (group->transform_band[band]) {
+                decorrelate(data, group->num_channels, start, end, group->decorrelation_matrix);
+            } else if (s->nb_channels == 2) {
+                for (int ch = 0; ch < 2; ch++)
+                    s->fdsp->vector_fmul_scalar(data[ch] + start, data[ch] + start,
+                                                181.0 / 128, end - start);
             }
         }
     }
@@ -1198,14 +1222,13 @@ static void wmapro_window(WMAProDecodeCtx *s)
 /**
  *@brief Decode a single subframe (block).
  *@param s codec context
- *@return 0 on success, < 0 when decoding failed
+ *@return number of channels decoded, or a negative error
  */
 static int decode_subframe(WMAProDecodeCtx *s)
 {
     int offset = s->samples_per_frame;
     int subframe_len = s->samples_per_frame;
     int i;
-    int total_samples   = s->samples_per_frame * s->nb_channels;
     int transmit_coeffs = 0;
     int cur_subwoofer_cutoff;
 
@@ -1231,25 +1254,12 @@ static int decode_subframe(WMAProDecodeCtx *s)
     s->channels_for_cur_subframe = 0;
     for (i = 0; i < s->nb_channels; i++) {
         const int cur_subframe = s->channel[i].cur_subframe;
-        /** subtract already processed samples */
-        total_samples -= s->channel[i].decoded_samples;
-
-        /** and count if there are multiple subframes that match our profile */
         if (offset == s->channel[i].decoded_samples &&
             subframe_len == s->channel[i].subframe_len[cur_subframe]) {
-            total_samples -= s->channel[i].subframe_len[cur_subframe];
-            s->channel[i].decoded_samples +=
-                s->channel[i].subframe_len[cur_subframe];
-            s->channel_indexes_for_cur_subframe[s->channels_for_cur_subframe] = i;
-            ++s->channels_for_cur_subframe;
+            s->channel[i].decoded_samples += subframe_len;
+            s->channel_indexes_for_cur_subframe[s->channels_for_cur_subframe++] = i;
         }
     }
-
-    /** check if the frame will be complete after processing the
-        estimated block */
-    if (!total_samples)
-        s->parsed_all_subframes = 1;
-
 
     ff_dlog(s->avctx, "subframe is part of %i channels\n",
             s->channels_for_cur_subframe);
@@ -1397,22 +1407,24 @@ static int decode_subframe(WMAProDecodeCtx *s)
             const int* sf = s->channel[c].scale_factors;
             int b;
 
-            if (c == s->lfe_channel)
-                memset(&s->tmp[cur_subwoofer_cutoff], 0, sizeof(*s->tmp) *
-                       (subframe_len - cur_subwoofer_cutoff));
-
             /** inverse quantization and rescaling */
             for (b = 0; b < s->num_bands; b++) {
                 const int end = FFMIN(s->cur_sfb_offsets[b+1], s->subframe_len);
                 const int exp = s->channel[c].quant_step -
                             (s->channel[c].max_scale_factor - *sf++) *
                             s->channel[c].scale_factor_step;
-                const float quant = ff_exp10(exp / 20.0);
+                /* Scale in float to match the WMA Pro reference output. */
+                const float quant = ff_exp10(s->avctx->codec_id == AV_CODEC_ID_WMAPRO ?
+                                             exp * 0.05f : exp / 20.0);
                 int start = s->cur_sfb_offsets[b];
                 s->fdsp->vector_fmul_scalar(s->tmp + start,
                                            s->channel[c].coeffs + start,
                                            quant, end - start);
             }
+
+            if (c == s->lfe_channel)
+                memset(&s->tmp[cur_subwoofer_cutoff], 0, sizeof(*s->tmp) *
+                       (subframe_len - cur_subwoofer_cutoff));
 
             /** apply imdct (imdct_half == DCTIV with reverse) */
             tx_fn(tx, s->channel[c].coeffs, s->tmp, sizeof(float));
@@ -1432,7 +1444,46 @@ static int decode_subframe(WMAProDecodeCtx *s)
         ++s->channel[c].cur_subframe;
     }
 
-    return 0;
+    return s->channels_for_cur_subframe;
+}
+
+/* Predefined 5.1 back matrix, with a phantom center derived from L and R. */
+static const float phantom_center[6 * 6] = {
+    1,    0,    0, 0, 0, 0,
+    0,    1,    0, 0, 0, 0,
+    0.5f, 0.5f, 0, 0, 0, 0,
+    0,    0,    0, 1, 0, 0,
+    0,    0,    0, 0, 1, 0,
+    0,    0,    0, 0, 0, 1,
+};
+
+/**
+ *@brief Apply the postproc transform to the samples completed by the frame.
+ *@param cur  current matrix
+ *@param tail number of complete samples past the frame
+ */
+static void postproc_transform(WMAProDecodeCtx *s, const float *cur, int tail)
+{
+    const int nch     = s->nb_channels;
+    const float *prev = s->prev_matrix;
+    const int interp  = s->has_prev_matrix && memcmp(prev, cur, nch * nch * sizeof(*cur));
+    const int start   = s->postproc_start;
+    const int end     = s->samples_per_frame + tail;
+    float *out[WMAPRO_MAX_CHANNELS];
+
+    if (!interp && cur == phantom_center) {
+        const float *left = s->channel[0].out, *right = s->channel[1].out;
+        float *center = s->channel[2].out;
+
+        for (int i = start; i < end; i++)
+            center[i] = 0.5f * left[i] + 0.5f * right[i];
+        return;
+    }
+
+    for (int j = 0; j < nch; j++)
+        out[j] = s->channel[j].out;
+
+    apply_matrix(out, nch, start, end, cur, interp ? prev : NULL);
 }
 
 /**
@@ -1446,6 +1497,10 @@ static int decode_frame(WMAProDecodeCtx *s, AVFrame *frame, int *got_frame_ptr)
     GetBitContext* gb = &s->gb;
     int more_frames = 0;
     int len = 0;
+    float custom_matrix[WMAPRO_MAX_CHANNELS * WMAPRO_MAX_CHANNELS];
+    const float *matrix = NULL;
+    int samples = s->samples_per_frame;
+    int channel_subframes = 0, first = 0, last = 0;
     int i;
 
     /** get frame length */
@@ -1462,9 +1517,18 @@ static int decode_frame(WMAProDecodeCtx *s, AVFrame *frame, int *got_frame_ptr)
 
     /** read postproc transform */
     if (s->nb_channels > 1 && get_bits1(gb)) {
-        if (get_bits1(gb)) {
-            for (i = 0; i < s->nb_channels * s->nb_channels; i++)
-                skip_bits(gb, 4);
+        const int custom = get_bits1(gb);
+        const int size   = s->nb_channels * s->nb_channels;
+
+        if (custom && s->avctx->codec_id != AV_CODEC_ID_WMAPRO) {
+            /* XMA postprocessing is not supported. */
+            skip_bits_long(gb, 4 * size);
+        } else if (custom) {
+            for (i = 0; i < size; i++)
+                custom_matrix[i] = get_sbits(gb, 4) * -0.125f;
+            matrix = custom_matrix;
+        } else if (s->postproc_default) {
+            matrix = phantom_center;
         }
     }
 
@@ -1488,40 +1552,65 @@ static int decode_frame(WMAProDecodeCtx *s, AVFrame *frame, int *got_frame_ptr)
             get_bits_count(gb) - s->frame_offset);
 
     /** reset subframe states */
-    s->parsed_all_subframes = 0;
     for (i = 0; i < s->nb_channels; i++) {
-        s->channel[i].decoded_samples = 0;
-        s->channel[i].cur_subframe    = 0;
-        s->channel[i].reuse_sf        = 0;
+        WMAProChannelCtx *ch = &s->channel[i];
+        ch->decoded_samples = ch->cur_subframe = ch->reuse_sf = 0;
+        channel_subframes += ch->num_subframes;
+        first = FFMAX(first, ch->subframe_len[0]);
+        last  = FFMAX(last,  ch->subframe_len[ch->num_subframes - 1]);
+    }
+
+    if (s->anchor_pts != AV_NOPTS_VALUE) {
+        /* The packet timestamps the end of the first window. After a seek
+         * the priming frame is skipped, so time the following frame. */
+        int offset = (s->samples_per_frame + first) >> 1;
+        if (s->skip_frame)
+            offset -= s->samples_per_frame;
+        s->clock = av_sat_sub64(s->anchor_pts, offset);
+        s->anchor_pts = AV_NOPTS_VALUE;
     }
 
     /** decode all subframes */
-    while (!s->parsed_all_subframes) {
-        if (decode_subframe(s) < 0) {
+    while (channel_subframes > 0) {
+        int channels = decode_subframe(s);
+        if (channels <= 0) {
             s->packet_loss = 1;
             return 0;
         }
+        channel_subframes -= channels;
     }
 
-    /** copy samples to the output buffer */
-    for (i = 0; i < s->nb_channels; i++)
-        memcpy(frame->extended_data[i], s->channel[i].out,
-               s->samples_per_frame * sizeof(*s->channel[i].out));
+    if (s->avctx->codec_id == AV_CODEC_ID_WMAPRO) {
+        /* Samples beyond the frame are complete up to the last block's overlap. */
+        const int tail = (s->samples_per_frame - last) >> 1;
 
+        if (matrix) {
+            postproc_transform(s, matrix, tail);
+            memcpy(s->prev_matrix, matrix, s->nb_channels * s->nb_channels * sizeof(*matrix));
+        }
+        s->has_prev_matrix = !!matrix;
+        s->postproc_start  = tail;
+
+        /* Microsoft's decoder only skips the first frame, never a start trim. */
+        s->flush_samples = FFMAX(tail - s->trim_end, 0);
+        samples -= FFMAX(s->trim_end - tail, 0);
+        s->trim_start = s->trim_end = 0;
+    }
+
+    *got_frame_ptr = !s->skip_frame && samples > 0;
+    s->skip_frame = 0;
     for (i = 0; i < s->nb_channels; i++) {
-        /** reuse second half of the IMDCT output for the next frame */
-        memcpy(&s->channel[i].out[0],
-               &s->channel[i].out[s->samples_per_frame],
-               s->samples_per_frame * sizeof(*s->channel[i].out) >> 1);
-    }
+        float *out = s->channel[i].out;
 
-    if (s->skip_frame) {
-        s->skip_frame = 0;
-        *got_frame_ptr = 0;
-        av_frame_unref(frame);
-    } else {
-        *got_frame_ptr = 1;
+        if (*got_frame_ptr)
+            memcpy(frame->extended_data[i], out, samples * sizeof(*out));
+        /* Keep the second half of the IMDCT output for the next frame. */
+        memcpy(out, out + s->samples_per_frame, (s->samples_per_frame >> 1) * sizeof(*out));
     }
+    if (*got_frame_ptr)
+        frame->nb_samples = samples;
+    else
+        av_frame_unref(frame);
 
     if (s->len_prefix) {
         if (len != (get_bits_count(gb) - s->frame_offset) + 2) {
@@ -1530,7 +1619,8 @@ static int decode_frame(WMAProDecodeCtx *s, AVFrame *frame, int *got_frame_ptr)
                    "frame[%"PRIu32"] would have to skip %i bits\n",
                    s->frame_num,
                    len - (get_bits_count(gb) - s->frame_offset) - 1);
-            s->packet_loss = 1;
+            s->packet_loss   = 1;
+            s->flush_samples = 0;
             return 0;
         }
 
@@ -1549,17 +1639,6 @@ static int decode_frame(WMAProDecodeCtx *s, AVFrame *frame, int *got_frame_ptr)
 }
 
 /**
- *@brief Calculate remaining input buffer length.
- *@param s codec context
- *@param gb bitstream reader context
- *@return remaining size in bits
- */
-static int remaining_bits(WMAProDecodeCtx *s, GetBitContext *gb)
-{
-    return s->buf_bit_size - get_bits_count(gb);
-}
-
-/**
  *@brief Fill the bit reservoir with a (partial) frame.
  *@param s codec context
  *@param gb bitstream reader context
@@ -1571,19 +1650,15 @@ static void save_bits(WMAProDecodeCtx *s, GetBitContext* gb, int len,
 {
     int buflen;
 
-    /** when the frame data does not need to be concatenated, the input buffer
-        is reset and additional bits from the previous frame are copied
-        and skipped later so that a fast byte copy is possible */
-
     if (!append) {
         s->frame_offset = get_bits_count(gb) & 7;
         s->num_saved_bits = s->frame_offset;
-        init_put_bits(&s->pb, s->frame_data, MAX_FRAMESIZE);
+        init_put_bits(&s->pb, s->frame_data, s->frame_data_size);
         buflen = (s->num_saved_bits      + len + 7) >> 3;
     } else
         buflen = (put_bits_count(&s->pb) + len + 7) >> 3;
 
-    if (len <= 0 || buflen > MAX_FRAMESIZE) {
+    if (len <= 0 || buflen > s->frame_data_size) {
         avpriv_request_sample(s->avctx, "Too small input buffer");
         s->packet_loss = 1;
         return;
@@ -1592,23 +1667,7 @@ static void save_bits(WMAProDecodeCtx *s, GetBitContext* gb, int len,
     av_assert0(len <= put_bits_left(&s->pb));
 
     s->num_saved_bits += len;
-    if (!append) {
-        ff_copy_bits(&s->pb, gb->buffer + (get_bits_count(gb) >> 3),
-                     s->num_saved_bits);
-    } else {
-        int align = 8 - (get_bits_count(gb) & 7);
-        align = FFMIN(align, len);
-        put_bits(&s->pb, align, get_bits(gb, align));
-        len -= align;
-        ff_copy_bits(&s->pb, gb->buffer + (get_bits_count(gb) >> 3), len);
-    }
-    skip_bits_long(gb, len);
-
-    {
-        PutBitContext tmp = s->pb;
-        flush_put_bits(&tmp);
-    }
-
+    ff_wma_copy_bits(&s->pb, gb, len, append);
     init_get_bits(&s->gb, s->frame_data, s->num_saved_bits);
     skip_bits(&s->gb, s->frame_offset);
 }
@@ -1628,8 +1687,7 @@ static int decode_packet(AVCodecContext *avctx, WMAProDecodeCtx *s,
     if (!buf_size) {
         int i;
 
-        /** Must output remaining samples after stream end. WMAPRO 5.1 created
-         * by XWMA encoder don't though (maybe only 1/2ch streams need it). */
+        /* XMA outputs one final frame containing the remaining IMDCT samples. */
         s->packet_done = 0;
         if (s->eof_done)
             return 0;
@@ -1649,24 +1707,18 @@ static int decode_packet(AVCodecContext *avctx, WMAProDecodeCtx *s,
         return 0;
     }
     else if (s->packet_done || s->packet_loss) {
+        int in_sequence, anchor;
+
         s->packet_done = 0;
 
-        /** sanity check for the buffer length */
         if (avctx->codec_id == AV_CODEC_ID_WMAPRO && buf_size < avctx->block_align) {
             av_log(avctx, AV_LOG_ERROR, "Input packet too small (%d < %d)\n",
                    buf_size, avctx->block_align);
             s->packet_loss = 1;
             return AVERROR_INVALIDDATA;
         }
-
-        if (avctx->codec_id == AV_CODEC_ID_WMAPRO) {
-            s->next_packet_start = buf_size - avctx->block_align;
-            buf_size = avctx->block_align;
-        } else {
-            s->next_packet_start = buf_size - FFMIN(buf_size, avctx->block_align);
-            buf_size = FFMIN(buf_size, avctx->block_align);
-        }
-        s->buf_bit_size = buf_size << 3;
+        buf_size = FFMIN(buf_size, avctx->block_align);
+        s->next_packet_start = avpkt->size - buf_size;
 
         /** parse packet header */
         ret = init_get_bits8(gb, buf, buf_size);
@@ -1693,8 +1745,8 @@ static int decode_packet(AVCodecContext *avctx, WMAProDecodeCtx *s,
                 num_bits_prev_frame);
 
         /** check for packet loss */
-        if (avctx->codec_id == AV_CODEC_ID_WMAPRO && !s->packet_loss &&
-            ((s->packet_sequence_number + 1) & 0xF) != packet_sequence_number) {
+        in_sequence = ((s->packet_sequence_number + 1) & 0xF) == packet_sequence_number;
+        if (avctx->codec_id == AV_CODEC_ID_WMAPRO && !s->packet_loss && !in_sequence) {
             s->packet_loss = 1;
             av_log(avctx, AV_LOG_ERROR,
                    "Packet loss detected! seq %"PRIx8" vs %x\n",
@@ -1703,7 +1755,7 @@ static int decode_packet(AVCodecContext *avctx, WMAProDecodeCtx *s,
         s->packet_sequence_number = packet_sequence_number;
 
         if (num_bits_prev_frame > 0) {
-            int remaining_packet_bits = s->buf_bit_size - get_bits_count(gb);
+            int remaining_packet_bits = get_bits_left(gb);
             if (num_bits_prev_frame >= remaining_packet_bits) {
                 num_bits_prev_frame = remaining_packet_bits;
                 s->packet_done = 1;
@@ -1723,12 +1775,23 @@ static int decode_packet(AVCodecContext *avctx, WMAProDecodeCtx *s,
                     s->num_saved_bits - s->frame_offset);
         }
 
+        anchor = s->len_prefix && get_bits_left(gb) > 0;
         if (s->packet_loss) {
             /** reset number of saved bits so that the decoder
                 does not start to decode incomplete frames in the
                 s->len_prefix == 0 case */
             s->num_saved_bits = 0;
             s->packet_loss = 0;
+            /** timestamps restart from the packet decoding resumes at */
+            s->clock = ff_wma_packet_pts(avctx, avpkt, AV_ROUND_NEAR_INF);
+            s->anchor_pts = AV_NOPTS_VALUE;
+            /* Continuation bits distinguish a seek from stream start.
+             * After a frame error the sequence number is still valid. */
+            if (avctx->codec_id == AV_CODEC_ID_WMAPRO && anchor &&
+                (s->skip_frame ? num_bits_prev_frame : in_sequence))
+                s->anchor_pts = s->clock;
+        } else if (anchor) {
+            s->anchor_pts = ff_wma_packet_pts(avctx, avpkt, AV_ROUND_NEAR_INF);
         }
     } else {
         int frame_size;
@@ -1738,14 +1801,13 @@ static int decode_packet(AVCodecContext *avctx, WMAProDecodeCtx *s,
             return AVERROR_INVALIDDATA;
         }
 
-        s->buf_bit_size = (avpkt->size - s->next_packet_start) << 3;
         ret = init_get_bits8(gb, avpkt->data, avpkt->size - s->next_packet_start);
         if (ret < 0)
             return ret;
         skip_bits(gb, s->packet_offset);
-        if (s->len_prefix && remaining_bits(s, gb) > s->log2_frame_size &&
+        if (s->len_prefix && get_bits_left(gb) > s->log2_frame_size &&
             (frame_size = show_bits(gb, s->log2_frame_size)) &&
-            frame_size <= remaining_bits(s, gb)) {
+            frame_size <= get_bits_left(gb)) {
             save_bits(s, gb, frame_size, 0);
             if (!s->packet_loss)
                 s->packet_done = !decode_frame(s, frame, got_frame_ptr);
@@ -1764,44 +1826,21 @@ static int decode_packet(AVCodecContext *avctx, WMAProDecodeCtx *s,
         }
     }
 
-    if (remaining_bits(s, gb) < 0) {
-        av_log(avctx, AV_LOG_ERROR, "Overread %d\n", -remaining_bits(s, gb));
+    if (get_bits_left(gb) < 0) {
+        av_log(avctx, AV_LOG_ERROR, "Overread %d\n", -get_bits_left(gb));
         s->packet_loss = 1;
     }
 
     if (s->packet_done && !s->packet_loss &&
-        remaining_bits(s, gb) > 0) {
+        get_bits_left(gb) > 0) {
         /** save the rest of the data so that it can be decoded
             with the next packet */
-        save_bits(s, gb, remaining_bits(s, gb), 0);
+        save_bits(s, gb, get_bits_left(gb), 0);
     }
 
     s->packet_offset = get_bits_count(gb) & 7;
     if (s->packet_loss)
         return AVERROR_INVALIDDATA;
-
-    if (s->trim_start && avctx->codec_id == AV_CODEC_ID_WMAPRO) {
-        if (s->trim_start < frame->nb_samples) {
-            for (int ch = 0; ch < frame->ch_layout.nb_channels; ch++)
-                frame->extended_data[ch] += s->trim_start * 4;
-
-            frame->nb_samples -= s->trim_start;
-        } else {
-            *got_frame_ptr = 0;
-        }
-
-        s->trim_start = 0;
-    }
-
-    if (s->trim_end && avctx->codec_id == AV_CODEC_ID_WMAPRO) {
-        if (s->trim_end < frame->nb_samples) {
-            frame->nb_samples -= s->trim_end;
-        } else {
-            *got_frame_ptr = 0;
-        }
-
-        s->trim_end = 0;
-    }
 
     return get_bits_count(gb) >> 3;
 }
@@ -1809,7 +1848,7 @@ static int decode_packet(AVCodecContext *avctx, WMAProDecodeCtx *s,
 /**
  *@brief Decode a single WMA packet.
  *@param avctx codec context
- *@param data the output buffer
+ *@param frame the output buffer
  *@param avpkt input packet
  *@return number of bytes that were read from the input buffer
  */
@@ -1817,16 +1856,65 @@ static int wmapro_decode_packet(AVCodecContext *avctx, AVFrame *frame,
                                 int *got_frame_ptr, AVPacket *avpkt)
 {
     WMAProDecodeCtx *s = avctx->priv_data;
-    int ret;
+    AVBufferRef *ref = NULL;
+    const uint32_t frame_num = s->frame_num;
+    int ret, consumed = 0;
 
-    /* get output buffer */
-    frame->nb_samples = s->samples_per_frame;
-    if ((ret = ff_get_buffer(avctx, frame, 0)) < 0) {
-        s->packet_loss = 1;
+    if (!avpkt->size && avpkt->side_data_elems) {
+        ff_wma_save_padding(avctx, avpkt, &s->end_padding, &s->skip_reason);
         return 0;
     }
 
-    return decode_packet(avctx, s, frame, got_frame_ptr, avpkt);
+    if (!avpkt->size && !s->flush_samples)
+        return 0;
+    ret = ff_wma_get_buffer(avctx, frame, avpkt->size ? s->samples_per_frame : s->flush_samples,
+                            s->skip_reason, avpkt->size ? NULL : &s->end_padding);
+    if (ret >= 0 && avpkt->size && (avctx->flags & AV_CODEC_FLAG_COPY_OPAQUE))
+        ret = av_buffer_replace(&ref, avpkt->opaque_ref);
+    if (ret < 0) {
+        /* An unread packet can be submitted again with its carry intact. */
+        if (avpkt->size && !s->packet_done)
+            s->packet_loss = 1;
+        return ret;
+    }
+
+    if (avpkt->size) {
+        if (s->packet_loss)
+            s->flush_samples = 0;
+        consumed = decode_packet(avctx, s, frame, got_frame_ptr, avpkt);
+        /* Only a completed transform replaces the buffered overlap. */
+        if (s->frame_num != frame_num) {
+            s->overlap_discard_flag = avpkt->flags & AV_PKT_FLAG_DISCARD ? AV_FRAME_FLAG_DISCARD : 0;
+            s->overlap_opaque = avpkt->opaque;
+            FFSWAP(AVBufferRef *, s->overlap_opaque_ref, ref);
+        }
+        av_buffer_unref(&ref);
+        if (consumed < 0)
+            return consumed;
+        ff_wma_save_padding(avctx, avpkt, &s->end_padding, &s->skip_reason);
+        if (!*got_frame_ptr)
+            return consumed;
+    } else {
+        for (int ch = 0; ch < s->nb_channels; ch++)
+            memcpy(frame->extended_data[ch], s->channel[ch].out,
+                   frame->nb_samples * sizeof(float));
+        frame->pts      = AV_NOPTS_VALUE;
+        frame->duration = 0;
+        frame->flags    = (frame->flags & ~AV_FRAME_FLAG_DISCARD) | s->overlap_discard_flag;
+        *got_frame_ptr  = 1;
+        if (avctx->flags & AV_CODEC_FLAG_COPY_OPAQUE) {
+            frame->opaque = s->overlap_opaque;
+            av_buffer_unref(&frame->opaque_ref);
+            frame->opaque_ref = s->overlap_opaque_ref;
+            s->overlap_opaque_ref = NULL;
+        }
+        s->flush_samples = 0;
+    }
+
+    ff_wma_frame_padding(frame, !avpkt->size);
+    frame->pkt_dts = avpkt->dts;
+    ff_wma_set_frame_pts(avctx, frame, &s->clock, AV_ROUND_NEAR_INF);
+    return consumed;
 }
 
 static int xma_decode_packet(AVCodecContext *avctx, AVFrame *frame,
@@ -2053,6 +2141,13 @@ static av_cold void flush(WMAProDecodeCtx *s)
     s->skip_packets = 0;
     s->eof_done = 0;
     s->skip_frame = 1;
+    s->flush_samples = 0;
+    s->has_prev_matrix = 0;
+    s->postproc_start = 0;
+    s->end_padding = (WMAEndPadding){ 0 };
+    s->overlap_discard_flag = 0;
+    av_buffer_unref(&s->overlap_opaque_ref);
+    s->overlap_opaque = NULL;
 }
 
 /**
@@ -2064,6 +2159,8 @@ static av_cold void wmapro_flush(AVCodecContext *avctx)
     WMAProDecodeCtx *s = avctx->priv_data;
 
     flush(s);
+    avctx->internal->skip_samples = 0;
+    s->skip_reason = 0;
 }
 
 static av_cold void xma_flush(AVCodecContext *avctx)
@@ -2095,9 +2192,9 @@ const FFCodec ff_wmapro_decoder = {
     .init           = wmapro_decode_init,
     .close          = wmapro_decode_end,
     FF_CODEC_DECODE_CB(wmapro_decode_packet),
-    .p.capabilities = AV_CODEC_CAP_DR1,
+    .p.capabilities = AV_CODEC_CAP_DR1 | AV_CODEC_CAP_DELAY,
     .flush          = wmapro_flush,
-    .caps_internal  = FF_CODEC_CAP_INIT_CLEANUP,
+    .caps_internal  = FF_CODEC_CAP_INIT_CLEANUP | FF_CODEC_CAP_SETS_PKT_DTS,
 };
 
 const FFCodec ff_xma1_decoder = {

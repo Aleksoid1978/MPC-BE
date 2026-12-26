@@ -75,7 +75,7 @@ typedef struct VVCFrame {
     struct AVFrame *frame_grain;
     const VVCSPS *sps;                          ///< RefStruct reference
     const VVCPPS *pps;                          ///< RefStruct reference
-    struct MvField *tab_dmvr_mvf;               ///< RefStruct reference
+    struct MvField *tab_dmvr_mvf;               ///< RefStruct reference, 8x8 luma grid
     RefPicListTab **rpl_tab;                    ///< RefStruct reference
     RefPicListTab  *rpl;                        ///< RefStruct reference
 
@@ -135,6 +135,8 @@ typedef struct VVCFrameContext {
     SliceContext  **slices;
     int nb_slices;
     int nb_slices_allocated;
+    int sao_mask;
+    int alf_mask;
 
     VVCFrame *ref;
 
@@ -194,7 +196,7 @@ typedef struct VVCFrameContext {
 
         int                 *coeffs;
         struct CTU          *ctus;
-        struct CodingUnit  **cus;
+        struct VVCCTUUnits *units;
 
         uint8_t *ibc_vir_buf[VVC_MAX_SAMPLE_ARRAYS];    ///< IbcVirBuf[]
 
@@ -204,6 +206,7 @@ typedef struct VVCFrameContext {
             int ctu_size;
             int pic_size_in_min_cb;
             int pic_size_in_min_pu;
+            int pic_size_in_col_mvf;
             int pic_size_in_min_tu;
             int ctu_width;
             int ctu_height;

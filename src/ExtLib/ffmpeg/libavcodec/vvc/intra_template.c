@@ -593,6 +593,43 @@ do {                                  \
     edge->top  = (uint8_t*)top;
 }
 
+static void FUNC(pred_pdpc)(pixel *src, const pixel *top, const pixel *left,
+                            const int w, const int h, const ptrdiff_t stride, const int mode)
+{
+    const int scale = (av_log2(w) + av_log2(h) - 2) >> 2;
+    const int nw    = FFMIN(w, 3 << scale);
+    const int nh    = FFMIN(h, 3 << scale);
+
+    if (mode == INTRA_VERT) {
+        for (int y = 0; y < h; y++) {
+            const int l = left[y] - left[-1];
+            for (int x = 0; x < nw; x++) {
+                const int wl = 32 >> ((x << 1) >> scale);
+                POS(x, y)    = CLIP(POS(x, y) + ((wl * l + 32) >> 6));
+            }
+        }
+    } else if (mode == INTRA_HORZ) {
+        for (int y = 0; y < nh; y++) {
+            const int wt = 32 >> ((y << 1) >> scale);
+            for (int x = 0; x < w; x++) {
+                const int t = top[x] - top[-1];
+                POS(x, y)   = CLIP(POS(x, y) + ((wt * t + 32) >> 6));
+            }
+        }
+    } else {
+        for (int y = 0; y < h; y++) {
+            const int wt  = y < nh ? 32 >> ((y << 1) >> scale) : 0;
+            const int end = wt ? w : nw;
+            const int l   = left[y];
+            for (int x = 0; x < end; x++) {
+                const int wl  = x < nw ? 32 >> ((x << 1) >> scale) : 0;
+                const int val = POS(x, y);
+                POS(x, y)     = CLIP(val + ((wl * (l - val) + wt * (top[x] - val) + 32) >> 6));
+            }
+        }
+    }
+}
+
 //8.4.1 General decoding process for coding units coded in intra prediction mode
 static void FUNC(intra_pred)(const VVCLocalContext *lc, int x0, int y0,
     const int width, const int height, int c_idx)
@@ -658,29 +695,8 @@ static void FUNC(intra_pred)(const VVCLocalContext *lc, int x0, int y0,
         //8.4.5.2.15 Position-dependent intra prediction sample filtering process
         if (!is_intra_mip && (mode == INTRA_PLANAR || mode == INTRA_DC ||
             mode == INTRA_VERT || mode == INTRA_HORZ)) {
-            const int scale = (av_log2(w) + av_log2(h) - 2) >> 2;
-            const pixel *left = (pixel*)edge.left;
-            const pixel *top  = (pixel*)edge.top;
-            for (int y = 0; y < h; y++) {
-                for (int x = 0; x < w; x++) {
-                    int l, t, wl, wt, pred;
-                    pixel val;
-                    if (mode == INTRA_PLANAR || mode == INTRA_DC) {
-                        l  = left[y];
-                        t = top[x];
-                        wl = 32 >> FFMIN((x << 1) >> scale, 31);
-                        wt = 32 >> FFMIN((y << 1) >> scale, 31);
-                    } else {
-                        l  = left[y] - left[-1] + POS(x,y);
-                        t = top[x] - top[-1] + POS(x,y);
-                        wl = (mode == INTRA_VERT) ?  (32 >> FFMIN((x << 1) >> scale, 31)) : 0;
-                        wt = (mode == INTRA_HORZ) ?  (32 >> FFMIN((y << 1) >> scale, 31)) : 0;
-                    }
-                    val = POS(x, y);
-                    pred  = val + ((wl * (l - val) + wt * (t - val) + 32) >> 6);
-                    POS(x, y) = CLIP(pred);
-                }
-            }
+            FUNC(pred_pdpc)(src, (const pixel *)edge.top, (const pixel *)edge.left,
+                            w, h, stride, mode);
         }
     }
 }
@@ -689,21 +705,30 @@ static void FUNC(intra_pred)(const VVCLocalContext *lc, int x0, int y0,
 static av_always_inline void FUNC(pred_planar)(uint8_t *_src, const uint8_t *_top,
     const uint8_t *_left, const int w, const int h, const ptrdiff_t stride)
 {
-    int x, y;
     pixel *src        = (pixel *)_src;
     const pixel *top  = (const pixel *)_top;
     const pixel *left = (const pixel *)_left;
-    const int logw  = av_log2(w);
-    const int logh  = av_log2(h);
-    const int size  =  w * h;
-    const int shift = (logw + logh + 1);
-    for (y = 0; y < h; y++) {
-        for (x = 0; x < w; x++) {
-            const int pred_v = ((h - 1 - y) * top[x]  + (y + 1) * left[h]) << logw;
-            const int pred_h = ((w - 1 - x) * left[y] + (x + 1) * top[w]) << logh;
-            const int pred = (pred_v + pred_h + size) >> shift;
-            POS(x, y) = pred;
+    const int size    = w * h;
+    const int shift   = av_log2(w) + av_log2(h) + 1;
+    const int bottom  = left[h];
+    const int right   = top[w];
+    int vertical[MAX_PB_SIZE], delta[MAX_PB_SIZE];
+
+    for (int x = 0; x < w; x++) {
+        vertical[x] = top[x] * size;
+        delta[x]    = (bottom - top[x]) * w;
+    }
+
+    for (int y = 0; y < h; y++) {
+        const int step = (right - left[y]) * h;
+        int horizontal = left[y] * size + step;
+
+        for (int x = 0; x < w; x++) {
+            vertical[x] += delta[x];
+            src[x] = (vertical[x] + horizontal + size) >> shift;
+            horizontal += step;
         }
+        src += stride;
     }
 }
 

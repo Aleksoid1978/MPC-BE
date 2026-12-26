@@ -145,7 +145,8 @@ AVBufferSrcParameters *av_buffersrc_parameters_alloc(void);
  * Initialize the buffersrc or abuffersrc filter with the provided parameters.
  * This function may be called multiple times, the later calls override the
  * previous ones. Some of the parameters may also be set through AVOptions, then
- * whatever method is used last takes precedence.
+ * whatever method is used last takes precedence. Call it before
+ * avfilter_graph_config(), a configured link keeps its parameters.
  *
  * @param ctx an instance of the buffersrc or abuffersrc filter
  * @param param the stream parameters. The frames later passed to this filter
@@ -200,7 +201,9 @@ int av_buffersrc_add_frame(AVFilterContext *ctx, AVFrame *frame);
  * ownership of the reference(s) and reset the frame. This can be controlled
  * using the flags.
  *
- * If this function returns an error, the input frame is not touched.
+ * If this function returns an error, the input frame is not touched, except
+ * that a frame whose reference was taken stays reset when running the graph for
+ * AV_BUFFERSRC_FLAG_PUSH fails.
  *
  * @param buffer_src  pointer to a buffer source context
  * @param frame       a frame, or NULL to mark EOF
@@ -222,10 +225,12 @@ int av_buffersrc_add_frame_flags(AVFilterContext *buffer_src,
 int av_buffersrc_close(AVFilterContext *ctx, int64_t pts, unsigned flags);
 
 /**
- * Returns 0 or a negative AVERROR code. Currently, this will only ever
- * return AVERROR(EOF), to indicate that the buffer source has been closed,
+ * Returns 0 or a nonzero error code. Currently, the only error code is
+ * AVERROR(EOF), which indicates that the buffer source has been closed,
  * either as a result of av_buffersrc_close(), or because the downstream
  * filter is no longer accepting new data.
+ *
+ * @note AVERROR(EOF) differs from AVERROR_EOF and may be positive.
  */
 int av_buffersrc_get_status(AVFilterContext *ctx);
 

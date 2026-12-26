@@ -22,6 +22,8 @@
  * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA
  */
 
+#include <assert.h>
+
 #include "libavutil/common.h"
 #include "libavutil/internal.h"
 
@@ -674,22 +676,23 @@ static void deblocking_filter_CTB(const HEVCContext *s, const HEVCLayerContext *
     }
 }
 
+static_assert(sizeof(MvField) == 12, "MvField must have no padding for memcmp");
+
 static av_always_inline int mvf_equal(const MvField *a, const MvField *b)
 {
-    return !memcmp(a, b, offsetof(MvField, pred_flag) + sizeof(a->pred_flag));
+    return !memcmp(a, b, sizeof(*a));
 }
 
-static av_always_inline int mvf_run_equal(const MvField *a, const MvField *b, int m)
+static av_always_inline int mvf_run_equal(const MvField *a, const MvField *b, int n)
 {
-    const size_t tail = offsetof(MvField, pred_flag) + sizeof(a->pred_flag);
-
-    switch (m) {
-    case 15: return !memcmp(a, b, 15 * sizeof(*a) + tail);
-    case 12: return !memcmp(a, b, 12 * sizeof(*a) + tail);
-    case  7: return !memcmp(a, b,  7 * sizeof(*a) + tail);
-    case  4: return !memcmp(a, b,  4 * sizeof(*a) + tail);
-    case  3: return !memcmp(a, b,  3 * sizeof(*a) + tail);
-    default: return !memcmp(a, b, tail);
+    // Keep the comparison sizes constant so the compiler can inline memcmp.
+    switch (n) {
+    case 16: return !memcmp(a, b, 16 * sizeof(*a));
+    case 13: return !memcmp(a, b, 13 * sizeof(*a));
+    case  8: return !memcmp(a, b,  8 * sizeof(*a));
+    case  5: return !memcmp(a, b,  5 * sizeof(*a));
+    case  4: return !memcmp(a, b,  4 * sizeof(*a));
+    default: return mvf_equal(a, b);
     }
 }
 
@@ -872,7 +875,7 @@ void ff_hevc_deblocking_boundary_strengths(HEVCLocalContext *lc, const HEVCLayer
                 const MvField *curr = &tab_mvf[ yq_pu      * min_pu_width + x_pu0];
                 uint8_t *bs_h = &l->horizontal_bs[(x0 + (y0 + j) * l->bs_width) >> 2];
 
-                if (mvf_run_equal(top, curr, n - 1)) {
+                if (mvf_run_equal(top, curr, n)) {
                     memset(bs_h, 0, n);
                 } else {
                     for (i = 0; i < n; i++)
@@ -887,7 +890,7 @@ void ff_hevc_deblocking_boundary_strengths(HEVCLocalContext *lc, const HEVCLayer
                 uint8_t *bs_v = &l->vertical_bs[(x0 + (y0 + j) * l->bs_width) >> 2];
 
                 // row[1..] vs row[2..] checks all adjacent pairs, a superset of the pairs needed
-                if (mvf_run_equal(row + 1, row + 2, n - 4)) {
+                if (mvf_run_equal(row + 1, row + 2, n - 3)) {
                     for (i = 2; i < n; i += 2)
                         bs_v[i] = 0;
                 } else {
