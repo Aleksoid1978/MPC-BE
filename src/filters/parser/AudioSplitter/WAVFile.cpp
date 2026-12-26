@@ -207,7 +207,7 @@ HRESULT CWAVFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 	m_pFile->Seek(headerpos);
 	m_startpos = -1;
 
-	BYTE data[12];
+	alignas(4) BYTE data[12];
 	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK
 			|| GETU32(data+0) != FCC('RIFF')
 			|| GETU32(data+4) < (4 + 8 + sizeof(PCMWAVEFORMAT) + 8) // 'WAVE' + ('fmt ' + fmt.size) + sizeof(PCMWAVEFORMAT) + (data + data.size)

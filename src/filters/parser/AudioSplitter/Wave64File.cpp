@@ -55,7 +55,7 @@ HRESULT CWave64File::Open(CBaseSplitterFile* pFile, const int headerpos)
 	m_pFile->Seek(headerpos);
 	m_startpos = -1;
 
-	BYTE data[40];
+	alignas(8) BYTE data[40];
 	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK
 			|| memcmp(data, w64_guid_riff, 16) != 0
 			|| *(LONGLONG*)(data+16) < (16 + 16 + 4 + sizeof(PCMWAVEFORMAT) + 16 + 16)

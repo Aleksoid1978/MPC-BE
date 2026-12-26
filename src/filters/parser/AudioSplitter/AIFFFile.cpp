@@ -73,7 +73,7 @@ HRESULT CAIFFFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 	m_pFile->Seek(headerpos);
 	m_startpos = -1;
 
-	BYTE data[12];
+	alignas(4) BYTE data[12];
 	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK
 			|| GETU32(data+0) != FCC('FORM')
 			|| (GETU32(data+8) != FCC('AIFF') && (GETU32(data+8) != FCC('AIFC')))) {

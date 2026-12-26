@@ -44,7 +44,7 @@ HRESULT CRF64File::Open(CBaseSplitterFile* pFile, const int headerpos)
 	m_pFile->Seek(headerpos);
 	m_startpos = -1;
 
-	BYTE data[48];
+	alignas(4) BYTE data[48];
 	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK
 			|| GETU32(data) != FCC('RF64')
 			|| GETU32(data+8) != FCC('WAVE')
