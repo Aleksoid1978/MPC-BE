@@ -54,7 +54,7 @@ protected:
 	DWORD m_nAvgBytesPerSec = 0;
 
 	CAPETag* m_pAPETag = nullptr;
-	CID3Tag* m_pID3Tag = nullptr;
+	std::unique_ptr<CID3Tag> m_pID3Tag;
 
 public:
 	CAudioFile() = default;

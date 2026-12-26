@@ -45,7 +45,7 @@ void CMPC7File::SetProperties(IBaseFilter* pBF)
 {
 	__super::SetProperties(pBF);
 	if (!m_pAPETag && m_pID3Tag) {
-		SetID3TagProperties(pBF, m_pID3Tag);
+		SetID3TagProperties(pBF, m_pID3Tag.get());
 	}
 }
 
@@ -93,7 +93,7 @@ HRESULT CMPC7File::Open(CBaseSplitterFile* pFile, const int headerpos)
 		m_pFile->Seek(m_endpos - ID3v1_TAG_SIZE);
 
 		if (m_pFile->BitRead(24) == 'TAG') {
-			m_pID3Tag = DNew CID3Tag();
+			m_pID3Tag.reset(DNew CID3Tag());
 			tag_size = ID3v1_TAG_SIZE - 3;
 			std::unique_ptr<BYTE[]> ptr(new(std::nothrow) BYTE[tag_size]);
 			if (ptr && m_pFile->ByteRead(ptr.get(), tag_size) == S_OK) {
@@ -103,7 +103,7 @@ HRESULT CMPC7File::Open(CBaseSplitterFile* pFile, const int headerpos)
 			m_endpos -= ID3v1_TAG_SIZE;
 
 			if (m_pID3Tag->TagItems.empty()) {
-				SAFE_DELETE(m_pID3Tag);
+				m_pID3Tag.reset();
 			}
 		}
 	}

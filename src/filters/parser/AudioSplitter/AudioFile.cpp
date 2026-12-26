@@ -43,7 +43,6 @@
 CAudioFile::~CAudioFile()
 {
 	SAFE_DELETE(m_pAPETag);
-	SAFE_DELETE(m_pID3Tag);
 
 	m_pFile = nullptr;
 }
@@ -178,7 +177,7 @@ void CAudioFile::SetProperties(IBaseFilter* pBF)
 	}
 
 	if (m_pID3Tag) {
-		SetID3TagProperties(pBF, m_pID3Tag);
+		SetID3TagProperties(pBF, m_pID3Tag.get());
 	}
 }
 
@@ -239,7 +238,7 @@ bool CAudioFile::ReadID3Tag(const int64_t size)
 		if (size >= tagsize + 10) {
 			std::unique_ptr<BYTE[]> ptr(new(std::nothrow) BYTE[tagsize]);
 			if (ptr && m_pFile->ByteRead(ptr.get(), tagsize) == S_OK) {
-				m_pID3Tag = DNew CID3Tag(h.major, h.flags);
+				m_pID3Tag.reset(DNew CID3Tag(h.major, h.flags));
 				m_pID3Tag->ReadTagsV2(ptr.get(), tagsize);
 
 				return true;
