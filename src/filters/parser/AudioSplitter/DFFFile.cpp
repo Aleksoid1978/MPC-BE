@@ -235,12 +235,12 @@ bool CDFFFile::parse_dsd_dst(__int64 eof)
 	DLog(L"CDFFFile::Open() : broken file!");	\
 	return E_ABORT;								\
 
-HRESULT CDFFFile::Open(CBaseSplitterFile* pFile)
+HRESULT CDFFFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
-	m_startpos = 0;
+	m_pFile->Seek(headerpos);
+	m_startpos = -1;
 
-	m_pFile->Seek(0);
 	dffchunk_t Chunk;
 	DWORD id = 0;
 	DWORD version = 0;
@@ -357,6 +357,10 @@ HRESULT CDFFFile::Open(CBaseSplitterFile* pFile)
 		}
 
 		m_pFile->Seek(pos + Chunk.size);
+	}
+
+	if (m_startpos < 0) {
+		return E_FAIL;
 	}
 
 	m_bitdepth        = 8;  // hack for ffmpeg decoder

@@ -56,12 +56,12 @@ CDTSHDFile::CDTSHDFile()
 	m_wFormatTag = WAVE_FORMAT_DTS2;
 }
 
-HRESULT CDTSHDFile::Open(CBaseSplitterFile* pFile)
+HRESULT CDTSHDFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
-	m_startpos = 0;
+	m_pFile->Seek(headerpos);
+	m_startpos = -1;
 
-	m_pFile->Seek(0);
 	chunk_t chunk;
 
 	if (m_pFile->ByteRead(chunk.data, sizeof(chunk)) != S_OK
@@ -157,7 +157,7 @@ HRESULT CDTSHDFile::Open(CBaseSplitterFile* pFile)
 		m_pFile->Seek(pos + chunk.size);
 	}
 
-	if (!m_startpos) {
+	if (m_startpos < 0) {
 		return E_FAIL;
 	}
 

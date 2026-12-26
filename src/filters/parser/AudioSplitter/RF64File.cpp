@@ -38,12 +38,12 @@ CRF64File::CRF64File()
 {
 }
 
-HRESULT CRF64File::Open(CBaseSplitterFile* pFile)
+HRESULT CRF64File::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
-	m_startpos = 0;
+	m_pFile->Seek(headerpos);
+	m_startpos = -1;
 
-	m_pFile->Seek(0);
 	BYTE data[48];
 	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK
 			|| GETU32(data) != FCC('RF64')
@@ -126,7 +126,7 @@ HRESULT CRF64File::Open(CBaseSplitterFile* pFile)
 		}
 	}
 
-	if (!m_startpos || !ProcessWAVEFORMATEX()) {
+	if (m_startpos < 0 || !ProcessWAVEFORMATEX()) {
 		return E_FAIL;
 	}
 

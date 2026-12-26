@@ -67,12 +67,12 @@ void CAIFFFile::SetProperties(IBaseFilter* pBF)
 	__super::SetProperties(pBF);
 }
 
-HRESULT CAIFFFile::Open(CBaseSplitterFile* pFile)
+HRESULT CAIFFFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
-	m_startpos = 0;
+	m_pFile->Seek(headerpos);
+	m_startpos = -1;
 
-	m_pFile->Seek(0);
 	BYTE data[12];
 	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK
 			|| GETU32(data+0) != FCC('FORM')
@@ -131,6 +131,10 @@ HRESULT CAIFFFile::Open(CBaseSplitterFile* pFile)
 		}
 
 		m_pFile->Seek(pos + ALIGN(Chunk.size, 2));
+	}
+
+	if (m_startpos < 0) {
+		return E_FAIL;
 	}
 
 	m_pFile->Seek(m_startpos);

@@ -79,17 +79,10 @@ CAPEFile::CAPEFile()
 	m_wFormatTag = 0x5041;
 }
 
-HRESULT CAPEFile::Open(CBaseSplitterFile* pFile)
+HRESULT CAPEFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
-	m_pFile->Seek(0);
-
-	BYTE data[10];
-	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK) {
-		return E_FAIL;
-	}
-	int start_offset = id3v2_match_len(data);
-	m_pFile->Seek(start_offset);
+	m_pFile->Seek(headerpos);
 
 	DWORD id = 0;
 	if (m_pFile->ByteRead(&id, 4) != S_OK || id != FCC('MAC ')) {
@@ -108,7 +101,7 @@ HRESULT CAPEFile::Open(CBaseSplitterFile* pFile)
 
 	APEContext ape;
 	memset(&ape, 0, sizeof(APEContext));
-	ape.junklength  = start_offset;
+	ape.junklength  = headerpos;
 	ape.fileversion = version;
 
 	if (ape.fileversion >= 3980) {

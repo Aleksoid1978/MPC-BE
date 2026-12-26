@@ -59,12 +59,13 @@ void CMPC8File::SetProperties(IBaseFilter* pBF)
 	}
 }
 
-HRESULT CMPC8File::Open(CBaseSplitterFile* pFile)
+HRESULT CMPC8File::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
+	m_pFile->Seek(headerpos);
+	m_header_pos = headerpos;
+	m_startpos = -1;
 
-	m_pFile->Seek(0);
-	m_header_pos = m_pFile->GetPos();
 	DWORD id = 0;
 	if (m_pFile->ByteRead(&id, 4) != S_OK || id != FCC('MPCK')) {
 		return E_FAIL;
@@ -108,7 +109,7 @@ HRESULT CMPC8File::Open(CBaseSplitterFile* pFile)
 		m_pFile->Seek(pos + chunk.size);
 	}
 
-	if (!seek_table_pos || !m_startpos) {
+	if (!seek_table_pos || m_startpos < 0) {
 		return E_FAIL;
 	}
 

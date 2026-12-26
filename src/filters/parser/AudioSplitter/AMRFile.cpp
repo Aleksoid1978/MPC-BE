@@ -1,5 +1,5 @@
 /*
- * (C) 2014-2023 see Authors.txt
+ * (C) 2014-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -37,11 +37,11 @@ CAMRFile::~CAMRFile()
 {
 }
 
-HRESULT CAMRFile::Open(CBaseSplitterFile* pFile)
+HRESULT CAMRFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
+	m_pFile->Seek(headerpos);
 
-	m_pFile->Seek(0);
 	BYTE data[9];
 	if (m_pFile->ByteRead(data, 9) != S_OK) {
 		return E_FAIL;

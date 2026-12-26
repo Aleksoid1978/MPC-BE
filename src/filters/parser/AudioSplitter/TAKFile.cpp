@@ -226,11 +226,11 @@ bool CTAKFile::ParseTAKStreamInfo(BYTE* buf, int size)
 	return true;
 }
 
-HRESULT CTAKFile::Open(CBaseSplitterFile* pFile)
+HRESULT CTAKFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
+	m_pFile->Seek(headerpos);
 
-	m_pFile->Seek(0);
 	DWORD id = 0;
 	if (m_pFile->ByteRead(&id, 4) != S_OK || id != FCC('tBaK')) {
 		return E_FAIL;

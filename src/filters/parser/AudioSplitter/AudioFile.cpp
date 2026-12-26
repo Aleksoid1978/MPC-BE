@@ -51,14 +51,23 @@ CAudioFile::~CAudioFile()
 CAudioFile* CAudioFile::CreateFilter(CBaseSplitterFile* pFile)
 {
 	CAudioFile* pAudioFile = nullptr;
+	pFile->Seek(0);
+
 	union {
 		DWORD dw[10];
 		BYTE b[40];
 	} data;
-
-	pFile->Seek(0);
 	if (pFile->ByteRead(&data, sizeof(data)) != S_OK) {
 		return nullptr;
+	}
+
+	const int id3v2_size = id3v2_match_len(data.b);
+	if (id3v2_size) {
+		// skip ID3V2 metadata
+		pFile->Seek(id3v2_size);
+		if (pFile->ByteRead(&data, sizeof(data)) != S_OK) {
+			return nullptr;
+		}
 	}
 
 	const DWORD& id = data.dw[0];
@@ -81,7 +90,7 @@ CAudioFile* CAudioFile::CreateFilter(CBaseSplitterFile* pFile)
 	else if (id == FCC('RIFF') && data.dw[2] == FCC('WAVE')) {
 		pAudioFile = DNew CWAVFile();
 	}
-	else if (memcmp(&data, w64_guid_riff, 16) == 0 &&  memcmp(&data.b[24], w64_guid_wave, 16) == 0) {
+	else if (memcmp(&data, w64_guid_riff, 16) == 0 && memcmp(&data.b[24], w64_guid_wave, 16) == 0) {
 		pAudioFile = DNew CWave64File();
 	}
 	else if (id == FCC('RF64') && data.dw[2] == FCC('WAVE') && data.dw[3] == FCC('ds64')) {
@@ -108,42 +117,26 @@ CAudioFile* CAudioFile::CreateFilter(CBaseSplitterFile* pFile)
 	else if (id == FCC('FORM') && (data.dw[2] == FCC('AIFF') || data.dw[2] == FCC('AIFC'))) {
 		pAudioFile = DNew CAIFFFile();
 	}
-	else if (int id3v2_size = id3v2_match_len(data.b)) {
-		// skip ID3V2 metadata for formats that can contain it
-		pFile->Seek(id3v2_size);
-		if (pFile->ByteRead(&data, 4) != S_OK) {
-			return nullptr;
-		}
-
-		if (id == FCC('TTA1')) {
-			pAudioFile = DNew CTTAFile();
-		}
-		else if (id == FCC('MAC ')) {
-			pAudioFile = DNew CAPEFile();
-		}
-		else if (id == FCC('wvpk')) {
-			pAudioFile = DNew CWavPackFile();
-		}
-		else if (id == FCC('fLaC')) {
-			pAudioFile = DNew CFLACFile();
-		}
-		else {
-			return nullptr;
-		}
-	}
 	else {
 		return nullptr;
 	}
 
-	if (FAILED(pAudioFile->Open(pFile))) {
+	if (FAILED(pAudioFile->Open(pFile, id3v2_size))) {
 		SAFE_DELETE(pAudioFile);
+		return nullptr;
 	}
 
-	if (pAudioFile && pFile->IsStreaming()) {
+	if (pFile->IsStreaming()) {
 		auto wavFile = dynamic_cast<CWAVFile*>(pAudioFile);
 		if (!wavFile) {
 			SAFE_DELETE(pAudioFile);
+			return nullptr;
 		}
+	}
+
+	if (id3v2_size && pFile->IsRandomAccess()) {
+		pFile->Seek(0);
+		pAudioFile->ReadID3Tag(id3v2_size);
 	}
 
 	return pAudioFile;

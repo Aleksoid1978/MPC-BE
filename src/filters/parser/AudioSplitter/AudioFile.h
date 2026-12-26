@@ -68,7 +68,7 @@ public:
 	virtual bool SetMediaType(CMediaType& mt);
 	virtual void SetProperties(IBaseFilter* pBF);
 
-	virtual HRESULT Open(CBaseSplitterFile* pFile) PURE;
+	virtual HRESULT Open(CBaseSplitterFile* pFile, const int headerpos) PURE;
 	virtual REFERENCE_TIME Seek(REFERENCE_TIME rt) PURE;
 	virtual int GetAudioFrame(CPacket* packet, REFERENCE_TIME rtStart) PURE;
 	virtual LPCWSTR GetName() const PURE;

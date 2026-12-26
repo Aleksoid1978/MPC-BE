@@ -50,11 +50,12 @@ void CMPC7File::SetProperties(IBaseFilter* pBF)
 }
 
 static const int freq[] = { 44100, 48000, 37800, 32000 };
-HRESULT CMPC7File::Open(CBaseSplitterFile* pFile)
+
+HRESULT CMPC7File::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
+	m_pFile->Seek(headerpos);
 
-	m_pFile->Seek(0);
 	if (m_pFile->GetLength() <= 24) {
 		return E_FAIL;
 	}

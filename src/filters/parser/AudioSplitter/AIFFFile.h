@@ -41,7 +41,7 @@ public:
 
 	void SetProperties(IBaseFilter* pBF) override;
 
-	HRESULT Open(CBaseSplitterFile* pFile) override;
+	HRESULT Open(CBaseSplitterFile* pFile, const int headerpos) override;
 	REFERENCE_TIME Seek(REFERENCE_TIME rt) override;
 	int GetAudioFrame(CPacket* packet, REFERENCE_TIME rtStart) override;
 	LPCWSTR GetName() const override { return L"AIFF"; };

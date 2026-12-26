@@ -90,16 +90,10 @@ void CFLACFile::SetProperties(IBaseFilter* pBF)
 	__super::SetProperties(pBF);
 }
 
-HRESULT CFLACFile::Open(CBaseSplitterFile* pFile)
+HRESULT CFLACFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
-	m_pFile->Seek(0);
-	__int64 start_pos = 0;
-
-	if (ReadID3Tag(m_pFile->GetRemaining())) {
-		start_pos = m_pFile->GetPos();
-	}
-	m_pFile->Seek(start_pos);
+	m_pFile->Seek(headerpos);
 
 	DWORD id = 0;
 	if (m_pFile->ByteRead(&id, 4) != S_OK || id != FCC('fLaC')) {
@@ -108,7 +102,7 @@ HRESULT CFLACFile::Open(CBaseSplitterFile* pFile)
 
 	m_offset = m_pFile->GetPos();
 
-	m_pFile->Seek(start_pos);
+	m_pFile->Seek(headerpos);
 
 	m_pDecoder = FLAC__stream_decoder_new();
 	CheckPointer(m_pDecoder, E_FAIL);
@@ -140,7 +134,7 @@ HRESULT CFLACFile::Open(CBaseSplitterFile* pFile)
 	}
 	if (metadataend) {
 		m_extradata.SetSize(metadataend);
-		m_pFile->Seek(start_pos);
+		m_pFile->Seek(headerpos);
 		if (m_pFile->ByteRead(m_extradata.Data(), m_extradata.Bytes()) != S_OK) {
 			return E_FAIL;
 		}

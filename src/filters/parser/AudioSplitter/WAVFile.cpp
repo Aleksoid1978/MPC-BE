@@ -201,12 +201,12 @@ void CWAVFile::SetProperties(IBaseFilter* pBF)
 	}
 }
 
-HRESULT CWAVFile::Open(CBaseSplitterFile* pFile)
+HRESULT CWAVFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
-	m_startpos = 0;
+	m_pFile->Seek(headerpos);
+	m_startpos = -1;
 
-	m_pFile->Seek(0);
 	BYTE data[12];
 	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK
 			|| GETU32(data+0) != FCC('RIFF')
@@ -295,7 +295,7 @@ HRESULT CWAVFile::Open(CBaseSplitterFile* pFile)
 	}
 	stop:
 
-	if (!m_startpos || !ProcessWAVEFORMATEX()) {
+	if (m_startpos < 0 || !ProcessWAVEFORMATEX()) {
 		return E_FAIL;
 	}
 

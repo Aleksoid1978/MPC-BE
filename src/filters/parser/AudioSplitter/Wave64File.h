@@ -30,6 +30,6 @@ class CWave64File : public CWAVFile
 public:
 	CWave64File();
 
-	HRESULT Open(CBaseSplitterFile* pFile) override;
+	HRESULT Open(CBaseSplitterFile* pFile, const int headerpos) override;
 	LPCWSTR GetName() const override { return L"Wave64"; };
 };

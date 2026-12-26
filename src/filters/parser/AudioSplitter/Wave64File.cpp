@@ -49,12 +49,12 @@ CWave64File::CWave64File()
 {
 }
 
-HRESULT CWave64File::Open(CBaseSplitterFile* pFile)
+HRESULT CWave64File::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
-	m_startpos = 0;
+	m_pFile->Seek(headerpos);
+	m_startpos = -1;
 
-	m_pFile->Seek(0);
 	BYTE data[40];
 	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK
 			|| memcmp(data, w64_guid_riff, 16) != 0
@@ -112,7 +112,7 @@ HRESULT CWave64File::Open(CBaseSplitterFile* pFile)
 		m_pFile->Seek(ALIGN(pos + Chunk64.size, 8));
 	}
 
-	if (!m_startpos || !ProcessWAVEFORMATEX()) {
+	if (m_startpos < 0 || !ProcessWAVEFORMATEX()) {
 		return E_FAIL;
 	}
 

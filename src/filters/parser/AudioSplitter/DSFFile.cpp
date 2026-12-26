@@ -25,11 +25,11 @@
 // CDSFFile
 //
 
-HRESULT CDSFFile::Open(CBaseSplitterFile* pFile)
+HRESULT CDSFFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
+	m_pFile->Seek(headerpos);
 
-	m_pFile->Seek(0);
 	UINT32 type32 = 0;
 	UINT64 type64 = 0;
 	if (m_pFile->ByteRead(&type32, 4) != S_OK || type32 != FCC('DSD ')) {

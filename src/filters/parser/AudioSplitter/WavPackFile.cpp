@@ -273,17 +273,10 @@ CWavPackFile::CWavPackFile()
 	m_wFormatTag = 0x5756;
 }
 
-HRESULT CWavPackFile::Open(CBaseSplitterFile* pFile)
+HRESULT CWavPackFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 {
 	m_pFile = pFile;
-	m_pFile->Seek(0);
-
-	BYTE data[10];
-	if (m_pFile->ByteRead(data, sizeof(data)) != S_OK) {
-		return E_FAIL;
-	}
-	int start_offset = id3v2_match_len(data);
-	m_pFile->Seek(start_offset);
+	m_pFile->Seek(headerpos);
 
 	wv_context_t wv_ctx = {};
 	wv_ctx.block_parsed = 0;
