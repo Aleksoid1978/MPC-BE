@@ -245,18 +245,17 @@ HRESULT CTAKFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 
 		m_startpos				= std::min(m_pFile->GetPos() + size, m_pFile->GetLength());
 
-		BYTE* buffer			= nullptr;
+		std::unique_ptr<BYTE[]> buffer;
 
 		switch (type) {
 			case TAK_METADATA_STREAMINFO:
 			case TAK_METADATA_LAST_FRAME:
 				{
-					buffer = DNew BYTE[size];
+					buffer.reset(new(std::nothrow) BYTE[size]);
 					if (!buffer) {
 						return E_FAIL;
 					}
-					if (m_pFile->ByteRead(buffer, size) != S_OK) {
-						delete [] buffer;
+					if (m_pFile->ByteRead(buffer.get(), size) != S_OK) {
 						return E_FAIL;
 					}
 
@@ -264,8 +263,7 @@ HRESULT CTAKFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 					m_pFile->Seek(m_pFile->GetPos() - 3);
 					int crc		= m_pFile->BitRead(24);
 					BSWAP24(crc);
-					if (crc != crc_octets(buffer, size - 3)) {
-						delete [] buffer;
+					if (crc != crc_octets(buffer.get(), size - 3)) {
 						return E_FAIL;
 					}
 				}
@@ -291,24 +289,21 @@ HRESULT CTAKFile::Open(CBaseSplitterFile* pFile, const int headerpos)
 		}
 
 		if (type == TAK_METADATA_STREAMINFO) {
-			if (!ParseTAKStreamInfo(buffer, size - 3)) {
-				delete [] buffer;
+			if (!ParseTAKStreamInfo(buffer.get(), size - 3)) {
 				return E_FAIL;
 			}
 			m_rtduration = m_samples * UNITS / m_samplerate;
 
 			m_extradata.SetSize(size - 3);
-			memcpy(m_extradata.Data(), buffer, m_extradata.Bytes());
+			memcpy(m_extradata.Data(), buffer.get(), m_extradata.Bytes());
 		}
 		else if (type == TAK_METADATA_LAST_FRAME) {
 			bLastFrame				= TRUE;
-			uint64_t LastFramePos	= *(uint64_t*)buffer & 0xFFFFFFFFFF;
+			uint64_t LastFramePos	= *(uint64_t*)buffer.get() & 0xFFFFFFFFFF;
 			uint64_t LastFrameSize	= *(uint32_t*)&buffer[4] >> 8;
 
 			m_endpos				= LastFramePos + LastFrameSize;
 		}
-
-		SAFE_DELETE_ARRAY(buffer);
 	}
 
 	if (!bLastFrame) {
