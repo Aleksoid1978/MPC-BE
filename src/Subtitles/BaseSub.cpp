@@ -23,7 +23,6 @@
 
 CBaseSub::CBaseSub(SUBTITLE_TYPE nType)
 	: m_nType(nType)
-	, m_bResizedRender(FALSE)
 {
 }
 

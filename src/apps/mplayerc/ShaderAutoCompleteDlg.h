@@ -28,7 +28,7 @@
 class CShaderAutoCompleteDlg : public CResizableDialog
 {
 	TOOLINFOW m_ti = { sizeof(TOOLINFOW), TTF_ABSOLUTE|TTF_TRACK };
-	HWND m_hToolTipWnd;
+	HWND m_hToolTipWnd = NULL;
 	WCHAR m_text[1024];
 
 public:

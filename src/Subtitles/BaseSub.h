@@ -51,7 +51,7 @@ protected :
 	SUBTITLE_TYPE			m_nType;
 
 	// PGS/DVB
-	BOOL					m_bResizedRender;
+	BOOL					m_bResizedRender = FALSE;
 	SubPicDesc				m_spd;
 	std::unique_ptr<BYTE[]>	m_pTempSpdBuff;
 
@@ -60,7 +60,7 @@ protected :
 
 	ColorConvert::ColorSpace	colorSpace = {};
 	ColorConvert::ConvertType	convertType = {};
-	ColorConvert::Converter		m_conv;
+	ColorConvert::Converter		m_conv = {};
 
 	bool m_bForced = false;
 };
