@@ -119,7 +119,7 @@ HRESULT CDVRSplitterFilter::CreateOutputs(IAsyncReader* pAsyncReader)
 	}
 	m_pFile->SetBreakHandle(GetRequestHandle());
 
-	BYTE buf[28] = {};
+	alignas(4) BYTE buf[28] = {};
 	if (FAILED(m_pFile->ByteRead(buf, sizeof(buf)))) {
 		m_pFile.reset();
 		return E_FAIL;

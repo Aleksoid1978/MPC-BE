@@ -350,7 +350,7 @@ STDMETHODIMP_(bool) CFrankyAllocatorPresenter::GetFlip()
 
 STDMETHODIMP_(SIZE) CFrankyAllocatorPresenter::GetVideoSize()
 {
-	SIZE size = {};
+	alignas(8) SIZE size = {};
 	if (CComQIPtr<IExFilterConfig> pIExFilterConfig = m_pFrankyRenderer.p) {
 		static_assert(sizeof(__int64) == sizeof(size));
 		if (SUCCEEDED(pIExFilterConfig->Flt_GetInt64("originalVideoSize", (__int64*)&size))) {

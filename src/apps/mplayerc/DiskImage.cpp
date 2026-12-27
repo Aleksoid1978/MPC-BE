@@ -1,5 +1,5 @@
 /*
- * (C) 2014-2025 see Authors.txt
+ * (C) 2014-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -293,7 +293,7 @@ WCHAR CDiskImage::MountWin8(LPCWSTR pathName)
 
 							if (volumeHandle != INVALID_HANDLE_VALUE) {
 								PSTORAGE_DEVICE_DESCRIPTOR	devDesc = {0};
-								char						outBuf[512] = {0};
+								alignas(4) char				outBuf[512] = {0};
 								STORAGE_PROPERTY_QUERY		query;
 
 								memset(&query, 0, sizeof(STORAGE_PROPERTY_QUERY));

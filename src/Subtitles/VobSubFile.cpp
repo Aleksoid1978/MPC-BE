@@ -1,6 +1,6 @@
 /*
  * (C) 2003-2006 Gabest
- * (C) 2006-2025 see Authors.txt
+ * (C) 2006-2026 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -652,7 +652,7 @@ bool CVobSubFile::ReadIdx(CString fn, int& ver)
 			}
 			str = str.Mid(i + (int)wcslen(L"colors:"));
 
-			RGBQUAD pal[4];
+			alignas(4) RGBQUAD pal[4];
 			if (swscanf_s(str, L"%x,%x,%x,%x", (uint32_t*)&pal[0], (uint32_t*)&pal[1], (uint32_t*)&pal[2], (uint32_t*)&pal[3]) != 4) {
 				bError = true;
 				continue;
@@ -765,7 +765,7 @@ bool CVobSubFile::ReadSub(CString fn)
 	m_sub.SeekToBegin();
 
 	int len;
-	BYTE buff[2048];
+	alignas(4) BYTE buff[2048];
 	try {
 		while ((len = f.Read(buff, sizeof(buff))) > 0 && GETU32(buff) == 0xba010000) {
 			m_sub.Write(buff, len);
@@ -1099,7 +1099,7 @@ bool CVobSubFile::WriteSub(CString fn)
 	m_sub.SeekToBegin();
 
 	int len;
-	BYTE buff[2048];
+	alignas(4) BYTE buff[2048];
 	while ((len = m_sub.Read(buff, sizeof(buff))) > 0 && GETU32(buff) == 0xba010000) {
 		f.Write(buff, len);
 	}
@@ -2413,7 +2413,7 @@ void CVobSubStream::Open(CString name, BYTE* pData, int len)
 				if (colors.RemoveHead() == L"colors") {
 					Explode(colors.RemoveHead(), colors, L',', 4);
 
-					RGBQUAD pal[4];
+					alignas(4) RGBQUAD pal[4];
 					for (size_t i = 0; i < 4 && colors.GetCount(); i++) {
 						GETU32(&pal[i]) = wcstol(colors.RemoveHead(), nullptr, 16);
 					}

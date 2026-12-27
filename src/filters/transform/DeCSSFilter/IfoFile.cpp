@@ -509,7 +509,7 @@ bool CIfoFile::OpenVOB(CVobFile* vobfile)
 
 	if (m_bAOB) {
 		size_t i = 0;
-		BYTE data[2048];
+		alignas(4) BYTE data[2048];
 		int first_substreamID = 0;
 		int first_channelgroup = 0;
 

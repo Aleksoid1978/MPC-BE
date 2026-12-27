@@ -64,7 +64,7 @@ HRESULT CMpegSplitterFile::Init(IAsyncReader* pAsyncReader)
 		}
 	}
 
-	BYTE data[16];
+	alignas(4) BYTE data[16];
 	Seek(0);
 	if (ByteRead(data, sizeof(data)) != S_OK) {
 		return E_FAIL;

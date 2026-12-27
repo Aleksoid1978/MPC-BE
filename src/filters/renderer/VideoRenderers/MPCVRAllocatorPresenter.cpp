@@ -350,7 +350,7 @@ STDMETHODIMP_(bool) CMPCVRAllocatorPresenter::GetFlip()
 
 STDMETHODIMP_(SIZE) CMPCVRAllocatorPresenter::GetVideoSize()
 {
-	SIZE size = {};
+	alignas(8) SIZE size = {};
 	if (CComQIPtr<IExFilterConfig> pIExFilterConfig = m_pMPCVR.p) {
 		static_assert(sizeof(__int64) == sizeof(size));
 		if (SUCCEEDED(pIExFilterConfig->Flt_GetInt64("originalVideoSize", (__int64*)&size))) {

@@ -201,7 +201,7 @@ HRESULT CRawVideoSplitterFilter::CreateOutputs(IAsyncReader* pAsyncReader)
 	}
 	m_pFile->SetBreakHandle(GetRequestHandle());
 
-	BYTE buf[256] = {0};
+	alignas(4) BYTE buf[256] = {0};
 	if (FAILED(m_pFile->ByteRead(buf, 255))) {
 		return E_FAIL;
 	}

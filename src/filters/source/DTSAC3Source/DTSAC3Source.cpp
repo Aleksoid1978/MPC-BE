@@ -187,7 +187,7 @@ CDTSAC3Stream::CDTSAC3Stream(const WCHAR* wfn, CSource* pParent, HRESULT* phr)
 			break;
 		}
 
-		BYTE data[8];
+		alignas(8) BYTE data[8];
 		if (m_file.Read(&data, sizeof(data)) != sizeof(data)) {
 			break;
 		}
@@ -259,7 +259,7 @@ CDTSAC3Stream::CDTSAC3Stream(const WCHAR* wfn, CSource* pParent, HRESULT* phr)
 		}
 
 		m_file.Seek(m_dataStart, CFile::begin);
-		BYTE buf[256] = { 0 };
+		alignas(4) BYTE buf[256] = { 0 };
 		if (m_file.Read(&buf, std::size(buf)) != std::size(buf)) {
 			break;
 		}
