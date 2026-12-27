@@ -177,8 +177,6 @@ namespace DSObjects
 
 		// Final pass
 		bool							m_bFinalPass = false;
-		const unsigned					m_Lut3DSize = 64; // 64x64x64 LUT is enough for high-quality color management
-		const unsigned					m_Lut3DEntryCount = 64 * 64 * 64;
 		CComPtr<IDirect3DVolumeTexture9> m_pLut3DTexture;
 		CComPtr<IDirect3DTexture9>		m_pDitherTexture;
 		CComPtr<IDirect3DPixelShader9>	m_pFinalPixelShader;

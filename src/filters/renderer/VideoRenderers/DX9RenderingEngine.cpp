@@ -31,6 +31,9 @@
 
 #define RELEASE_PTR_ARRAY(a) for (auto& item : a) { item.Release(); }
 
+constexpr unsigned g_Lut3DSize = 64; // 64x64x64 LUT is enough for high-quality color management
+constexpr unsigned g_Lut3DEntryCount = g_Lut3DSize * g_Lut3DSize * g_Lut3DSize;
+
 #pragma pack(push, 1)
 template<unsigned texcoords>
 struct MYD3DVERTEX {
@@ -1568,7 +1571,7 @@ HRESULT CDX9RenderingEngine::InitFinalPass()
 		if (SUCCEEDED(hr)) {
 			// Create the 3D LUT texture
 			hr = m_pDevice9Ex->CreateVolumeTexture(
-				m_Lut3DSize, m_Lut3DSize, m_Lut3DSize,
+				g_Lut3DSize, g_Lut3DSize, g_Lut3DSize,
 				1, D3DUSAGE_DYNAMIC,
 				D3DFMT_A16B16G16R16F,
 				D3DPOOL_DEFAULT,
@@ -1580,13 +1583,13 @@ HRESULT CDX9RenderingEngine::InitFinalPass()
 		std::unique_ptr<DirectX::PackedVector::HALF[]> lut3DFloat16;
 
 		if (SUCCEEDED(hr)) {
-			lut3DFloat32 = std::make_unique<float[]>(m_Lut3DEntryCount * 3);
+			lut3DFloat32 = std::make_unique<float[]>(g_Lut3DEntryCount * 3);
 			hr = CreateIccProfileLut(iccProfilePath.GetBuffer(), lut3DFloat32.get());
 		}
 
 		if (SUCCEEDED(hr)) {
-			lut3DFloat16 = std::make_unique<DirectX::PackedVector::HALF[]>(m_Lut3DEntryCount * 3);
-			DirectX::PackedVector::XMConvertFloatToHalfStream(lut3DFloat16.get(), sizeof(lut3DFloat16[0]), lut3DFloat32.get(), sizeof(lut3DFloat32[0]), m_Lut3DEntryCount * 3);
+			lut3DFloat16 = std::make_unique<DirectX::PackedVector::HALF[]>(g_Lut3DEntryCount * 3);
+			DirectX::PackedVector::XMConvertFloatToHalfStream(lut3DFloat16.get(), sizeof(lut3DFloat16[0]), lut3DFloat32.get(), sizeof(lut3DFloat32[0]), g_Lut3DEntryCount * 3);
 			DirectX::PackedVector::HALF oneFloat16 = DirectX::PackedVector::XMConvertFloatToHalf(1.0f);
 
 			D3DLOCKED_BOX lockedBox;
@@ -1594,13 +1597,13 @@ HRESULT CDX9RenderingEngine::InitFinalPass()
 			if (SUCCEEDED(hr)) {
 				DirectX::PackedVector::HALF* lut3DFloat16Iterator = lut3DFloat16.get();
 				char* outputSliceIterator = static_cast<char*>(lockedBox.pBits);
-				for (unsigned b = 0; b < m_Lut3DSize; b++) {
+				for (unsigned b = 0; b < g_Lut3DSize; b++) {
 					char* outputRowIterator = outputSliceIterator;
 
-					for (unsigned g = 0; g < m_Lut3DSize; g++) {
+					for (unsigned g = 0; g < g_Lut3DSize; g++) {
 						DirectX::PackedVector::HALF* outputIterator = reinterpret_cast<DirectX::PackedVector::HALF*>(outputRowIterator);
 
-						for (unsigned r = 0; r < m_Lut3DSize; r++) {
+						for (unsigned r = 0; r < g_Lut3DSize; r++) {
 							// R, G, B
 							for (int i = 0; i < 3; i++) {
 								*outputIterator++ = *lut3DFloat16Iterator++;
@@ -1639,7 +1642,7 @@ HRESULT CDX9RenderingEngine::InitFinalPass()
 	ShaderMacros[i++] = { "QUANTIZATION", m_DisplayFmt == D3DFMT_A2R10G10B10 ? "1023.0" : "255.0" }; // 10-bit or 8-bit
 	ShaderMacros[i++] = { "LUT3D_ENABLED", m_bColorManagement ? "1" : "0" };
 	static char lut3DSizeStr[8];
-	sprintf_s(lut3DSizeStr, "%u", m_Lut3DSize);
+	sprintf_s(lut3DSizeStr, "%u", g_Lut3DSize);
 	ShaderMacros[i++] = { "LUT3D_SIZE", lut3DSizeStr };
 	ShaderMacros[i++] = { "DITHER_ENABLED", m_bDither ? "1" : "0" };
 
@@ -1850,27 +1853,27 @@ HRESULT CDX9RenderingEngine::CreateIccProfileLut(wchar_t* profilePath, float* lu
 		return E_FAIL;
 	}
 
-	auto lut3DOutput = std::make_unique<uint16_t[]>(m_Lut3DEntryCount * 3);
-	auto lut3DInput  = std::make_unique<uint16_t[]>(m_Lut3DEntryCount * 3);
+	auto lut3DOutput = std::make_unique<uint16_t[]>(g_Lut3DEntryCount * 3);
+	auto lut3DInput  = std::make_unique<uint16_t[]>(g_Lut3DEntryCount * 3);
 
 	// Create the 3D LUT input
 	uint16_t* lut3DInputIterator = lut3DInput.get();
 
-	for (unsigned b = 0; b < m_Lut3DSize; b++) {
-		for (unsigned g = 0; g < m_Lut3DSize; g++) {
-			for (unsigned r = 0; r < m_Lut3DSize; r++) {
-				*lut3DInputIterator++ = r * 65535 / (m_Lut3DSize - 1);
-				*lut3DInputIterator++ = g * 65535 / (m_Lut3DSize - 1);
-				*lut3DInputIterator++ = b * 65535 / (m_Lut3DSize - 1);
+	for (unsigned b = 0; b < g_Lut3DSize; b++) {
+		for (unsigned g = 0; g < g_Lut3DSize; g++) {
+			for (unsigned r = 0; r < g_Lut3DSize; r++) {
+				*lut3DInputIterator++ = r * 65535 / (g_Lut3DSize - 1);
+				*lut3DInputIterator++ = g * 65535 / (g_Lut3DSize - 1);
+				*lut3DInputIterator++ = b * 65535 / (g_Lut3DSize - 1);
 			}
 		}
 	}
 
 	// Do the transform
-	cmsDoTransform(hTransform, lut3DInput.get(), lut3DOutput.get(), m_Lut3DEntryCount);
+	cmsDoTransform(hTransform, lut3DInput.get(), lut3DOutput.get(), g_Lut3DEntryCount);
 
 	// Convert the output to floating point
-	for (unsigned i = 0; i < m_Lut3DEntryCount * 3; i++) {
+	for (unsigned i = 0; i < g_Lut3DEntryCount * 3; i++) {
 		lut3D[i] = static_cast<float>(lut3DOutput[i]) * (1.0f / 65535.0f);
 	}
 
