@@ -10,7 +10,8 @@ Fixed opening of some files.
 Fixed reading of metadata. Added reading of the "COMMENT" field.
 
 AudioSplitter
-Fixed playback of APE files with ID3v2 tags at the beginning of the file.
+Fixed playback of APE files containing ID3v2 metadata at the beginning of the file.
+ID3v2 metadata at the beginning of a file can now be read for all supported formats.
 
 MpaDecFilter
 Fixed Opus playback after updating FFmpeg.
