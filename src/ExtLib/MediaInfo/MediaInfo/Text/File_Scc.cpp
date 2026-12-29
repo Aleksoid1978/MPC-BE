@@ -34,6 +34,7 @@ namespace MediaInfoLib
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+#if defined(MEDIAINFO_EIA608_YES)
 static unsigned char Char2Hex (unsigned char Char)
 {
          if (Char<='9' && Char>='0')
@@ -46,6 +47,7 @@ static unsigned char Char2Hex (unsigned char Char)
         Char =0;
     return Char;
 }
+#endif //defined(MEDIAINFO_EIA608_YES)
 
 //***************************************************************************
 // Constructor/Destructor
@@ -81,7 +83,7 @@ File_Scc::~File_Scc()
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_SEEK
-size_t File_Scc::Read_Buffer_Seek (size_t Method, int64u Value, int64u ID)
+size_t File_Scc::Read_Buffer_Seek (size_t /*Method*/, int64u /*Value*/, int64u /*ID*/)
 {
     GoTo(0);
     Open_Buffer_Unsynch();
@@ -124,8 +126,8 @@ void File_Scc::Streams_Finish()
             Fill(Stream_Text, StreamPos_Last, Text_ID, Parser->Retrieve(Stream_Text, Pos2, Text_ID), true);
             if (Pos2)
             {
-                Fill(Stream_Text, StreamPos_Last, Text_TimeCode_FirstFrame, Retrieve_Const(Stream_Text, 0, Text_TimeCode_FirstFrame));
-                Fill(Stream_Text, StreamPos_Last, Text_TimeCode_LastFrame, Retrieve_Const(Stream_Text, 0, Text_TimeCode_LastFrame));
+                Fill(Stream_Text, StreamPos_Last, Text_TimeCode_FirstFrame, Retrieve(Stream_Text, 0, Text_TimeCode_FirstFrame));
+                Fill(Stream_Text, StreamPos_Last, Text_TimeCode_LastFrame, Retrieve(Stream_Text, 0, Text_TimeCode_LastFrame));
             }
         }
     }
@@ -194,8 +196,10 @@ void File_Scc::FileHeader_Parse()
     Fill(Stream_General, 0, General_Format, "SCC");
 
     //Init
+    #if defined(MEDIAINFO_EIA608_YES)
     Parser=new File_Eia608();
     Open_Buffer_Init(Parser);
+    #endif //defined(MEDIAINFO_EIA608_YES)
 
     // Trying to detect frame rate
     vector<TimeCode> TimeCodes;
@@ -352,6 +356,7 @@ void File_Scc::Data_Parse()
     Get_String(11, TimeStamp,                                   "TimeStamp");
     TimeCode Temp(TimeStamp, FrameRate-1, TimeCode::FPS1001(FrameRate_Is1001));
     Frame_Count_NotParsedIncluded=Temp.ToFrames()-TimeCode_FirstFrame.ToFrames();
+    #if defined(MEDIAINFO_EIA608_YES)
     Parser->FrameInfo.DTS=Temp.ToMilliseconds()*1000000;
     Parser->FrameInfo.DUR=FrameDurationNanoSeconds;
     while (Element_Offset+5<=Element_Size)
@@ -365,6 +370,9 @@ void File_Scc::Data_Parse()
         Element_Offset+=5;
         Frame_Count_NotParsedIncluded=Parser->Frame_Count_NotParsedIncluded;
     }
+    #else //defined(MEDIAINFO_EIA608_YES)
+    Skip_XX(Element_Size-Element_Offset,                        "Data");
+    #endif //defined(MEDIAINFO_EIA608_YES)
 }
 
 //***************************************************************************

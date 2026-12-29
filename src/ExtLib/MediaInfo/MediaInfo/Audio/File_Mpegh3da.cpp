@@ -17,6 +17,48 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+#if defined(MEDIAINFO_MPEGH3DA_YES) || defined(MEDIAINFO_MPEGPS_YES) || defined(MEDIAINFO_MPEGTS_YES)
+//---------------------------------------------------------------------------
+
+//---------------------------------------------------------------------------
+#include "ZenLib/Ztring.h"
+#include <string>
+using namespace ZenLib;
+using namespace std;
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
+//---------------------------------------------------------------------------
+static const char* const Mpegh3da_Profile[]=
+{
+    "Main",
+    "High",
+    "LC",
+    "BL",
+};
+static size_t Mpegh3da_Profile_Size=sizeof(Mpegh3da_Profile)/sizeof(const char* const);
+extern string Mpegh3da_Profile_Get(int8u mpegh3daProfileLevelIndication)
+{
+    if (!mpegh3daProfileLevelIndication)
+        return string();
+    if (mpegh3daProfileLevelIndication>=5*Mpegh3da_Profile_Size)
+        return Ztring::ToZtring(mpegh3daProfileLevelIndication).To_UTF8(); // Raw value
+    return string(Mpegh3da_Profile[(mpegh3daProfileLevelIndication-1)/5])+"@L"+char('1'+((mpegh3daProfileLevelIndication-1)%5));
+}
+
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //...
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
 #if defined(MEDIAINFO_MPEGH3DA_YES)
 //---------------------------------------------------------------------------
 
@@ -55,24 +97,6 @@ extern string Aac_ChannelLayout_GetString(const vector<Aac_OutputChannel>& Outpu
 extern string Aac_ChannelMode_GetString(int8u ChannelLayout, bool IsMpegh3da=false);
 extern string Aac_ChannelMode_GetString(const vector<Aac_OutputChannel>& OutputChannels);
 extern string Aac_OutputChannelPosition_GetString(int8u OutputChannelPosition);
-
-//---------------------------------------------------------------------------
-static const char* const Mpegh3da_Profile[]=
-{
-    "Main",
-    "High",
-    "LC",
-    "BL",
-};
-static size_t Mpegh3da_Profile_Size=sizeof(Mpegh3da_Profile)/sizeof(const char* const);
-extern string Mpegh3da_Profile_Get(int8u mpegh3daProfileLevelIndication)
-{
-    if (!mpegh3daProfileLevelIndication)
-        return string();
-    if (mpegh3daProfileLevelIndication>=5*Mpegh3da_Profile_Size)
-        return Ztring::ToZtring(mpegh3daProfileLevelIndication).To_UTF8(); // Raw value
-    return string(Mpegh3da_Profile[(mpegh3daProfileLevelIndication-1)/5])+"@L"+char('1'+((mpegh3daProfileLevelIndication-1)%5));
-}
 
 //---------------------------------------------------------------------------
 static const char* const Mpegh3da_MHASPacketType[]=
@@ -145,6 +169,7 @@ static const char* const Mpegh3da_signalGroupType[]=
 static const size_t Mpegh3da_signalGroupType_Size=sizeof(Mpegh3da_signalGroupType)/sizeof(const char* const);
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* const Mpegh3da_marker_byte[]=
 {
     "",
@@ -152,6 +177,8 @@ static const char* const Mpegh3da_marker_byte[]=
     "Random access or Immediate playout marker",
     "Program boundary marker",
 };
+#endif //MEDIAINFO_TRACE
+#if MEDIAINFO_TRACE
 static const size_t Mpegh3da_marker_byte_Size=sizeof(Mpegh3da_marker_byte)/sizeof(const char* const);
 
 //---------------------------------------------------------------------------
@@ -162,8 +189,10 @@ static const char* const Mpegh3da_usacElementType[4]=
     "LFE",
     "EXT",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* const Mpegh3da_usacExtElementType[]=
 {
     "FILL",
@@ -181,9 +210,13 @@ static const char* const Mpegh3da_usacExtElementType[]=
     "HREP",
     "ENHANCED_OBJ_METADATA",
 };
+#endif //MEDIAINFO_TRACE
+#if MEDIAINFO_TRACE
 static const size_t Mpegh3da_usacExtElementType_Size=sizeof(Mpegh3da_usacExtElementType)/sizeof(const char* const);
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* const Mpegh3da_usacConfigExtType[]=
 {
     "FILL",
@@ -195,7 +228,10 @@ static const char* const Mpegh3da_usacConfigExtType[]=
     "SIG_GROUP_INFO",
     "COMPATIBLE_PROFILE_LEVEL_SET",
 };
+#endif //MEDIAINFO_TRACE
+#if MEDIAINFO_TRACE
 static const size_t Mpegh3da_usacConfigExtType_Size=sizeof(Mpegh3da_usacConfigExtType)/sizeof(const char* const);
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const size_t Mpegh3da_SpeakerInfo_Size=43;
@@ -296,7 +332,7 @@ void File_Mpegh3da::Streams_Fill()
         Fill(Stream_Audio, 0, "Label", *Label);
     Fill_SetOptions(Stream_Audio, 0, "Label", "N NTY");
     Ztring LabelString=Retrieve(Stream_Audio, 0, "Label");
-    const Ztring& Type=Retrieve_Const(Stream_Audio, 0, "Type");
+    const Ztring& Type=Retrieve(Stream_Audio, 0, "Type");
     if (!LabelString.empty() && !Type.empty())
     {
         if (!LabelString.empty())
@@ -612,10 +648,10 @@ void File_Mpegh3da::Streams_Fill()
         switch (E.Type)
         {
             case 0 : //Channels
-                    Summary+=Retrieve_Const(Stream_Audio, 0, (e+" Channel(s)/String").c_str()).To_UTF8();
+                    Summary+=Retrieve(Stream_Audio, 0, (e+" Channel(s)/String").c_str()).To_UTF8();
                     break;
             case 1 : // Objects
-                    Summary+=Retrieve_Const(Stream_Audio, 0, (e+" NumberOfObjects/String").c_str()).To_UTF8();
+                    Summary+=Retrieve(Stream_Audio, 0, (e+" NumberOfObjects/String").c_str()).To_UTF8();
                     break;
             default:
                     if (E.Type<Mpegh3da_signalGroupType_Size)
@@ -637,12 +673,6 @@ void File_Mpegh3da::Streams_Finish()
 //***************************************************************************
 // Buffer - Global
 //***************************************************************************
-
-//---------------------------------------------------------------------------
-void File_Mpegh3da::Read_Buffer_Init()
-{
-    File_Usac::Read_Buffer_Init();
-}
 
 //---------------------------------------------------------------------------
 void File_Mpegh3da::Read_Buffer_Continue()
@@ -714,7 +744,7 @@ void File_Mpegh3da::mpegh3daConfig()
 {
     Element_Begin1("mpegh3daConfig");
     BS_Begin();
-    int8u usacSamplingFrequencyIndex;
+    int8u usacSamplingFrequencyIndex, coreSbrFrameLengthIndex_Temp;
     Get_S1(8, mpegh3daProfileLevelIndication, "mpegh3daProfileLevelIndication"); Param_Info1(Mpegh3da_Profile_Get(mpegh3daProfileLevelIndication));
     Get_S1 (5, usacSamplingFrequencyIndex,                      "usacSamplingFrequencyIndex");
     if (usacSamplingFrequencyIndex==0x1f)
@@ -726,18 +756,27 @@ void File_Mpegh3da::mpegh3daConfig()
         else
             usacSamplingFrequency=0;
     }
-    Get_S1 (3, coreSbrFrameLengthIndex,                         "coreSbrFrameLengthIndex");
-    if (coreSbrFrameLengthIndex>=coreSbrFrameLengthIndex_Mapping_Size)
+    Get_S1 (3, coreSbrFrameLengthIndex_Temp,                    "coreSbrFrameLengthIndex");
+    if (coreSbrFrameLengthIndex_Temp>=coreSbrFrameLengthIndex_Mapping_Size)
     {
         Trusted_IsNot("Invalid frame length index");
         BS_End();
         Element_End0();
         return;
     }
+    coreSbrFrameLengthIndex=coreSbrFrameLengthIndex_Temp;
     Skip_SB(                                                    "cfg_reserved");
     Skip_SB(                                                    "receiverDelayCompensation");
+    referenceLayout=speaker_layout();
     SpeakerConfig3d(referenceLayout);
     FrameworkConfig3d();
+    // Not before SpeakerConfig3d(), which may fill the stream with the content of the previous configuration
+    mpegh3daCompatibleProfileLevelSet.clear();
+    for (size_t Pos=0; Pos<4; Pos++)
+    {
+        Mpegh3da_drcInstructionsUniDrc_Data[Pos].clear();
+        Mpegh3da_loudnessInfo_Data[Pos].clear();
+    }
     mpegh3daDecoderConfig();
     TEST_SB_SKIP(                                               "usacConfigExtensionPresent");
         mpegh3daConfigExtension();
@@ -913,7 +952,7 @@ void File_Mpegh3da::BufferInfo()
     if (mhas_buffer_fullness_present)
     {
         int32u mhas_buffer_fullness;
-        escapedValue(mhas_buffer_fullness, 15, 39, 71,          "mhas_buffer_fullness");
+        escapedValue(mhas_buffer_fullness, 15, 24, 32,          "mhas_buffer_fullness");
     }
     BS_End();
 }
@@ -925,6 +964,7 @@ void File_Mpegh3da::FrameworkConfig3d()
     numAudioObjects=0;
     numSAOCTransportChannels=0;
     numHOATransportChannels=0;
+    SignalGroups.clear();
 
     Element_Begin1("FrameworkConfig3d");
     Element_Begin1("Signals3d");
@@ -975,6 +1015,8 @@ void File_Mpegh3da::FrameworkConfig3d()
 void File_Mpegh3da::mpegh3daDecoderConfig()
 {
     Elements.clear();
+    numElements_SceCpe=0;
+    numElements_Cpe=0;
 
     Element_Begin1("mpegh3daDecoderConfig");
     escapedValue(numElements, 4, 8, 16,                         "numElements");
@@ -994,10 +1036,13 @@ void File_Mpegh3da::mpegh3daDecoderConfig()
         case ID_USAC_SCE:
             mpegh3daSingleChannelElementConfig(coreSbrFrameLengthIndex_Mapping[coreSbrFrameLengthIndex].sbrRatioIndex);
             Elements.push_back(usac_element(ID_USAC_SCE));
+            numElements_SceCpe++;
             break;
         case ID_USAC_CPE:
             mpegh3daChannelPairElementConfig(coreSbrFrameLengthIndex_Mapping[coreSbrFrameLengthIndex].sbrRatioIndex);
             Elements.push_back(usac_element(ID_USAC_CPE));
+            numElements_SceCpe++;
+            numElements_Cpe++;
             break;
         case ID_USAC_LFE:
             Elements.push_back(usac_element(ID_USAC_LFE));
@@ -1025,7 +1070,13 @@ void File_Mpegh3da::mpegh3daSingleChannelElementConfig(int8u sbrRatioIndex)
 //---------------------------------------------------------------------------
 void File_Mpegh3da::mpegh3daChannelPairElementConfig(int8u sbrRatioIndex)
 {
-    int32u nBits=floor(log2(numAudioChannels+numAudioObjects+numHOATransportChannels+numSAOCTransportChannels-1))+1;
+    int32u numSignals=numAudioChannels+numAudioObjects+numHOATransportChannels+numSAOCTransportChannels;
+    if (numSignals<2)
+    {
+        Trusted_IsNot("Channel pair element with less than 2 signals");
+        return;
+    }
+    int32u nBits=floor(log2(numSignals-1))+1;
     int8u stereoConfigIndex=0;
     int8u qceIndex;
     Element_Begin1("mpegh3daChannelPairElementConfig");
@@ -1177,7 +1228,7 @@ void File_Mpegh3da::mpegh3daUniDrcConfig()
     Get_S1 (7, C.baseChannelCount,                              "baseChannelCount");
     Element_End0();
     if (!drcCoefficientsUniDrcCount)
-        Fill(Stream_Audio, 0, "TEMP_drcCoefficientsUniDrcCount", drcCoefficientsUniDrcCount); //TEMP
+        Fill(Stream_Audio, 0, "TEMP_drcCoefficientsUniDrcCount", drcCoefficientsUniDrcCount, 10, true); //TEMP
 
     for (int8u Pos=0; Pos<drcCoefficientsUniDrcCount; Pos++)
         drcCoefficientsUniDrc(); // in File_USAC.cpp
@@ -1299,7 +1350,7 @@ void File_Mpegh3da::ObjectMetadataConfig()
 
     TEST_SB_SKIP("hasScreenRelativeObjects");
         size_t num_objects=num_objects_Get();
-        for (int16u Pos=0; Pos<num_objects; Pos++)
+        for (size_t Pos=0; Pos<num_objects; Pos++)
         {
             Skip_SB(                                            "isScreenRelativeObject");
         }
@@ -1398,11 +1449,10 @@ void File_Mpegh3da::MCTConfig()
 void File_Mpegh3da::TccConfig()
 {
     Element_Begin1("TccConfig");
-    for(int32u Pos=0; Pos<numElements; Pos++)
-    {
-        if(Elements.size()>Pos && (Elements[Pos].Type==ID_USAC_SCE || Elements[Pos].Type==ID_USAC_CPE))
-            Skip_S1(2,                                       "tccMode");
-    }
+    int32u tccMode_Count=numElements_SceCpe;
+    Loop_CheckValue_BS(tccMode_Count, 2, "tccMode");
+    for(int32u Pos=0; Pos<tccMode_Count; Pos++)
+        Skip_S1(2,                                              "tccMode");
     Element_End0();
 }
 
@@ -1426,7 +1476,7 @@ void File_Mpegh3da::EnhancedObjectMetadataConfig()
     TEST_SB_END();
 
     size_t num_objects=num_objects_Get();
-    for (int8u Pos=0; Pos<num_objects; Pos++)
+    for (size_t Pos=0; Pos<num_objects; Pos++)
     {
         TEST_SB_SKIP(                                           "hasDivergence");
             Skip_S1(6,                                          "divergenceAzimuthRange");
@@ -1461,7 +1511,7 @@ void File_Mpegh3da::mpegh3daConfigExtension()
         }
 
         size_t Remain_Before=BS->Remain();
-        switch ((UsacConfigExtType)usacConfigExtType)
+        switch (usacConfigExtType) // Not cast to UsacConfigExtType, values above 7 are out of its range
         {
         case ID_CONFIG_EXT_FILL:
             while (usacConfigExtLength)
@@ -1514,7 +1564,7 @@ void File_Mpegh3da::mpegh3daConfigExtension()
 void File_Mpegh3da::SignalGroupInformation()
 {
     Element_Begin1("SignalGroupInformation");
-    for (int8u Pos=0; Pos<bsNumSignalGroups+1; Pos++)
+    for (int8u Pos=0; Pos<bsNumSignalGroups; Pos++)
     {
         Skip_S1(3,                                              "groupPriority");
         Skip_SB(                                                "fixedPosition");
@@ -1550,18 +1600,16 @@ void File_Mpegh3da::ICGConfig()
 {
     Element_Begin1("ICGConfig");
     TEST_SB_SKIP(                                               "ICPresent");
-        for (int32u Pos=0; Pos<numElements; Pos++)
-        {
-            if (Elements.size()>Pos && Elements[Pos].Type==ID_USAC_CPE)
-                Skip_SB(                                        "ICinCPE");
-        }
+        int32u ICinCPE_Count=numElements_Cpe;
+        Loop_CheckValue_BS(ICinCPE_Count, 1, "ICinCPE");
+        for (int32u Pos=0; Pos<ICinCPE_Count; Pos++)
+            Skip_SB(                                            "ICinCPE");
 
         TEST_SB_SKIP(                                           "ICGPreAppliedPresent");
-            for (int32u Pos=0; Pos<numElements; Pos++)
-            {
-                if (Elements.size()>Pos && Elements[Pos].Type==ID_USAC_CPE)
-                    Skip_SB(                                     "ICGPreAppliedCPE");
-            }
+            int32u ICGPreAppliedCPE_Count=numElements_Cpe;
+            Loop_CheckValue_BS(ICGPreAppliedCPE_Count, 1, "ICGPreAppliedCPE");
+            for (int32u Pos=0; Pos<ICGPreAppliedCPE_Count; Pos++)
+                Skip_SB(                                        "ICGPreAppliedCPE");
         TEST_SB_END();
     TEST_SB_END();
     Element_End0();
@@ -1791,7 +1839,7 @@ void File_Mpegh3da::mae_Description(MaeDataType type)
     for (int8u Pos=0; Pos<mae_bsNumDescriptionBlocks; Pos++)
     {
         Element_Begin1("mae_descriptionGroup");
-        int8u ID;
+        int8u ID=(int8u)-1;
         switch (type)
         {
             case ID_MAE_GROUP_DESCRIPTION:
@@ -2102,10 +2150,7 @@ void File_Mpegh3da::mhaC()
 //---------------------------------------------------------------------------
 size_t File_Mpegh3da::num_objects_Get()
 {
-    size_t num_signals_InElements=0;
-    for (size_t i=0; i<Elements.size(); i++)
-        if (Elements[i].Type==ID_USAC_SCE || Elements[i].Type==ID_USAC_CPE)
-            num_signals_InElements++;
+    size_t num_signals_InElements=numElements_SceCpe;
     size_t num_signals_InSignals=0;
     for (size_t i=0; i<SignalGroups.size(); i++)
     {

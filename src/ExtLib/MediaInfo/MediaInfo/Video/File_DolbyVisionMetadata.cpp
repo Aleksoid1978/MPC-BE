@@ -22,8 +22,9 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Video/File_DolbyVisionMetadata.h"
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <limits>
@@ -37,6 +38,9 @@ using namespace tinyxml2;
 
 namespace MediaInfoLib
 {
+
+//---------------------------------------------------------------------------
+extern bool DolbyVision_Conformance();
 
 //***************************************************************************
 // Utils
@@ -101,6 +105,82 @@ static std::vector<float64> Values_Get(const char* Text)
         Text = End;
     }
     return Values;
+}
+
+//---------------------------------------------------------------------------
+// Integer value, clamped to the range of the type
+template<typename T> static T Value_Integer(float64 Value)
+{
+    if (!(Value > 0)) // Also NaN
+        return 0;
+    if (Value >= (float64)std::numeric_limits<T>::max())
+        return std::numeric_limits<T>::max();
+    return (T)Value;
+}
+
+//---------------------------------------------------------------------------
+// Names of the gamuts and transfer functions as in the names of the predefined displays (e.g. "100-nit, BT.709, BT.1886, Full")
+static const char* Gamut_Name(const char* Name)
+{
+    static const struct { const char* Name; const char* Display; } Names[] =
+    {
+        { "bt709"   , "BT.709" },
+        { "p3d65"   , "P3, D65" },
+        { "p3d60"   , "P3, D60" },
+        { "p3dci"   , "P3-DCI" },
+        { "bt2020"  , "BT.2020" },
+        { "dolbywcg", "Dolby WCG" },
+        { "xyz"     , "XYZ" },
+    };
+    for (const auto& Item : Names)
+        if (!strcmp(Item.Name, Name))
+            return Item.Display;
+    return Name;
+}
+static const char* Transfer_Name(const char* Name)
+{
+    static const struct { const char* Name; const char* Display; } Names[] =
+    {
+        { "pq"      , "ST.2084" },
+        { "bt1886"  , "BT.1886" },
+        { "dcigamma", "DCI Gamma" },
+        { "hlg"     , "HLG" },
+        { "gamma"   , "Gamma" },
+        { "linear"  , "Linear" },
+    };
+    for (const auto& Item : Names)
+        if (!strcmp(Item.Name, Name))
+            return Item.Display;
+    return Name;
+}
+
+//---------------------------------------------------------------------------
+// Time variant values (version 6.x), listed once each
+static void Value_Add(Ztring& List, const Ztring& Value)
+{
+    if (Value.empty())
+        return;
+    if (List.empty())
+    {
+        List = Value;
+        return;
+    }
+    ZtringList Values;
+    Values.Separator_Set(0, __T(" / "));
+    Values.Write(List);
+    if (Values.Find(Value) == Error)
+        List += __T(" / ") + Value;
+}
+
+//---------------------------------------------------------------------------
+// Level 254 CMVersion of the XML: algorithm version number then trim version number (e.g. "4 1"), the algorithm version as the CM version inferred from an RPU ("4.0")
+static void CMVersion_Get(const std::vector<float64>& Values, Ztring& CMVersion, Ztring& TrimVersion)
+{
+    if (Values.size() != 2)
+        return;
+    auto Algo = Value_Integer<int64u>(Values[0]);
+    CMVersion = Algo == 4 ? Ztring(__T("4.0")) : (Algo == 2 ? Ztring(__T("2.9")) : Ztring::ToZtring(Algo));
+    TrimVersion = Ztring::ToZtring(Value_Integer<int64u>(Values[1]));
 }
 
 //---------------------------------------------------------------------------
@@ -183,7 +263,8 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
         Fill(Stream_Video, 0, Video_HDR_Format, "Dolby Vision Metadata");
         Stream_Prepare(Stream_Other);
         Fill(Stream_Other, 0, Other_Format, "Dolby Vision MDF");
-        Fill_Conformance("DolbyVision XML", "XML is malformed (line " + std::to_string(document.ErrorLineNum()) + ')', {}, Conformance_Error, Stream_Video, 0);
+        if (DolbyVision_Conformance())
+            Fill_Conformance(conformance::DolbyVision_XML_Malformed, {{"line", document.ErrorLineNum()}}, {}, Stream_Video, 0);
         Element_Offset=File_Size;
         return true;
     }
@@ -321,24 +402,74 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
 
     Accept("DolbyVisionMetadata");
     Fill(Stream_General, 0, General_Format, "Dolby Vision Metadata");
-    Stream_Prepare(Stream_Video);
-    Fill(Stream_Video, 0, Video_HDR_Format, "Dolby Vision Metadata");
-    Stream_Prepare(Stream_Other);
+    const auto HasSchema_Requested = DolbyVision_Conformance(); // Conformance only with the DolbyVision profile for the moment
+    const auto HasSchema = HasSchema_Requested && Conformance_Schema(Root, Version);
+
+    // Tracks, a video stream and an other stream per track (MDF may have several outputs, each one with several tracks)
+    std::vector<std::pair<XMLElement*, XMLElement*>> Output_Tracks; // Output, track
+    size_t Outputs_Count = 0;
+    for (XMLElement* Output = MDF_Output; Output; Output = Next(Output, "Output"))
+    {
+        Outputs_Count++;
+        if (XMLElement* Video = Child(Output, "Video"))
+            for (XMLElement* Track = Child(Video, "Track"); Track; Track = Next(Track, "Track"))
+                Output_Tracks.emplace_back(Output, Track);
+    }
+    if (Output_Tracks.empty())
+        Output_Tracks.emplace_back(MDF_Output, MasterElements[1]);
+    for (size_t Track_Pos = 0; Track_Pos < Output_Tracks.size(); Track_Pos++)
+    {
+    MDF_Output = Output_Tracks[Track_Pos].first;
+    MasterElements[1] = Output_Tracks[Track_Pos].second;
+    auto Video_Pos = Stream_Prepare(Stream_Video);
+    Fill(Stream_Video, Video_Pos, Video_HDR_Format, "Dolby Vision Metadata");
+    auto Other_Pos = Stream_Prepare(Stream_Other);
     if (Format)
-        Fill(Stream_Other, 0, Other_Format, Format);
+        Fill(Stream_Other, Other_Pos, Other_Format, Format);
     if (!Version.empty())
-        Fill(Stream_Video, 0, Video_HDR_Format_Version, Version);
+        Fill(Stream_Video, Video_Pos, Video_HDR_Format_Version, Version);
     if (AspectRatio)
-        Fill(Stream_Video, 0, Video_DisplayAspectRatio, AspectRatio);
+        Fill(Stream_Video, Video_Pos, Video_DisplayAspectRatio, AspectRatio);
+
+    // Color space of the color encoding, only for a standalone file as embedded metadata may not describe the video essence (e.g. RGB mastering of YUV video)
+    const auto ColorSpace_Fill = [&](const char* Name)
+    {
+        if (IsSub || !Name)
+            return;
+        static const struct
+        {
+            const char* Name;
+            const char* ColorSpace;
+            const char* matrix_coefficients;
+        } ColorSpaces[] =
+        {
+            { "rgb"         , "RGB", "Identity" },
+            { "xyz"         , "XYZ", nullptr },
+            { "ycbcr_bt709" , "YUV", "BT.709" },
+            { "ycbcr_bt2020", "YUV", "BT.2020 non-constant" },
+            { "ycbcr_native", "YUV", nullptr },
+            { "yuv"         , "YUV", nullptr },
+        };
+        for (const auto& ColorSpace : ColorSpaces)
+            if (!strcmp(ColorSpace.Name, Name))
+            {
+                Fill(Stream_Video, Video_Pos, Video_ColorSpace, ColorSpace.ColorSpace);
+                if (ColorSpace.matrix_coefficients)
+                    Fill(Stream_Video, Video_Pos, Video_matrix_coefficients, ColorSpace.matrix_coefficients);
+                return;
+            }
+        Fill(Stream_Video, Video_Pos, Video_ColorSpace, Name);
+    };
 
     // Dolby Vision metadata, displayed the same way as the metadata from the RPU
     DV_RPU DV;
-    int8u TargetDisplay_WithoutID = 255;
+    int32u TargetDisplay_WithoutID = (int32u)-1;
     auto TargetDisplay_Fill = [&](XMLElement* TargetDisplay)
     {
+        // Definition of a target display, referenced by the trims with its ID
+        DV_RPU::display Display{};
         const char* Name = TargetDisplay->Attribute("name");
         const char* ID = TargetDisplay->Attribute("id");
-        float64 PeakBrightness = 0, MinimumBrightness = 0;
         for (XMLElement* TargetDisplay_Item = TargetDisplay->FirstChildElement(); TargetDisplay_Item; TargetDisplay_Item = TargetDisplay_Item->NextSiblingElement())
         {
             const char* Text = TargetDisplay_Item->GetText();
@@ -349,18 +480,17 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
             if (Is(TargetDisplay_Item, "ID"))
                 ID = Text;
             if (Is(TargetDisplay_Item, "PeakBrightness"))
-                PeakBrightness = atof(Text);
+                Display.Luminance_Max = atof(Text);
             if (Is(TargetDisplay_Item, "MinimumBrightness"))
-                MinimumBrightness = atof(Text);
+                Display.Luminance_Min = atof(Text);
         }
-        int8u Index = ID ? (int8u)atoi(ID) : TargetDisplay_WithoutID--;
-        if (find(DV.L8_target_display_index.begin(), DV.L8_target_display_index.end(), Index) != DV.L8_target_display_index.end())
-            return;
-        DV.L8_target_display_index.push_back(Index);
+        Display.ID = ID ? Ztring().From_UTF8(ID).To_int32u() : TargetDisplay_WithoutID--;
+        for (const auto& Item : DV.TargetDisplays)
+            if (Item.ID == Display.ID)
+                return;
         if (Name)
-            DV.TargetDisplay_Names.emplace_back(Index, Ztring().From_UTF8(Name));
-        if (PeakBrightness)
-            DV.L10.push_back({ Index, 0, DolbyVision_Nits_ToPQ12(PeakBrightness), DolbyVision_Nits_ToPQ12(MinimumBrightness) });
+            Display.Name.From_UTF8(Name);
+        DV.TargetDisplays.push_back(Display);
     };
     auto MasteringDisplay_Fill = [&](XMLElement* MasteringDisplay)
     {
@@ -420,6 +550,14 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
             const char* Text = Item->GetText();
             if (!Text)
                 continue;
+            if ((Level == 2 || Level == 8) && Is(Item, "TID"))
+            {
+                // Target of the trims, CM 2.9 (Level 2) or CM 4.0 (Level 8)
+                auto& TIDs = Level == 2 ? DV.L2_target_display_index : DV.L8_target_display_index;
+                auto TID = Ztring().From_UTF8(Text).To_int32u();
+                if (find(TIDs.begin(), TIDs.end(), TID) == TIDs.end())
+                    TIDs.push_back(TID);
+            }
             if (Level == 1 && IsWholeStream && Is(Item, "ImageCharacter"))
             {
                 auto Values = Values_Get(Text); // Minimum, average, maximum
@@ -485,11 +623,11 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
 
     if (IsV6 && Version_IsSupported(Version) && Is(Root, "DolbyLabsMDF"))
         DV.CMVersion.From_UTF8("4.0");
+    if (!Version.empty() && (MDF_Output || (!IsWholeStream && atoi(Version.c_str()) == 2))) // Version 2.x has no Level 254, also for the global or frame data
+        DV.CMVersion.From_UTF8(Version[0] == '2' ? "2.9" : "4.0");
     if (MDF_Output)
     {
-        if (!Version.empty())
-            DV.CMVersion.From_UTF8(Version[0] == '2' ? "2.9" : "4.0");
-        if (MDF_Revision_Last)
+        if (MDF_Revision_Last && !Track_Pos)
         {
             const char* CompanyName = nullptr;
             const char* Name = nullptr;
@@ -515,16 +653,22 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
             if (DateTime)
                 Fill(Stream_General, 0, General_Encoded_Date, DateTime);
         }
-        if (const char* Text = MDF_Output->Attribute("name"))
-            Fill(Stream_General, 0, General_Title, Text);
+        // Output name in the general stream if there is only one output, else in each video stream
+        const auto IsOutput_First = !Track_Pos || Output_Tracks[Track_Pos - 1].first != MDF_Output;
+        const auto Title_StreamKind = Outputs_Count > 1 ? Stream_Video : Stream_General;
+        const auto Title_StreamPos = Outputs_Count > 1 ? Video_Pos : 0;
+        const auto Title_Parameter = Outputs_Count > 1 ? (size_t)Video_Title : (size_t)General_Title;
+        if (Outputs_Count > 1 || IsOutput_First)
+            if (const char* Text = MDF_Output->Attribute("name"))
+                Fill(Title_StreamKind, Title_StreamPos, Title_Parameter, Text);
         for (XMLElement* Output_Item = MDF_Output->FirstChildElement(); Output_Item; Output_Item = Output_Item->NextSiblingElement())
         {
-            if (Is(Output_Item, "CompositionName"))
+            if (Is(Output_Item, "CompositionName") && (Outputs_Count > 1 || IsOutput_First))
             {
                 if (const char* Text = Output_Item->GetText())
-                    Fill(Stream_General, 0, General_Title, Text, Unlimited, true, true);
+                    Fill(Title_StreamKind, Title_StreamPos, Title_Parameter, Text, Unlimited, true, true);
             }
-            if (Is(Output_Item, "UniqueID"))
+            if (Is(Output_Item, "UniqueID") && Outputs_Count == 1 && IsOutput_First)
             {
                 if (const char* Text = Output_Item->GetText())
                     Fill(Stream_General, 0, General_UniqueID, Text);
@@ -533,21 +677,21 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
             {
                 if (const char* Text = Output_Item->GetText())
                     if (float32 TextF = Ztring().From_UTF8(Text).To_float32())
-                        Fill(Stream_Video, 0, Video_DisplayAspectRatio, TextF);
+                        Fill(Stream_Video, Video_Pos, Video_DisplayAspectRatio, TextF);
             }
             if (Is(Output_Item, "ImageAspectRatio"))
             {
                 if (const char* Text = Output_Item->GetText())
                     if (float32 TextF = Ztring().From_UTF8(Text).To_float32())
                     {
-                        Fill(Stream_Video, 0, Video_Active_DisplayAspectRatio, TextF);
+                        Fill(Stream_Video, Video_Pos, Video_Active_DisplayAspectRatio, TextF);
                         ImageAspectRatio_Default = TextF;
                     }
             }
         }
         if (MasterElements[1])
             if (const char* Text = MasterElements[1]->Attribute("name"))
-                Fill(Stream_Other, 0, Other_Title, Text);
+                Fill(Stream_Other, Other_Pos, Other_Title, Text);
     }
 
     int64u Shot_In = (int64u)-1, Shot_Out = 0;
@@ -559,6 +703,17 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
             Shot_In = In_Value;
         if (Shot_Out < In_Value + Duration_Value)
             Shot_Out = In_Value + Duration_Value;
+    };
+    const auto Shot_Levels_Parse = [&](XMLElement* Shot)
+    {
+        for (XMLElement* Shot_Item = Shot->FirstChildElement(); Shot_Item; Shot_Item = Shot_Item->NextSiblingElement())
+        {
+            if (Is(Shot_Item, "PluginNode"))
+                DynamicData_Parse(Shot_Item);
+            if (Is(Shot_Item, "Frame"))
+                if (XMLElement* PluginNode = Child(Shot_Item, "PluginNode"))
+                    DynamicData_Parse(PluginNode);
+        }
     };
     const auto Shot_Parse = [&](XMLElement* Shot)
     {
@@ -572,14 +727,7 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                 Shot_Add(Ztring().From_UTF8(In_Text).To_int64u(), Ztring().From_UTF8(Duration_Text).To_int64u());
         }
         Shot_HasL5 = false;
-        for (XMLElement* Shot_Item = Shot->FirstChildElement(); Shot_Item; Shot_Item = Shot_Item->NextSiblingElement())
-        {
-            if (Is(Shot_Item, "PluginNode"))
-                DynamicData_Parse(Shot_Item);
-            if (Is(Shot_Item, "Frame"))
-                if (XMLElement* PluginNode = Child(Shot_Item, "PluginNode"))
-                    DynamicData_Parse(PluginNode);
-        }
+        Shot_Levels_Parse(Shot);
         if (!Shot_HasL5)
             Shot_WithoutL5 = true;
     };
@@ -633,9 +781,58 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
         Mastering.Luminance[0] = (int32u)float64_int64s(List[0] * 10000);
         Mastering.Luminance[1] = (int32u)float64_int64s(List[1] * 10000);
     };
+    const auto Luminance_Values = [&](XMLElement* Luminance, DV_RPU::display& Display)
+    {
+        const char* Text = Luminance ? Luminance->GetText() : nullptr;
+        auto List = Values_Get(Text ? Text : ""); // Minimum, maximum
+        if (List.size() != 2)
+            return;
+        Display.Luminance_Min = List[0];
+        Display.Luminance_Max = List[1];
+    };
+    const auto Display_Add = [&](std::vector<DV_RPU::display>& Displays, XMLElement* Item, const char* Transfer_Default = nullptr)
+    {
+        // ID, gamut, luminance and transfer function of a display, named as the predefined displays
+        DV_RPU::display Display{};
+        if (XMLElement* ID = Child(Item, "ID"))
+            if (const char* Text = ID->GetText())
+                Display.ID = Ztring().From_UTF8(Text).To_int32u();
+        if (XMLElement* Gamut = Child(Item, "Gamut"))
+            if (const char* Name = Gamut->Attribute("name"))
+            {
+                if (strcmp(Name, "custom"))
+                    Display.Gamut.From_UTF8(Gamut_Name(Name));
+                else
+                {
+                    mastering_metadata_2086 Mastering;
+                    memset(&Mastering, 0xFF, sizeof(Mastering));
+                    Gamut_Get(Gamut, Mastering);
+                    Ztring luminance;
+                    Get_MasteringDisplayColorVolume(Display.Gamut, luminance, Mastering);
+                }
+            }
+        Luminance_Values(Child(Item, "Luminance"), Display);
+        if (XMLElement* Transfer = Child(Item, "Transfer"))
+            if (const char* Name = Transfer->Attribute("name"))
+            {
+                Display.Transfer.From_UTF8(Transfer_Name(Name));
+                if (!strcmp(Name, "gamma"))
+                {
+                    const char* Text = Transfer->GetText();
+                    auto List = Values_Get(Text ? Text : ""); // Gamma, then optional minimum and maximum
+                    if (!List.empty())
+                        Display.Transfer += __T(' ') + Ztring::ToZtring(List[0], 2);
+                }
+            }
+        if (Display.Transfer.empty() && Transfer_Default)
+            Display.Transfer.From_UTF8(Transfer_Name(Transfer_Default));
+        if (find(Displays.begin(), Displays.end(), Display) == Displays.end())
+            Displays.push_back(Display);
+    };
     const auto Tracks_Parse = [&]()
     {
         float64 MaxCLL = 0, MaxFALL = 0;
+        Ztring CMVersion_L254, TrimVersion_L254;
         for (auto Track : Tracks)
         {
             if (XMLElement* UniversalData = Child(Track, "UniversalData"))
@@ -649,13 +846,15 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                     Ztring colour_primaries;
                     Get_MasteringDisplayColorVolume(colour_primaries, colour_primaries, Mastering); // Second part is not used
                     if (!colour_primaries.empty())
-                        Fill(Stream_Video, 0, Video_colour_primaries, colour_primaries);
+                        Fill(Stream_Video, Video_Pos, Video_colour_primaries, colour_primaries);
                     if (XMLElement* Transfer = Child(ColorEncoding, "Transfer"))
                         if (const char* Name = Transfer->Attribute("name"))
-                            Fill(Stream_Video, 0, Video_transfer_characteristics, !strcmp(Name, "pq") ? "PQ" : (!strcmp(Name, "hlg") ? "HLG" : Name));
+                            Fill(Stream_Video, Video_Pos, Video_transfer_characteristics, !strcmp(Name, "pq") ? "PQ" : (!strcmp(Name, "hlg") ? "HLG" : Name));
                     if (XMLElement* ColorRange = Child(ColorEncoding, "ColorRange"))
                         if (const char* Name = ColorRange->Attribute("name"))
-                            Fill(Stream_Video, 0, Video_colour_range, !strcmp(Name, "full") ? "Full" : (!strcmp(Name, "legal") ? "Limited" : Name));
+                            Fill(Stream_Video, Video_Pos, Video_colour_range, !strcmp(Name, "full") ? "Full" : (!strcmp(Name, "legal") ? "Limited" : Name));
+                    if (XMLElement* ColorSpace = Child(ColorEncoding, "ColorSpace"))
+                        ColorSpace_Fill(ColorSpace->Attribute("name"));
                 }
                 XMLElement* FrameRate = Child(UniversalData, "FrameRate");
                 if (FrameRate)
@@ -663,7 +862,7 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                     const char* Text = FrameRate->GetText();
                     auto List = Values_Get(Text ? Text : ""); // Numerator, denominator
                     if (List.size() == 2 && List[0] && List[1])
-                        Fill(Stream_Video, 0, Video_FrameRate, List[0] / List[1]);
+                        Fill(Stream_Video, Video_Pos, Video_FrameRate, List[0] / List[1]);
                 }
                 if (XMLElement* ShotList = Child(UniversalData, "ShotList"))
                 {
@@ -672,7 +871,7 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                         const char* Text = Shot->GetText();
                         auto List = Values_Get(Text ? Text : ""); // First frame, frame count
                         if (List.size() == 2)
-                            Shot_Add((int64u)List[0], (int64u)List[1]);
+                            Shot_Add(Value_Integer<int64u>(List[0]), Value_Integer<int64u>(List[1]));
                     }
                 }
             }
@@ -682,25 +881,77 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                 {
                     const char* Text = Item->GetText();
                     auto Values = Values_Get(Text ? Text : "");
-                    if (Is(Item, "MasteringDisplay") || Is(Item, "L0"))
+                    if (Is(Item, "MasteringDisplay"))
                     {
                         mastering_metadata_2086 Mastering;
                         memset(&Mastering, 0xFF, sizeof(Mastering));
                         Gamut_Get(Child(Item, "Gamut"), Mastering);
                         Luminance_Get(Child(Item, "Luminance"), Mastering);
                         MasteringDisplay_Values(Mastering);
-                        if (Is(Item, "MasteringDisplay"))
+                        if (XMLElement* Name = Child(Item, "Name"))
+                            if (const char* Name_Text = Name->GetText())
+                                Value_Add(DV.MasteringDisplay_Name, Ztring().From_UTF8(Name_Text));
+                        Ztring colour_primaries, luminance;
+                        Get_MasteringDisplayColorVolume(colour_primaries, luminance, Mastering);
+                        if (!colour_primaries.empty() && Retrieve_IsEmpty(Stream_Video, Video_Pos, Video_MasteringDisplay_ColorPrimaries))
+                            Fill(Stream_Video, Video_Pos, Video_MasteringDisplay_ColorPrimaries, colour_primaries);
+                        if (!luminance.empty() && Retrieve_IsEmpty(Stream_Video, Video_Pos, Video_MasteringDisplay_Luminance))
+                            Fill(Stream_Video, Video_Pos, Video_MasteringDisplay_Luminance, luminance);
+                    }
+                    if (Is(Item, "L0"))
+                    {
+                        // Intended color volume, with the names of the color primaries as the mastering display
+                        mastering_metadata_2086 Mastering;
+                        memset(&Mastering, 0xFF, sizeof(Mastering));
+                        Gamut_Get(Child(Item, "Gamut"), Mastering);
+                        DV_RPU::display Display{};
+                        Ztring luminance;
+                        Get_MasteringDisplayColorVolume(Display.Gamut, luminance, Mastering);
+                        Luminance_Values(Child(Item, "Luminance"), Display);
+                        if (find(DV.L0.begin(), DV.L0.end(), Display) == DV.L0.end())
+                            DV.L0.push_back(Display);
+                    }
+                    if (Is(Item, "CreationProfile"))
+                    {
+                        XMLElement* Name = Child(Item, "Name");
+                        XMLElement* VariantName = Child(Item, "VariantName");
+                        const char* Name_Text = Name ? Name->GetText() : nullptr;
+                        const char* VariantName_Text = VariantName ? VariantName->GetText() : nullptr;
+                        if (Name_Text)
                         {
-                            if (XMLElement* Name = Child(Item, "Name"))
-                                if (const char* Name_Text = Name->GetText())
-                                    DV.MasteringDisplay_Name.From_UTF8(Name_Text);
-                            Ztring colour_primaries, luminance;
-                            Get_MasteringDisplayColorVolume(colour_primaries, luminance, Mastering);
-                            if (!colour_primaries.empty() && Retrieve_Const(Stream_Video, 0, Video_MasteringDisplay_ColorPrimaries).empty())
-                                Fill(Stream_Video, 0, Video_MasteringDisplay_ColorPrimaries, colour_primaries);
-                            if (!luminance.empty() && Retrieve_Const(Stream_Video, 0, Video_MasteringDisplay_Luminance).empty())
-                                Fill(Stream_Video, 0, Video_MasteringDisplay_Luminance, luminance);
+                            Ztring CreationProfile;
+                            CreationProfile.From_UTF8(Name_Text);
+                            if (VariantName_Text)
+                                CreationProfile += __T(" - ") + Ztring().From_UTF8(VariantName_Text);
+                            if (find(DV.CreationProfiles.begin(), DV.CreationProfiles.end(), CreationProfile) == DV.CreationProfiles.end())
+                                DV.CreationProfiles.push_back(CreationProfile);
                         }
+                    }
+                    if (Is(Item, "SDRDefinition"))
+                    {
+                        if (Child(Item, "SDRDerivationNotAllowed"))
+                        {
+                            DV_RPU::display Display{};
+                            Display.Name = __T("SDR derivation not allowed");
+                            if (find(DV.SDRDefinitions.begin(), DV.SDRDefinitions.end(), Display) == DV.SDRDefinitions.end())
+                                DV.SDRDefinitions.push_back(Display);
+                        }
+                        else
+                            Display_Add(DV.SDRDefinitions, Item);
+                    }
+                    if (Is(Item, "AnchorTarget"))
+                        Display_Add(DV.AnchorTargets, Item);
+                    if (Is(Item, "CreativeEnvironment"))
+                    {
+                        std::pair<float64, float64> CreativeEnvironment(-1, -1); // Surround luminance PQ, step out of black PQ
+                        if (XMLElement* SurroundLuminancePQ = Child(Item, "SurroundLuminancePQ"))
+                            if (const char* Value = SurroundLuminancePQ->GetText())
+                                CreativeEnvironment.first = atof(Value);
+                        if (XMLElement* StepOutOfBlackPQ = Child(Item, "StepOutOfBlackPQ"))
+                            if (const char* Value = StepOutOfBlackPQ->GetText())
+                                CreativeEnvironment.second = atof(Value);
+                        if ((CreativeEnvironment.first >= 0 || CreativeEnvironment.second >= 0) && find(DV.CreativeEnvironments.begin(), DV.CreativeEnvironments.end(), CreativeEnvironment) == DV.CreativeEnvironments.end())
+                            DV.CreativeEnvironments.push_back(CreativeEnvironment);
                     }
                     if (Is(Item, "History"))
                     {
@@ -733,6 +984,18 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                         if (DV.L1_max_PQ < max_PQ)
                             DV.L1_max_PQ = max_PQ;
                     }
+                    if (Is(Item, "L2") || Is(Item, "L8"))
+                    {
+                        // Targets of the trims, CM 2.9 (Level 2) or CM 4.0 (Level 8)
+                        auto& TIDs = Is(Item, "L2") ? DV.L2_target_display_index : DV.L8_target_display_index;
+                        for (XMLElement* Trim = Child(Item, "Trim"); Trim; Trim = Next(Trim, "Trim"))
+                            if (const char* TID_Text = Trim->Attribute("t"))
+                            {
+                                auto TID = Ztring().From_UTF8(TID_Text).To_int32u();
+                                if (find(TIDs.begin(), TIDs.end(), TID) == TIDs.end())
+                                    TIDs.push_back(TID);
+                            }
+                    }
                     if (Is(Item, "L5") && Values.size() == 6 && Values[2] + Values[3] < Values[0] && Values[4] + Values[5] < Values[1])
                     {
                         // Canvas width and height (e.g. 1920 1080 or 1777780 1000000), then left, right, top, bottom offsets in the same unit
@@ -763,60 +1026,70 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                     }
                     if (Is(Item, "L10"))
                     {
+                        // Definitions of the target displays, referenced by the trims with their ID, PQ when the transfer function is not provided
                         for (XMLElement* Target = Child(Item, "Target"); Target; Target = Next(Target, "Target"))
-                        {
-                            XMLElement* ID = Child(Target, "ID");
-                            const char* ID_Text = ID ? ID->GetText() : nullptr;
-                            if (!ID_Text)
-                                continue;
-                            auto Index = (int8u)atoi(ID_Text);
-                            if (find(DV.L8_target_display_index.begin(), DV.L8_target_display_index.end(), Index) != DV.L8_target_display_index.end())
-                                continue;
-                            DV.L8_target_display_index.push_back(Index);
-                            mastering_metadata_2086 Mastering;
-                            memset(&Mastering, 0xFF, sizeof(Mastering));
-                            Luminance_Get(Child(Target, "Luminance"), Mastering);
-                            if (Mastering.Luminance[1] != (int32u)-1)
-                                DV.L10.push_back({ Index, 0, DolbyVision_Nits_ToPQ12(((float64)Mastering.Luminance[1]) / 10000), DolbyVision_Nits_ToPQ12(((float64)Mastering.Luminance[0]) / 10000) });
-                        }
+                            Display_Add(DV.TargetDisplays, Target, "pq");
                     }
                     if (Is(Item, "L11") && Values.size() == 2)
                     {
                         // Content type, intended white point
-                        DV_RPU::l11 L11{ (int8u)Values[0], (int8u)Values[1], (int8u)-1 };
+                        DV_RPU::l11 L11{ Value_Integer<int8u>(Values[0]), Value_Integer<int8u>(Values[1]), (int8u)-1 };
                         if (const char* UseInReferenceMode = Item->Attribute("useInReferenceMode"))
                             L11.reference_mode = (!strcmp(UseInReferenceMode, "true") || !strcmp(UseInReferenceMode, "1")) ? 1 : 0;
                         if (find(DV.L11.begin(), DV.L11.end(), L11) == DV.L11.end())
                             DV.L11.push_back(L11);
                     }
+                    if (Is(Item, "L11x") && !Values.empty())
+                    {
+                        // Translated value (as in the RPU), creation knob, reserved
+                        if (find(DV.L11x.begin(), DV.L11x.end(), Values[0]) == DV.L11x.end())
+                            DV.L11x.push_back(Values[0]);
+                    }
+                    if (Is(Item, "L15"))
+                        DV.L15_Present = true; // Dolby Vision 2
                     if (Is(Item, "L254") && Values.size() == 4)
                     {
-                        // DM mode, DM version, CM version
+                        // DM mode, DM version, CM version (algorithm version then trim version)
                         DV.L254_Present = true;
-                        DV.dm_mode = (int8u)Values[0];
-                        DV.dm_version_index = (int8u)Values[1];
-                        DV.CMVersion = Ztring::ToZtring((int64u)Values[2]) + __T('.') + Ztring::ToZtring((int64u)Values[3]);
+                        DV.dm_mode = Value_Integer<int8u>(Values[0]);
+                        DV.dm_version_index = Value_Integer<int8u>(Values[1]);
+                        Ztring CMVersion, TrimVersion;
+                        CMVersion_Get({ Values[2], Values[3] }, CMVersion, TrimVersion);
+                        Value_Add(CMVersion_L254, CMVersion);
+                        Value_Add(TrimVersion_L254, TrimVersion);
                     }
                 }
             }
         }
         if (MaxCLL)
-            Fill(Stream_Video, 0, Video_MaxCLL, MaxCLL, 0);
+            Fill(Stream_Video, Video_Pos, Video_MaxCLL, MaxCLL, 0);
         if (MaxFALL)
-            Fill(Stream_Video, 0, Video_MaxFALL, MaxFALL, 0);
+            Fill(Stream_Video, Video_Pos, Video_MaxFALL, MaxFALL, 0);
+        if (!CMVersion_L254.empty())
+            DV.CMVersion = CMVersion_L254;
+        if (!TrimVersion_L254.empty())
+            DV.TrimVersion = TrimVersion_L254;
     };
     for (auto MasterElement : MasterElements)
     {
     if (!MasterElement)
         continue;
-    if (IsWholeStream && Is(MasterElement, "DolbyVisionFrameData") && Child(MasterElement, "Record"))
-        Shot_Parse(MasterElement); // Version 2.x, the shot data is directly in the frame data
+    if (Is(MasterElement, "DolbyVisionFrameData") && Child(MasterElement, "Record"))
+    {
+        // Version 2.x, the shot data is directly in the frame data
+        if (IsWholeStream)
+            Shot_Parse(MasterElement);
+        else
+            Shot_Levels_Parse(MasterElement); // The levels of the frame, not the shot of a frame only
+    }
     for (XMLElement* DolbyVisionGlobalData_Item=MasterElement->FirstChildElement(); DolbyVisionGlobalData_Item; DolbyVisionGlobalData_Item=DolbyVisionGlobalData_Item->NextSiblingElement())
     {
         if (Is(DolbyVisionGlobalData_Item, "Shot"))
         {
-            if (IsWholeStream) // Not the shot of a frame only
+            if (IsWholeStream)
                 Shot_Parse(DolbyVisionGlobalData_Item);
+            else
+                Shot_Levels_Parse(DolbyVisionGlobalData_Item); // The levels of the frame, not the shot of a frame only
             continue;
         }
         if (Is(DolbyVisionGlobalData_Item, "ColorEncoding"))
@@ -829,7 +1102,7 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                 {
                     if (const char* Text = ColorEncoding_Item->GetText())
                     {
-                        Fill(Stream_Video, 0, Video_BitDepth, Text);
+                        Fill(Stream_Video, Video_Pos, Video_BitDepth, Text);
                     }
                 }
                 if (Is(ColorEncoding_Item, "ChromaFormat"))
@@ -839,36 +1112,27 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                         if (strlen(Text) == 3 && Text[0] >= '0' && Text[0] <= '9' && Text[1] >= '0' && Text[1] <= '9' && Text[2] >= '0' && Text[2] <= '9')
                         {
                             const char ChromaSubsampling[] = { Text[0], ':', Text[1], ':', Text[2], '\0' };
-                            Fill(Stream_Video, 0, Video_ChromaSubsampling, ChromaSubsampling);
+                            Fill(Stream_Video, Video_Pos, Video_ChromaSubsampling, ChromaSubsampling);
                         }
                         else
-                            Fill(Stream_Video, 0, Video_ChromaSubsampling, Text);
+                            Fill(Stream_Video, Video_Pos, Video_ChromaSubsampling, Text);
                     }
                 }
                 if (Is(ColorEncoding_Item, "CanvasAspectRatio"))
                 {
                     if (const char* Text = ColorEncoding_Item->GetText())
                         if (float32 TextF = Ztring().From_UTF8(Text).To_float32())
-                            Fill(Stream_Video, 0, Video_DisplayAspectRatio, TextF);
+                            Fill(Stream_Video, Video_Pos, Video_DisplayAspectRatio, TextF);
                 }
-                if (false) // Is(ColorEncoding_Item, "ColorSpace"))
-                {
-                    if (const char* Text = ColorEncoding_Item->GetText())
-                    {
-                        if (!strcmp(Text, "rgb"))
-                            Text = "RGB";
-                        if (!strcmp(Text, "yuv"))
-                            Text = "YUV";
-                        Fill(Stream_Video, 0, Video_ColorSpace, Text);
-                    }
-                }
+                if (Is(ColorEncoding_Item, "ColorSpace"))
+                    ColorSpace_Fill(ColorEncoding_Item->GetText());
                 if (Is(ColorEncoding_Item, "Encoding"))
                 {
                     if (const char* Text=ColorEncoding_Item->GetText())
                     {
                         if (!strcmp(Text, "pq"))
                             Text="PQ";
-                        Fill(Stream_Video, 0, Video_transfer_characteristics, Text);
+                        Fill(Stream_Video, Video_Pos, Video_transfer_characteristics, Text);
                     }
                 }
                 if (Is(ColorEncoding_Item, "Primaries"))
@@ -910,7 +1174,7 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                     {
                         if (!strcmp(Text, "computer"))
                             Text = "Full";
-                        Fill(Stream_Video, 0, Video_colour_range, Text);
+                        Fill(Stream_Video, Video_Pos, Video_colour_range, Text);
                     }
                 }
                 if (Is(ColorEncoding_Item, "WhitePoint"))
@@ -937,7 +1201,7 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
             Ztring colour_primaries;
             Get_MasteringDisplayColorVolume(colour_primaries, colour_primaries, Mastering); // Second part is not used
             if (!colour_primaries.empty())
-                Fill(Stream_Video, 0, Video_colour_primaries, colour_primaries);
+                Fill(Stream_Video, Video_Pos, Video_colour_primaries, colour_primaries);
         }
         if (Is(DolbyVisionGlobalData_Item, "EditRate"))
         {
@@ -955,7 +1219,7 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                             FrameRate /= FrameRateD;
                     }
                 }
-                Fill(Stream_Video, 0, Video_FrameRate, FrameRate);
+                Fill(Stream_Video, Video_Pos, Video_FrameRate, FrameRate);
             }
         }
         if (Is(DolbyVisionGlobalData_Item, "Level6"))
@@ -967,13 +1231,13 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                 {
                     if (const char* Text = Level6_Item->GetText())
                         if ((L6.max_content_light_level = Ztring().From_UTF8(Text).To_float64()))
-                            Fill(Stream_Video, 0, Video_MaxCLL, Ztring(Text));
+                            Fill(Stream_Video, Video_Pos, Video_MaxCLL, Ztring(Text));
                 }
                 if (Is(Level6_Item, "MaxFALL"))
                 {
                     if (const char* Text = Level6_Item->GetText())
                         if ((L6.max_frame_average_light_level = Ztring().From_UTF8(Text).To_float64()))
-                            Fill(Stream_Video, 0, Video_MaxFALL, Ztring(Text));
+                            Fill(Stream_Video, Video_Pos, Video_MaxFALL, Ztring(Text));
                 }
             }
             if (L6.max_content_light_level || L6.max_frame_average_light_level)
@@ -1066,9 +1330,9 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                                     MasteringDisplay_Values(Mastering);
                                     Get_MasteringDisplayColorVolume(colour_primaries, luminance, Mastering);
                                     if (!colour_primaries.empty())
-                                        Fill(Stream_Video, 0, Video_MasteringDisplay_ColorPrimaries, colour_primaries);
+                                        Fill(Stream_Video, Video_Pos, Video_MasteringDisplay_ColorPrimaries, colour_primaries);
                                     if (!luminance.empty())
-                                        Fill(Stream_Video, 0, Video_MasteringDisplay_Luminance, luminance);
+                                        Fill(Stream_Video, Video_Pos, Video_MasteringDisplay_Luminance, luminance);
                                 }
                                 if (Is(Characteristics_Item, "TargetDisplay"))
                                     TargetDisplay_Fill(Characteristics_Item);
@@ -1151,9 +1415,9 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                             MasteringDisplay_Values(Mastering);
                             Get_MasteringDisplayColorVolume(colour_primaries, luminance, Mastering);
                             if (!colour_primaries.empty())
-                                Fill(Stream_Video, 0, Video_MasteringDisplay_ColorPrimaries, colour_primaries);
+                                Fill(Stream_Video, Video_Pos, Video_MasteringDisplay_ColorPrimaries, colour_primaries);
                             if (!luminance.empty())
-                                Fill(Stream_Video, 0, Video_MasteringDisplay_Luminance, luminance);
+                                Fill(Stream_Video, Video_Pos, Video_MasteringDisplay_Luminance, luminance);
                         }
                     }
                 }
@@ -1166,12 +1430,10 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                             continue;
                         if (Is(Level254_Item, "CMVersion"))
                         {
-                            // "4 1" is displayed as "4.1"
-                            Ztring CMVersion;
-                            CMVersion.From_UTF8(Text);
-                            CMVersion.FindAndReplace(__T(" "), __T("."), 0, Ztring_Recursive);
-                            CMVersion.FindAndReplace(__T(","), __T("."), 0, Ztring_Recursive);
-                            DV.CMVersion = CMVersion;
+                            // Algorithm version then trim version (e.g. "4 1")
+                            string CMVersion_Text = Text;
+                            std::replace(CMVersion_Text.begin(), CMVersion_Text.end(), ',', ' ');
+                            CMVersion_Get(Values_Get(CMVersion_Text.c_str()), DV.CMVersion, DV.TrimVersion);
                         }
                         if (Is(Level254_Item, "DMVersion"))
                         {
@@ -1198,17 +1460,17 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
                     n = Ztring().From_UTF8(Rate_Item->GetText()).To_float32();
             }
             if (n && d)
-                Fill(Stream_Video, 0, Video_FrameRate, ((float32)n) / d);
+                Fill(Stream_Video, Video_Pos, Video_FrameRate, ((float32)n) / d);
         }
         if (Is(DolbyVisionGlobalData_Item, "TrackName"))
         {
             if (const char* Text = DolbyVisionGlobalData_Item->GetText())
-                Fill(Stream_Other, 0, Other_Title, Text, Unlimited, true, true);
+                Fill(Stream_Other, Other_Pos, Other_Title, Text, Unlimited, true, true);
         }
         if (Is(DolbyVisionGlobalData_Item, "UniqueID"))
         {
             if (const char* Text = DolbyVisionGlobalData_Item->GetText())
-                Fill(Stream_Other, 0, Other_UniqueID, Text);
+                Fill(Stream_Other, Other_Pos, Other_UniqueID, Text);
         }
     }
     }
@@ -1219,22 +1481,34 @@ bool File_DolbyVisionMetadata::FileHeader_Begin()
         DV.Count_Shot = (int32u)Shot_Ins.size();
         if (Shot_Out > Shot_In)
         {
-            Fill(Stream_Video, 0, Video_FrameCount, Shot_Out - Shot_In);
+            Fill(Stream_Video, Video_Pos, Video_FrameCount, Shot_Out - Shot_In);
             DV.FrameRange_Start = Shot_In;
             DV.FrameRange_End = Shot_Out - 1;
+
+            // First frame of the frame range as delay
+            auto FrameRate = Retrieve_Value(Stream_Video, Video_Pos, Video_FrameRate).To_float64();
+            if (FrameRate)
+            {
+                Fill(Stream_Video, Video_Pos, Video_Delay, Shot_In * 1000 / FrameRate, 3);
+                Fill(Stream_Video, Video_Pos, Video_Delay_Source, "Container");
+            }
         }
     }
     if (Shot_WithoutL5 && ImageAspectRatio_Default > 0 && find(DV.Active_DisplayAspectRatios.begin(), DV.Active_DisplayAspectRatios.end(), ImageAspectRatio_Default) == DV.Active_DisplayAspectRatios.end())
         DV.Active_DisplayAspectRatios.push_back(ImageAspectRatio_Default);
     if (!Structure_Missing)
-        DolbyVision_Streams_Fill(DV, DV_Source_XML);
+        DolbyVision_Streams_Fill(DV, DV_Source_XML, Video_Pos);
 
-    auto HasSchema = Conformance_Schema(Root, Version);
-    if (MDF_Output || Structure_Missing)
-        Conformance_MDF(Root, MasterElements[1], Version, HasSchema);
-    if (Structure_Missing && Version_IsSupported(Version))
-        Fill_Conformance("DolbyVision Structure", string(Structure_Missing) + " element is missing", {}, Conformance_Error, Stream_Video, 0);
-    if (IsV6)
+    // Conformance, only with the DolbyVision profile for the moment
+    if (HasSchema_Requested)
+    {
+        if (MDF_Output || Structure_Missing)
+            Conformance_MDF(Root, MasterElements[1], Version, HasSchema, Video_Pos);
+        if (Structure_Missing && Version_IsSupported(Version))
+            Fill_Conformance(conformance::DolbyVision_StructureElement_Missing, {{"name", string(Structure_Missing)}}, {}, Stream_Video, Video_Pos);
+    }
+    }
+    if (HasSchema_Requested && IsV6)
         Conformance_V6(Root);
 
     //All should be OK...
@@ -1276,12 +1550,14 @@ struct xsd_value
     int8u               List_Min;       // 0 if not a list
     int8u               List_Max;
     const char* const*  Enums;          // Null terminated
+    int8u               Fraction_Digits;// Decimal, (int8u)-1 if no limit
+    int8u               Total_Digits;   // Decimal, 0 if no limit
 };
 
 static constexpr float64 Inf = std::numeric_limits<float64>::infinity();
-static constexpr xsd_value XSD_Value(xsd_type Type, float64 Min = -Inf, float64 Max = Inf, int8u List_Min = 0, int8u List_Max = 0, const char* const* Enums = nullptr, bool Min_Exclusive = false)
+static constexpr xsd_value XSD_Value(xsd_type Type, float64 Min = -Inf, float64 Max = Inf, int8u List_Min = 0, int8u List_Max = 0, const char* const* Enums = nullptr, bool Min_Exclusive = false, int8u Fraction_Digits = (int8u)-1, int8u Total_Digits = 0)
 {
-    return { Type, Min, Max, Min_Exclusive, List_Min, List_Max, Enums };
+    return { Type, Min, Max, Min_Exclusive, List_Min, List_Max, Enums, Fraction_Digits, Total_Digits };
 }
 
 struct xsd_attribute
@@ -1290,12 +1566,15 @@ struct xsd_attribute
     bool                Required;
     const xsd_value*    Value;
     const char*         Fixed;          // Fixed value
+
+    constexpr xsd_attribute(const char* Name_ = nullptr, bool Required_ = false, const xsd_value* Value_ = nullptr, const char* Fixed_ = nullptr)
+        : Name(Name_), Required(Required_), Value(Value_), Fixed(Fixed_) {}
 };
 
 enum xsd_flags : int8u
 {
     XSD_Any         = 1 << 0,           // Any content (extension properties)
-    XSD_Unordered   = 1 << 1,           // Repeated sequence, the order is not checked
+    XSD_Repeated    = 1 << 1,           // Repeated sequence: the first child element starts an occurrence, the others follow it in order, once each
     XSD_Choice      = 1 << 2,           // Only one kind of child element
 };
 
@@ -1315,6 +1594,9 @@ struct xsd_element
     const xsd_element*      Children;   // Terminated by a null name
     const xsd_attribute*    Attributes; // Terminated by a null name
     int8u                   Flags;
+
+    constexpr xsd_element(const char* Name_ = nullptr, int8u Min_ = 0, int8u Max_ = 0, int8u Versions_ = 0, const xsd_value* Value_ = nullptr, const xsd_element* Children_ = nullptr, const xsd_attribute* Attributes_ = nullptr, int8u Flags_ = 0)
+        : Name(Name_), Min(Min_), Max(Max_), Versions(Versions_), Value(Value_), Children(Children_), Attributes(Attributes_), Flags(Flags_) {}
 };
 
 //---------------------------------------------------------------------------
@@ -1341,8 +1623,8 @@ static constexpr xsd_value V_Decimal = XSD_Value(XSD_Decimal);
 static constexpr xsd_value V_DateTime = XSD_Value(XSD_DateTime);
 static constexpr xsd_value V_Uuid = XSD_Value(XSD_Uuid);
 static constexpr xsd_value V_xy = XSD_Value(XSD_Decimal, 0, 1, 2, 2);
-static constexpr xsd_value V_PeakBrightness = XSD_Value(XSD_Decimal, 0, 10000);
-static constexpr xsd_value V_MinimumBrightness = XSD_Value(XSD_Decimal, 0, 9.9999);
+static constexpr xsd_value V_PeakBrightness = XSD_Value(XSD_Decimal, 0, 10000, 0, 0, nullptr, false, 6);
+static constexpr xsd_value V_MinimumBrightness = XSD_Value(XSD_Decimal, 0, 9.9999, 0, 0, nullptr, false, 4);
 static constexpr xsd_value V_Encoding_V4 = XSD_Value(XSD_Enum, -Inf, Inf, 0, 0, Encoding_V4);
 static constexpr xsd_value V_Encoding_V5 = XSD_Value(XSD_Enum, -Inf, Inf, 0, 0, Encoding_V5);
 static constexpr xsd_value V_ColorSpace_V4 = XSD_Value(XSD_Enum, -Inf, Inf, 0, 0, ColorSpace_V4);
@@ -1354,7 +1636,7 @@ static constexpr xsd_value V_Param = XSD_Value(XSD_Float, -1, 1);
 static constexpr xsd_value V_Param_3 = XSD_Value(XSD_Float, -1, 1, 3, 3);
 static constexpr xsd_value V_Param_6 = XSD_Value(XSD_Float, -1, 1, 6, 6);
 static constexpr xsd_value V_Param_9 = XSD_Value(XSD_Float, -1, 1, 9, 9);
-static constexpr xsd_value V_AspectRatios = XSD_Value(XSD_Decimal, 0, Inf, 2, 2, nullptr, true);
+static constexpr xsd_value V_AspectRatios = XSD_Value(XSD_Decimal, 0, Inf, 2, 2, nullptr, true, 6);
 static constexpr xsd_value V_SourceColorModel = XSD_Value(XSD_NonNegativeInteger, 255, 255);
 static constexpr xsd_value V_SourceColorPrimary = XSD_Value(XSD_Decimal, -1, 1, 8, 8);
 static constexpr xsd_value V_DMMode = XSD_Value(XSD_NonNegativeInteger, 0, 1);
@@ -1628,7 +1910,10 @@ static const xsd_element E_GSP[] =
 static const xsd_element E_FW[] =
 {
     { "Version"                 , 1, 1, 0 , &V_String },
-    { "Shot"                    , 1, 1, 0 , &V_Complex, E_Shot },
+    { "UniqueID"                , 0, 1, 0 , &V_String },                                // Frame data of a MXF PHDR track: the shot content is at the root
+    { "Record"                  , 0, 1, 0 , &V_Complex, E_Record },
+    { "PluginNode"              , 0, 1, 0 , &V_Complex, E_Shot_PluginNode },
+    { "Shot"                    , 0, 1, 0 , &V_Complex, E_Shot },                       // Frame data of an integrated document
     { "FrameNumber"             , 1, 1, 0 , &V_Integer },
     {}
 };
@@ -1812,7 +2097,7 @@ static const xsd_element E6_Channel[] =
     { "L4"                      , 0, 0, 0 , &V_NormalFloat_2, nullptr, A6_f },
     { "L5"                      , 0, 0, 0 , &V_UnsignedInt_6, nullptr, A6_f },
     { "L6"                      , 0, 0, 0 , &V_FinitePositiveFloat_2, nullptr, A6_f },
-    { "L8"                      , 0, 0, 0 , &V_Complex, E6_L8, A6_f, XSD_Unordered },
+    { "L8"                      , 0, 0, 0 , &V_Complex, E6_L8, A6_f, XSD_Repeated },
     { "L9"                      , 0, 0, 0 , &V_Complex, E6_L9, A6_f },
     { "L10"                     , 0, 0, 0 , &V_Complex, E6_L10, A6_f },
     { "L11"                     , 0, 0, 0 , &V_Count15_2, nullptr, A6_L11 },
@@ -1871,13 +2156,14 @@ struct xsd_messages
 {
     struct item
     {
-        string      Message;
-        size_t      Count;
+        conformance::id     Id;
+        conformance::args   Args;
+        size_t              Count;
     };
     std::vector<string> Keys;               // Order of appearance
     std::map<string, item> Items;
 
-    void Add(const string& Key, const string& Message)
+    void Add(const string& Key, conformance::id Id, conformance::args&& Args)
     {
         auto Item = Items.find(Key);
         if (Item != Items.end())
@@ -1886,7 +2172,7 @@ struct xsd_messages
             return;
         }
         Keys.push_back(Key);
-        Items[Key] = { Message, 1 };
+        Items[Key] = { Id, std::move(Args), 1 };
     }
 };
 
@@ -2077,6 +2363,10 @@ static string Value_Expected(const xsd_value& Value)
         Expected += string(Value.Min_Exclusive ? " > " : " >= ") + Number(Value.Min);
     else if (IsMax)
         Expected += " <= " + Number(Value.Max);
+    if (Value.Type == XSD_Decimal && Value.Fraction_Digits != (int8u)-1)
+        Expected += " with up to " + std::to_string(Value.Fraction_Digits) + " fraction digits";
+    if (Value.Type == XSD_Decimal && Value.Total_Digits)
+        Expected += string(Value.Fraction_Digits != (int8u)-1 ? " and " : " with ") + "up to " + std::to_string(Value.Total_Digits) + " digits";
     return Expected;
 }
 
@@ -2094,7 +2384,7 @@ static void Value_Check(const char* Text, const xsd_value& Value, const XMLEleme
         return;
     case XSD_Empty:
         if (!Content.empty())
-            Messages.Add(Path + " content", Path + " content \"" + Content + "\" is not permitted, no content is expected");
+            Messages.Add(Path + " content", conformance::DolbyVision_Content_NotPermitted, {{"path", Path}, {"actual", Content}});
         return;
     case XSD_Gamut:
     case XSD_Transfer:
@@ -2115,10 +2405,10 @@ static void Value_Check(const char* Text, const xsd_value& Value, const XMLEleme
         if (!Count)
         {
             if (!Content.empty())
-                Messages.Add(Path + " content", Path + " content \"" + Content + "\" is not permitted with name \"" + Name + "\", no content is expected");
+                Messages.Add(Path + " content", conformance::DolbyVision_Content_NotPermittedWithName, {{"path", Path}, {"actual", Content}, {"name", Name}});
             return;
         }
-        Value_Specific = Value_Type == XSD_Gamut ? XSD_Value(XSD_Decimal, -10, 10, 8, 8) : XSD_Value(XSD_Float, 0, std::numeric_limits<float64>::max(), Count, Count);
+        Value_Specific = Value_Type == XSD_Gamut ? XSD_Value(XSD_Decimal, -10, 10, 8, 8, nullptr, false, 5, 7) : XSD_Value(XSD_Float, 0, std::numeric_limits<float64>::max(), Count, Count);
         Value_Ptr = &Value_Specific;
         break;
     }
@@ -2132,7 +2422,7 @@ static void Value_Check(const char* Text, const xsd_value& Value, const XMLEleme
         Items = Split(Content);
         if (Items.size() < Value_Final.List_Min || Items.size() > Value_Final.List_Max)
         {
-            Messages.Add(Path + " count", Path + " value \"" + Content + "\" is not permitted, " + Value_Expected(Value_Final) + " is expected");
+            Messages.Add(Path + " count", conformance::DolbyVision_Value_NotPermitted, {{"path", Path}, {"actual", Content}, {"expected", Value_Expected(Value_Final)}});
             return;
         }
     }
@@ -2166,11 +2456,23 @@ static void Value_Check(const char* Text, const xsd_value& Value, const XMLEleme
             IsValid = Number_Get(Item, Value_Final.Type, Number)
                 && (Value_Final.Min_Exclusive ? Number > Value_Final.Min : Number >= Value_Final.Min)
                 && Number <= Value_Final.Max;
+            if (IsValid && Value_Final.Type == XSD_Decimal && (Value_Final.Fraction_Digits != (int8u)-1 || Value_Final.Total_Digits))
+            {
+                // Significant digits, without the leading zeros of the integer part and the trailing zeros of the fraction part
+                auto Start = Item.find_first_not_of("+-");
+                auto Dot = Item.find('.');
+                auto Integer = Item.substr(Start, Dot == string::npos ? string::npos : Dot - Start);
+                auto Fraction = Dot == string::npos ? string() : Item.substr(Dot + 1);
+                Integer.erase(0, Integer.find_first_not_of('0'));
+                Fraction.erase(Fraction.find_last_not_of('0') + 1);
+                if (Fraction.size() > Value_Final.Fraction_Digits || (Value_Final.Total_Digits && Integer.size() + Fraction.size() > Value_Final.Total_Digits))
+                    IsValid = false;
+            }
         }
         }
         if (!IsValid)
         {
-            Messages.Add(Path + " value", Path + " value \"" + Content + "\" is not permitted, " + Value_Expected(Value_Final) + " is expected");
+            Messages.Add(Path + " value", conformance::DolbyVision_Value_NotPermitted, {{"path", Path}, {"actual", Content}, {"expected", Value_Expected(Value_Final)}});
             return;
         }
     }
@@ -2194,24 +2496,24 @@ static void Schema_Check(const XMLElement* Element, const xsd_element& Info, int
         auto Attribute_Path = Path + '@' + Name;
         if (!Attribute_Info)
         {
-            Messages.Add(Attribute_Path + " unknown", Attribute_Path + " attribute is not part of the specs");
+            Messages.Add(Attribute_Path + " unknown", conformance::DolbyVision_Attribute_NotExpected, {{"path", Attribute_Path}});
             continue;
         }
         if (Attribute_Info->Fixed && strcmp(Attribute->Value(), Attribute_Info->Fixed))
-            Messages.Add(Attribute_Path + " fixed", Attribute_Path + " value \"" + Attribute->Value() + "\" is not permitted, \"" + Attribute_Info->Fixed + "\" is expected");
+            Messages.Add(Attribute_Path + " fixed", conformance::DolbyVision_AttributeValue_NotPermitted, {{"path", Attribute_Path}, {"actual", Attribute->Value()}, {"expected", Attribute_Info->Fixed}});
         else
             Value_Check(Attribute->Value(), *Attribute_Info->Value, Element, Attribute_Path, Messages);
     }
     for (auto Item = Info.Attributes; Item && Item->Name; Item++)
         if (Item->Required && !Element->Attribute(Item->Name))
-            Messages.Add(Path + '@' + Item->Name + " missing", Path + '@' + Item->Name + " attribute is missing");
+            Messages.Add(Path + '@' + Item->Name + " missing", conformance::DolbyVision_Attribute_Missing, {{"path", Path}, {"name", Item->Name}});
 
     // Content
     if (Info.Value->Type != XSD_Complex)
     {
         Value_Check(Element->GetText(), *Info.Value, Element, Path, Messages);
         if (Element->FirstChildElement())
-            Messages.Add(Path + " children", Path + " child elements are not permitted");
+            Messages.Add(Path + " children", conformance::DolbyVision_ChildElements_NotPermitted, {{"path", Path}});
         return;
     }
     if (Info.Flags & XSD_Any)
@@ -2222,7 +2524,7 @@ static void Schema_Check(const XMLElement* Element, const xsd_element& Info, int
     while (Info.Children && Info.Children[Children_Count].Name)
         Children_Count++;
     std::vector<size_t> Counts(Children_Count);
-    size_t Order_Last = 0;
+    size_t Order_Last = (Info.Flags & XSD_Repeated) ? (size_t)-1 : 0; // No occurrence of a repeated sequence yet
     const char* Choice_Name = nullptr;
     for (auto Child_Element = Element->FirstChildElement(); Child_Element; Child_Element = Child_Element->NextSiblingElement())
     {
@@ -2233,20 +2535,29 @@ static void Schema_Check(const XMLElement* Element, const xsd_element& Info, int
             i++;
         if (i >= Children_Count)
         {
-            Messages.Add(Child_Path + " unknown", Child_Path + " element is not part of the specs");
+            Messages.Add(Child_Path + " unknown", conformance::DolbyVision_Element_NotExpected, {{"path", Child_Path}});
             continue;
         }
         Counts[i]++;
         if (Info.Flags & XSD_Choice)
         {
             if (Choice_Name && strcmp(Choice_Name, Name))
-                Messages.Add(Path + " choice", Path + " element contains " + Choice_Name + " and " + Name + " elements, only one kind is permitted");
+                Messages.Add(Path + " choice", conformance::DolbyVision_ChoiceElements_NotPermittedTogether, {{"path", Path}, {"choice_name", Choice_Name}, {"name", Name}});
             Choice_Name = Name;
         }
-        else if (!(Info.Flags & XSD_Unordered))
+        else if (Info.Flags & XSD_Repeated)
+        {
+            if (!i)
+                Order_Last = 0; // New occurrence
+            else if (Order_Last == (size_t)-1 || i <= Order_Last)
+                Messages.Add(Child_Path + " order", conformance::DolbyVision_Element_WrongPosition, {{"path", Child_Path}});
+            else
+                Order_Last = i;
+        }
+        else
         {
             if (i < Order_Last)
-                Messages.Add(Child_Path + " order", Child_Path + " element is not at the expected position");
+                Messages.Add(Child_Path + " order", conformance::DolbyVision_Element_WrongPosition, {{"path", Child_Path}});
             else
                 Order_Last = i;
         }
@@ -2259,12 +2570,12 @@ static void Schema_Check(const XMLElement* Element, const xsd_element& Info, int
             continue;
         auto Child_Path = Path + '/' + Child_Info.Name;
         if (Counts[i] < Child_Info.Min)
-            Messages.Add(Child_Path + " missing", Child_Path + " element is missing");
+            Messages.Add(Child_Path + " missing", conformance::DolbyVision_Element_Missing, {{"path", Child_Path}});
         else if (Child_Info.Max && Counts[i] > Child_Info.Max)
-            Messages.Add(Child_Path + " count", Child_Path + " element count " + std::to_string(Counts[i]) + " is not permitted, max is " + std::to_string(Child_Info.Max));
+            Messages.Add(Child_Path + " count", conformance::DolbyVision_ElementCount_MoreThanMaximum, {{"path", Child_Path}, {"actual", Counts[i]}, {"expected", Child_Info.Max}});
     }
     if ((Info.Flags & XSD_Choice) && !Choice_Name)
-        Messages.Add(Path + " empty", Path + " element is empty, one child element is expected");
+        Messages.Add(Path + " empty", conformance::DolbyVision_Element_Empty, {{"path", Path}});
 }
 
 //---------------------------------------------------------------------------
@@ -2281,7 +2592,7 @@ static void Schema_Check_V6(const XMLElement* Root, const string& Root_Name, xsd
         const auto IsGlobal = Type && !strcmp(Type, "GlobalDolbyVision");
         const auto IsDynamic = Type && !strcmp(Type, "DynamicDolbyVision");
         if (IsFW && !IsDynamic)
-            Messages.Add(Track_Path + "@type fw", Track_Path + "@type value \"" + (Type ? Type : "") + "\" is not permitted, \"DynamicDolbyVision\" is expected");
+            Messages.Add(Track_Path + "@type fw", conformance::DolbyVision_TrackType_NotPermitted, {{"track_path", Track_Path}, {"actual", Type ? Type : ""}});
         if (auto UniversalData = Child(Track, "UniversalData"))
         {
             static const char* const Global_Only[] = { "ColorEncoding", "FrameRate", "DefaultEncodingTrack", "DefaultContentMappingTrack", nullptr };
@@ -2291,7 +2602,7 @@ static void Schema_Check_V6(const XMLElement* Root, const string& Root_Name, xsd
                 const char* Name = Local(Item->Name());
                 for (auto List = IsGlobal ? Dynamic_Only : (IsDynamic ? Global_Only : nullptr); List && *List; List++)
                     if (!strcmp(Name, *List))
-                        Messages.Add(Track_Path + "/UniversalData/" + Name + " type", Track_Path + "/UniversalData/" + Name + " element is not permitted in a " + Type + " track");
+                        Messages.Add(Track_Path + "/UniversalData/" + Name + " type", conformance::DolbyVision_UniversalDataElement_NotPermittedInTrack, {{"track_path", Track_Path}, {"name", Name}, {"type", Type}});
             }
         }
         for (auto Channel = Child(Track, "Channel"); Channel; Channel = Next(Channel, "Channel"))
@@ -2302,14 +2613,14 @@ static void Schema_Check_V6(const XMLElement* Root, const string& Root_Name, xsd
                 const auto Item_Path = Track_Path + "/Channel/" + Name;
                 const auto IsGlobalChannel = Name == "History" || Name == "MasteringDisplay";
                 if ((IsGlobal && !IsGlobalChannel) || (IsDynamic && IsGlobalChannel))
-                    Messages.Add(Item_Path + " type", Item_Path + " element is not permitted in a " + Type + " track");
+                    Messages.Add(Item_Path + " type", conformance::DolbyVision_Element_NotPermittedInTrack, {{"path", Item_Path}, {"type", Type}});
                 static const char* const GSP_NotPermitted[] = { "L1", "L2", "L3", "L4", "L5", "L8", "L9", "L11x", "L15", "L16", "L18", nullptr };
                 static const char* const FW_NotPermitted[] = { "History", "MasteringDisplay", "CreationProfile", "SDRDefinition", "AnchorTarget", "L0", "L6", "L10", "L11", "L254", nullptr };
                 for (auto List = IsGSP ? GSP_NotPermitted : (IsFW ? FW_NotPermitted : nullptr); List && *List; List++)
                     if (Name == *List)
-                        Messages.Add(Item_Path + " root", Item_Path + " element is not permitted in " + Root_Name);
+                        Messages.Add(Item_Path + " root", conformance::DolbyVision_Element_NotPermittedInRoot, {{"path", Item_Path}, {"root_name", Root_Name}});
                 if ((IsMDF || IsGSP) && !Item->Attribute("f"))
-                    Messages.Add(Item_Path + "@f missing", Item_Path + "@f attribute is missing");
+                    Messages.Add(Item_Path + "@f missing", conformance::DolbyVision_fAttribute_Missing, {{"path", Item_Path}});
                 if (Name == "SDRDefinition")
                 {
                     // Either the SDR definition or SDRDerivationNotAllowed
@@ -2318,7 +2629,7 @@ static void Schema_Check_V6(const XMLElement* Root, const string& Root_Name, xsd
                         if (Child(Item, Definition_Item))
                             Count++;
                     if ((Count && Count != 4) || (Count && Child(Item, "SDRDerivationNotAllowed")))
-                        Messages.Add(Item_Path + " choice", Item_Path + " element is not permitted, ID, Gamut, Luminance and Transfer elements or only SDRDerivationNotAllowed element are expected");
+                        Messages.Add(Item_Path + " choice", conformance::DolbyVision_Element_NotPermittedInChoice, {{"path", Item_Path}});
                 }
             }
         }
@@ -2363,13 +2674,31 @@ bool File_DolbyVisionMetadata::Conformance_Schema(XMLElement* Root, const string
     xsd_messages Messages;
     const xsd_element Root_Info = { Root_Name.c_str(), 1, 1, 0, &V_Complex, Elements };
     Schema_Check(Root, Root_Info, Version_Flag, Root_Name, Messages);
+    if (Elements == E_FW)
+    {
+        // Either a Shot element or the shot content at the root
+        const bool HasShot = Child(Root, "Shot");
+        for (const char* Name : { "UniqueID", "Record", "PluginNode" })
+        {
+            const auto Item_Path = Root_Name + '/' + Name;
+            const bool Has = Child(Root, Name);
+            if (HasShot && Has)
+                Messages.Add(Item_Path + " choice", conformance::DolbyVision_ChoiceElements_NotPermittedTogether, {{"path", Root_Name}, {"choice_name", "Shot"}, {"name", Name}});
+            else if (!HasShot && !Has)
+                Messages.Add(Item_Path + " missing", conformance::DolbyVision_Element_Missing, {{"path", Item_Path}});
+        }
+    }
     if (Version[0] == '6')
         Schema_Check_V6(Root, Root_Name, Messages);
+    #if MEDIAINFO_CONFORMANCE
     for (const auto& Key : Messages.Keys)
     {
-        const auto& Item = Messages.Items[Key];
-        Fill_Conformance("DolbyVision Schema", Item.Message + (Item.Count > 1 ? " (" + std::to_string(Item.Count) + " times)" : string()), {}, Conformance_Error, Stream_Video, 0);
+        auto& Item = Messages.Items[Key];
+        if (Item.Count > 1)
+            Item.Args.emplace_back("count", Item.Count);
+        Fill_Conformance(Item.Id, std::move(Item.Args), {}, Stream_Video, 0);
     }
+    #endif //MEDIAINFO_CONFORMANCE
     return true;
 }
 
@@ -2378,25 +2707,28 @@ bool File_DolbyVisionMetadata::Conformance_Schema(XMLElement* Root, const string
 //***************************************************************************
 
 //---------------------------------------------------------------------------
-void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Track, const string& Version, bool HasSchema)
+void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Track, const string& Version, bool HasSchema, size_t StreamPos)
 {
     // Version, attribute in version 2.x, element in version 4.x or more
     if (Version.empty())
     {
-        Fill_Conformance("DolbyVision Version", "Version is missing", {}, Conformance_Error, Stream_Video, 0);
+        if (StreamPos)
+            return;
+        Fill_Conformance(conformance::DolbyVision_Version_Missing, {}, {}, Stream_Video, 0);
         static const char Namespace_Prefix[] = "http://www.dolby.com/schemas/dvmd/";
         if (const char* Namespace = Root->Attribute("xmlns"))
             if (!strncmp(Namespace, Namespace_Prefix, sizeof(Namespace_Prefix) - 1))
             {
                 string Namespace_Version(Namespace + sizeof(Namespace_Prefix) - 1);
                 if (!Version_IsSupported(Namespace_Version))
-                    Fill_Conformance("DolbyVision Namespace", "Namespace " + string(Namespace) + " is not supported", {}, Conformance_Warning, Stream_Video, 0);
+                    Fill_Conformance(conformance::DolbyVision_Namespace_NotSupported, {{"namespace", string(Namespace)}}, {}, Stream_Video, 0);
             }
         return;
     }
     if (!Version_IsSupported(Version))
     {
-        Fill_Conformance("DolbyVision Version", "Version " + Version + " is not supported", {}, Conformance_Warning, Stream_Video, 0);
+        if (!StreamPos)
+            Fill_Conformance(conformance::DolbyVision_Version_NotSupported, {{"version", Version}}, {}, Stream_Video, 0);
         return;
     }
     const int Version_Major = atoi(Version.c_str());
@@ -2405,13 +2737,13 @@ void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Tra
     const char* Version_Element = nullptr;
     if (XMLElement* Version_Item = Child(Root, "Version"))
         Version_Element = Version_Item->GetText();
-    if (!HasSchema && Version_Attribute && Version_Element && strcmp(Version_Attribute, Version_Element))
-        Fill_Conformance("DolbyVision Version", "version attribute (" + string(Version_Attribute) + ") and Version element (" + Version_Element + ") differ", {}, Conformance_Error, Stream_Video, 0);
-    if (!HasSchema && (IsV2 ? Version_Element != nullptr : Version_Attribute != nullptr))
-        Fill_Conformance("DolbyVision Version", IsV2 ? "Version element is not expected in version 2.x, version attribute is expected" : "version attribute is not expected in version 4.x or more, Version element is expected", {}, Conformance_Warning, Stream_Video, 0);
+    if (!StreamPos && !HasSchema && Version_Attribute && Version_Element && strcmp(Version_Attribute, Version_Element))
+        Fill_Conformance(conformance::DolbyVision_VersionAttribute_MismatchVersionElement, {{"version_attribute", string(Version_Attribute)}, {"version_element", Version_Element}}, {}, Stream_Video, StreamPos);
+    if (!StreamPos && !HasSchema && (IsV2 ? Version_Element != nullptr : Version_Attribute != nullptr))
+        Fill_Conformance(IsV2 ? conformance::DolbyVision_VersionElement_NotExpected : conformance::DolbyVision_VersionAttribute_NotExpected, {}, {}, Stream_Video, StreamPos);
 
     // Namespace
-    if (const char* Namespace = Root->Attribute("xmlns"))
+    if (const char* Namespace = StreamPos ? nullptr : Root->Attribute("xmlns"))
     {
         static const char Namespace_Prefix[] = "http://www.dolby.com/schemas/dvmd/";
         if (!strncmp(Namespace, Namespace_Prefix, sizeof(Namespace_Prefix) - 1))
@@ -2421,7 +2753,7 @@ void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Tra
                 if (Character == '.')
                     Character = '_';
             if (Namespace_Expected != Namespace + sizeof(Namespace_Prefix) - 1)
-                Fill_Conformance("DolbyVision Namespace", "Namespace " + string(Namespace) + " does not match version " + Version, {}, Conformance_Error, Stream_Video, 0);
+                Fill_Conformance(conformance::DolbyVision_Namespace_MismatchVersion, {{"namespace", string(Namespace)}, {"version", Version}}, {}, Stream_Video, StreamPos);
         }
     }
 
@@ -2438,7 +2770,7 @@ void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Tra
             return;
         bool HasComma = strchr(Text, ',') != nullptr;
         if (IsV2 ? (!HasComma && strchr(Text, ' ')) : HasComma)
-            Fill_Conformance("DolbyVision Structure", string(Local(Element->Name())) + " values are separated by " + (IsV2 ? "space" : "comma") + ", " + (IsV2 ? "comma" : "space") + " is expected in version " + Version, {}, Conformance_Error, Stream_Video, 0);
+            Fill_Conformance(conformance::DolbyVision_ValueSeparator_NotExpected, {{"name", string(Local(Element->Name()))}, {"actual", IsV2 ? "space" : "comma"}, {"expected", IsV2 ? "comma" : "space"}, {"version", Version}}, {}, Stream_Video, StreamPos);
     };
     if (XMLElement* ColorEncoding = Child(Track, "ColorEncoding"))
     {
@@ -2449,7 +2781,6 @@ void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Tra
 
     // Global data
     std::set<string> TargetDisplay_IDs;
-    const char* MasteringDisplay_Peak = nullptr;
     XMLElement* Level254 = nullptr;
     auto Display_Parse = [&](XMLElement* Parent)
     {
@@ -2464,11 +2795,6 @@ void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Tra
                 if (ID)
                     TargetDisplay_IDs.insert(ID);
             }
-            if (Is(Item, "MasteringDisplay"))
-            {
-                if (XMLElement* PeakBrightness = Child(Item, "PeakBrightness"))
-                    MasteringDisplay_Peak = PeakBrightness->GetText();
-            }
         }
     };
     if (XMLElement* PluginNode = Child(Track, "PluginNode"))
@@ -2476,7 +2802,7 @@ void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Tra
         for (XMLElement* PluginNode_Item = PluginNode->FirstChildElement(); PluginNode_Item; PluginNode_Item = PluginNode_Item->NextSiblingElement())
         {
             if (!HasSchema && Is(PluginNode_Item, GlobalData_Unexpected))
-                Fill_Conformance("DolbyVision Structure", string(GlobalData_Unexpected) + " element is not expected in version " + Version, {}, Conformance_Error, Stream_Video, 0);
+                Fill_Conformance(conformance::DolbyVision_GlobalDataElement_NotExpected, {{"name", string(GlobalData_Unexpected)}, {"version", Version}}, {}, Stream_Video, StreamPos);
             if (Is(PluginNode_Item, "DVGlobalData") || Is(PluginNode_Item, "DolbyEDR"))
             {
                 // Same places as for the display of the displays, also if the element name does not match the version
@@ -2491,28 +2817,20 @@ void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Tra
 
     // Level 254
     if (IsV2 && Level254)
-        Fill_Conformance("DolbyVision Level254", "Level254 is not expected in version " + Version, {}, Conformance_Warning, Stream_Video, 0);
+        Fill_Conformance(conformance::DolbyVision_Level254_NotExpected, {{"version", Version}}, {}, Stream_Video, StreamPos);
     if (!IsV2 && !Level254 && !HasSchema)
-        Fill_Conformance("DolbyVision Level254", "Level254 is missing", {}, Conformance_Warning, Stream_Video, 0);
+        Fill_Conformance(conformance::DolbyVision_Level254_Missing, {}, {}, Stream_Video, StreamPos);
     if (!IsV2 && Level254)
     {
         if (XMLElement* CMVersion = Child(Level254, "CMVersion"))
         {
             if (const char* Text = CMVersion->GetText())
                 if (atoi(Text) != 4)
-                    Fill_Conformance("DolbyVision Level254", "CMVersion " + string(Text) + " does not match version " + Version + " (actual " + std::to_string(atoi(Text)) + ", expected 4)", {}, Conformance_Warning, Stream_Video, 0);
+                    Fill_Conformance(conformance::DolbyVision_CMVersion_MismatchVersion, {{"cm_version", string(Text)}, {"version", Version}, {"actual", atoi(Text)}}, {}, Stream_Video, StreamPos);
         }
         else if (!HasSchema)
-            Fill_Conformance("DolbyVision Level254", "CMVersion is missing", {}, Conformance_Warning, Stream_Video, 0);
+            Fill_Conformance(conformance::DolbyVision_CMVersion_Missing, {}, {}, Stream_Video, StreamPos);
     }
-
-    // Level 6
-    if (MasteringDisplay_Peak)
-        if (XMLElement* Level6 = Child(Track, "Level6"))
-            if (XMLElement* MaxCLL = Child(Level6, "MaxCLL"))
-                if (const char* Text = MaxCLL->GetText())
-                    if (Ztring().From_UTF8(Text).To_float64() > Ztring().From_UTF8(MasteringDisplay_Peak).To_float64())
-                        Fill_Conformance("DolbyVision Level6", "MaxCLL is more than mastering display peak brightness (actual " + string(Text) + ", expected <= " + MasteringDisplay_Peak + ")", {}, Conformance_Warning, Stream_Video, 0);
 
     // Shots
     std::set<string> TIDs;
@@ -2525,7 +2843,7 @@ void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Tra
             if (XMLElement* PluginNode = Child(Shot, "PluginNode"))
                 if (Child(PluginNode, DynamicData_Unexpected))
                 {
-                    Fill_Conformance("DolbyVision Structure", string(DynamicData_Unexpected) + " element in Shot is not expected in version " + Version, {}, Conformance_Error, Stream_Video, 0);
+                    Fill_Conformance(conformance::DolbyVision_ShotElement_NotExpected, {{"name", string(DynamicData_Unexpected)}, {"version", Version}}, {}, Stream_Video, StreamPos);
                     DynamicData_Unexpected_Found = true;
                 }
 
@@ -2536,22 +2854,22 @@ void File_DolbyVisionMetadata::Conformance_MDF(XMLElement* Root, XMLElement* Tra
         const char* Duration_Text = Duration ? Duration->GetText() : nullptr;
         if (!In_Text || !Duration_Text)
         {
-            Fill_Conformance("DolbyVision Shot", "Record In or Duration is missing", {}, Conformance_Error, Stream_Video, 0);
+            Fill_Conformance(conformance::DolbyVision_ShotRecordInOrDuration_Missing, {}, {}, Stream_Video, StreamPos);
             continue;
         }
         Shots.emplace_back(Ztring().From_UTF8(In_Text).To_int64u(), Ztring().From_UTF8(Duration_Text).To_int64u());
     }
-    Conformance_Shots(Shots);
+    Conformance_Shots(Shots, StreamPos);
 
     // Trims must reference a declared target display
     for (const auto& TID : TIDs)
         if (TargetDisplay_IDs.find(TID) == TargetDisplay_IDs.end())
-            Fill_Conformance("DolbyVision TID", "TID " + TID + " does not match any TargetDisplay ID", {}, Conformance_Error, Stream_Video, 0);
+            Fill_Conformance(conformance::DolbyVision_TID_Mismatch, {{"tid", TID}}, {}, Stream_Video, StreamPos);
 }
 
 
 //---------------------------------------------------------------------------
-void File_DolbyVisionMetadata::Conformance_Shots(const std::vector<std::pair<int64u, int64u>>& Shots)
+void File_DolbyVisionMetadata::Conformance_Shots(const std::vector<std::pair<int64u, int64u>>& Shots, size_t StreamPos)
 {
     // Shots are expected to be contiguous, first frame and frame count of each shot
     int64u Previous_Out = (int64u)-1;
@@ -2588,25 +2906,35 @@ void File_DolbyVisionMetadata::Conformance_Shots(const std::vector<std::pair<int
         Previous_Out = In_Value + Duration_Value;
     }
     if (Gap_Count)
-        Fill_Conformance("DolbyVision Shot", std::to_string(Gap_Count) + " gap(s) between shots, " + std::to_string(Gap_Frames) + " frame(s) not covered, first gap at frame " + std::to_string(Gap_First), {}, Conformance_Error, Stream_Video, 0);
+        Fill_Conformance(conformance::DolbyVision_ShotGap_Present, {{"count", Gap_Count}, {"frames", Gap_Frames}, {"first", Gap_First}}, {}, Stream_Video, StreamPos);
     if (Overlap_Count)
-        Fill_Conformance("DolbyVision Shot", std::to_string(Overlap_Count) + " overlap(s) between shots, " + std::to_string(Overlap_Frames) + " frame(s) covered more than once, first overlap at frame " + std::to_string(Overlap_First), {}, Conformance_Error, Stream_Video, 0);
+        Fill_Conformance(conformance::DolbyVision_ShotOverlap_Present, {{"count", Overlap_Count}, {"frames", Overlap_Frames}, {"first", Overlap_First}}, {}, Stream_Video, StreamPos);
     if (Empty_Count)
-        Fill_Conformance("DolbyVision Shot", std::to_string(Empty_Count) + " shot(s) with a duration of 0, first at frame " + std::to_string(Empty_First), {}, Conformance_Error, Stream_Video, 0);
+        Fill_Conformance(conformance::DolbyVision_ShotDuration_Wrong, {{"count", Empty_Count}, {"first", Empty_First}}, {}, Stream_Video, StreamPos);
 }
 
 //---------------------------------------------------------------------------
 void File_DolbyVisionMetadata::Conformance_V6(XMLElement* Root)
 {
     // Same checks as with version 4.x, with the version 6.x structure
-    float64 MasteringDisplay_Peak = 0;
-    string MasteringDisplay_Peak_Text;
     std::set<string> Target_IDs;
     std::set<string> TIDs;
-    std::vector<std::pair<int64u, int64u>> Shots;
-    std::vector<string> MaxCLLs;
+    typedef std::pair<string, std::vector<float64>> display_definition; // Gamut name and luminance
+    const auto Definition_Get = [](XMLElement* Item) {
+        display_definition Definition;
+        if (XMLElement* Gamut = Child(Item, "Gamut"))
+            if (const char* Name = Gamut->Attribute("name"))
+                Definition.first = Name;
+        if (XMLElement* Luminance = Child(Item, "Luminance"))
+            if (const char* Text = Luminance->GetText())
+                Definition.second = Values_Get(Text);
+        return Definition;
+    };
+    std::map<string, display_definition> L10_Targets;
+    std::vector<std::pair<XMLElement*, string>> Displays; // SDRDefinition and AnchorTarget elements with their ID
     for (XMLElement* Track = Child(Root, "Track"); Track; Track = Next(Track, "Track"))
     {
+        std::vector<std::pair<int64u, int64u>> Shots; // Per track, several tracks (e.g. Home and Cinema) describe the same frames
         const char* Type = Track->Attribute("type");
         if (Type && !strcmp(Type, "DynamicDolbyVision"))
         if (XMLElement* UniversalData = Child(Track, "UniversalData"))
@@ -2615,37 +2943,27 @@ void File_DolbyVisionMetadata::Conformance_V6(XMLElement* Root)
                 {
                     auto Values = Values_Get(Shot->GetText() ? Shot->GetText() : "");
                     if (Values.size() == 2)
-                        Shots.emplace_back((int64u)Values[0], (int64u)Values[1]);
+                        Shots.emplace_back(Value_Integer<int64u>(Values[0]), Value_Integer<int64u>(Values[1]));
                 }
+        Conformance_Shots(Shots);
         for (XMLElement* Channel = Child(Track, "Channel"); Channel; Channel = Next(Channel, "Channel"))
             for (XMLElement* Item = Channel->FirstChildElement(); Item; Item = Item->NextSiblingElement())
             {
-                if (Is(Item, "MasteringDisplay"))
-                    if (XMLElement* Luminance = Child(Item, "Luminance"))
-                    {
-                        auto Values = Values_Get(Luminance->GetText() ? Luminance->GetText() : "");
-                        auto Texts = Split(Trim(Luminance->GetText()));
-                        if (Values.size() == 2 && Texts.size() == 2 && MasteringDisplay_Peak < Values[1])
-                        {
-                            MasteringDisplay_Peak = Values[1];
-                            MasteringDisplay_Peak_Text = Texts[1];
-                        }
-                    }
-                if (Is(Item, "L6"))
-                {
-                    auto Texts = Split(Trim(Item->GetText())); // MaxFALL, MaxCLL
-                    if (Texts.size() == 2)
-                        MaxCLLs.push_back(Texts[1]);
-                }
                 if (Is(Item, "L10"))
                     for (XMLElement* Target = Child(Item, "Target"); Target; Target = Next(Target, "Target"))
                         if (XMLElement* ID = Child(Target, "ID"))
                             if (const char* Text = ID->GetText())
+                            {
                                 Target_IDs.insert(Trim(Text));
+                                L10_Targets.emplace(Trim(Text), Definition_Get(Target));
+                            }
                 if (Is(Item, "SDRDefinition") || Is(Item, "AnchorTarget"))
                     if (XMLElement* ID = Child(Item, "ID"))
                         if (const char* Text = ID->GetText())
+                        {
                             Target_IDs.insert(Trim(Text));
+                            Displays.emplace_back(Item, Trim(Text));
+                        }
                 if (Is(Item, "L2") || Is(Item, "L8"))
                     for (XMLElement* Trim_Item = Child(Item, "Trim"); Trim_Item; Trim_Item = Next(Trim_Item, "Trim"))
                         if (const char* Text = Trim_Item->Attribute("t"))
@@ -2653,20 +2971,22 @@ void File_DolbyVisionMetadata::Conformance_V6(XMLElement* Root)
             }
     }
 
-    // Level 6
-    if (MasteringDisplay_Peak)
-        for (const auto& MaxCLL : MaxCLLs)
-            if (Ztring().From_UTF8(MaxCLL).To_float64() > MasteringDisplay_Peak)
-                Fill_Conformance("DolbyVision Level6", "MaxCLL is more than mastering display peak brightness (actual " + MaxCLL + ", expected <= " + MasteringDisplay_Peak_Text + ")", {}, Conformance_Warning, Stream_Video, 0);
-
-    // Shots
-    Conformance_Shots(Shots);
+    // The anchor target and the SDR definition are the L10 target with the same ID (only the transfer function of the SDR definition may differ)
+    for (const auto& Display : Displays)
+    {
+        auto L10_Target = L10_Targets.find(Display.second);
+        if (L10_Target != L10_Targets.end() && L10_Target->second != Definition_Get(Display.first))
+        {
+            const string Name = Local(Display.first->Name());
+            Fill_Conformance(conformance::DolbyVision_DisplayDefinition_MismatchL10Target, {{"name", Name}, {"id", Display.second}}, {}, Stream_Video, 0);
+        }
+    }
 
     // Trims must reference a declared target
     if (!Target_IDs.empty())
         for (const auto& TID : TIDs)
             if (Target_IDs.find(TID) == Target_IDs.end())
-                Fill_Conformance("DolbyVision TID", "Trim t " + TID + " does not match any Target ID", {}, Conformance_Error, Stream_Video, 0);
+                Fill_Conformance(conformance::DolbyVision_TrimT_Mismatch, {{"tid", TID}}, {}, Stream_Video, 0);
 }
 
 } //NameSpace

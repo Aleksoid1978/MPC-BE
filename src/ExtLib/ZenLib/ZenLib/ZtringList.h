@@ -33,6 +33,7 @@ public :
     //Constructors/destructor
     ZtringList ();
     ZtringList (const ZtringList &Source);
+    ZtringList (ZtringList &&Source) noexcept; ///< Moved, not copied, e.g. when a vector of lists grows
     ZtringList (const Ztring &Source);
     ZtringList (const Char *Source);
     #ifdef _UNICODE

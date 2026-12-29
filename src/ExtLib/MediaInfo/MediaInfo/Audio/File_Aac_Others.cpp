@@ -32,6 +32,9 @@ using namespace std;
 namespace MediaInfoLib
 {
 
+//---------------------------------------------------------------------------
+extern int8u Aac_AudioSpecificConfig_sampling_frequency_index(const int64s sampling_frequency, bool usac);
+
 //***************************************************************************
 // Speech coding (HVXC)
 //***************************************************************************
@@ -331,22 +334,38 @@ void File_Aac::DSTSpecificConfig()
 //***************************************************************************
 
 //---------------------------------------------------------------------------
-void File_Aac::ALSSpecificConfig()
+void File_Aac::ALSSpecificConfig(size_t Start, size_t End)
 {
-    //Not in spec, but something weird in the example I have
-    int32u Junk;
-    while (Data_BS_Remain())
+    if (End==(size_t)-1)
+        End=0;
+    if (Data_BS_Remain()<End+32)
     {
-        Peek_S4(32, Junk);
-        if (Junk!=0x414C5300)
-        {
-            Skip_SB(                                            "Unknown");
-        }
-        else
-            break;
+        Trusted_IsNot("ALSSpecificConfig is too small");
+        return;
     }
-    if (Data_BS_Remain()==0)
-        return; //There is a problem
+    int32u als_id;
+    Peek_S4(32, als_id);
+    if (als_id!=0x414C5300)
+    {
+        //Not at its place, but seen further in a file
+        BitStream_Fast_Mixed BS_Search=*BS;
+        size_t Unknown_Size=0;
+        while (als_id!=0x414C5300 && BS_Search.Remain()>End+32)
+        {
+            BS_Search.Skip(1);
+            Unknown_Size++;
+            als_id=BS_Search.Peek4(32);
+        }
+        if (als_id!=0x414C5300)
+        {
+            Trusted_IsNot("als_id not found");
+            return;
+        }
+        Skip_BS(Unknown_Size,                                   "Unknown");
+        #if MEDIAINFO_CONFORMANCE
+            Fill_Conformance(conformance::Aac_als_id_WrongPosition);
+        #endif
+    }
 
     Element_Begin1("ALSSpecificConfig");
     bool chan_config,chan_sort,crc_enabled,aux_data_enabled;
@@ -388,64 +407,78 @@ void File_Aac::ALSSpecificConfig()
         for (int32u c=0; c<=channels; c++)
             Skip_BS(ChBits,                                     "chan_pos[c]");
     }
-    if(Data_BS_Remain()%8)
-        Skip_S1(Data_BS_Remain()%8,                             "byte_align");
-    BS_End();
+    size_t Align=(Start-Data_BS_Remain())%8; //Relative to the start of AudioSpecificConfig, not byte aligned in LATM
+    if (Align)
+        Skip_S1(8-Align,                                        "byte_align");
     int32u header_size,trailer_size;
-    Get_B4(header_size,                                         "header_size");
-    Get_B4(trailer_size,                                        "trailer_size");
-    if (!Trusted_Get() || Element_IsWaitingForMoreData()
-     || Element_Offset>Element_Size || header_size>Element_Size-Element_Offset
-     || Buffer_Offset>Buffer_Size || Element_Offset>Buffer_Size-Buffer_Offset
-     || header_size>Buffer_Size-Buffer_Offset-Element_Offset)
+    Get_BS (32, header_size,                                    "header_size");
+    Get_BS (32, trailer_size,                                   "trailer_size");
+    if (!Trusted_Get() || Data_BS_Remain()<End || header_size>(Data_BS_Remain()-End)/8)
     {
         Trusted_IsNot("Invalid original header size");
         Element_End0();
-        BS_Begin();
         return;
     }
     #ifdef MEDIAINFO_RIFF_YES
-    if (file_type==1) //WAVE file
+    if (file_type==1 && header_size) //WAVE file
     {
         Element_Begin1("orig_header");
+        vector<int8u> orig_header(header_size); //Copied, not byte aligned in the buffer in LATM
+        #if MEDIAINFO_TRACE
+            bool Trace_Activated_Save=Trace_Activated;
+            Trace_Activated=false; //Shown by the RIFF parser
+        #endif //MEDIAINFO_TRACE
+        for (auto& Byte : orig_header)
+            Get_S1(8, Byte,                                     "orig_header[]");
+        #if MEDIAINFO_TRACE
+            Trace_Activated=Trace_Activated_Save;
+        #endif //MEDIAINFO_TRACE
         File_Riff MI;
         Open_Buffer_Init(&MI);
-        Open_Buffer_Continue(&MI, Buffer+Buffer_Offset+(size_t)Element_Offset, header_size);
-        Element_Offset+=header_size;
+        Open_Buffer_Continue(&MI, orig_header.data(), orig_header.size());
         File__Analyze::Finish(&MI); //No merge of data, only for trace information, because this is the data about the decoded stream, not the encoded stream
         Element_End0();
     }
     else
     #endif //MEDIAINFO_RIFF_YES
-        Skip_XX(header_size,                                    "orig_header[]");
-
-    Skip_XX(trailer_size,                                       "orig_trailer[]");
+        Skip_BS((size_t)header_size*8,                          "orig_header[]");
+    if (Data_BS_Remain()<End || trailer_size>(Data_BS_Remain()-End)/8)
+    {
+        Trusted_IsNot("Invalid original trailer size");
+        Element_End0();
+        return;
+    }
+    Skip_BS((size_t)trailer_size*8,                             "orig_trailer[]");
     if (crc_enabled)
-        Skip_B4(                                                "crc");
+        Skip_BS(32,                                             "crc");
     if ((ra_flag == 2) && (random_access > 0))
     {
         int32u ra_unit_size_Count=((samples-1)/(frame_length+1))+1;
-        Loop_CheckValue(ra_unit_size_Count, 4, "ra_unit_size");
+        Loop_CheckValue_BS(ra_unit_size_Count, 32, "ra_unit_size");
         for (int32u f=0; f<ra_unit_size_Count; f++)
-            Skip_B4(                                            "ra_unit_size[f]");
+            Skip_BS(32,                                         "ra_unit_size[f]");
     }
     if (aux_data_enabled)
     {
         int32u aux_size;
-        Get_B4(aux_size,                                        "aux_size");
-        Skip_XX(aux_size,                                       "aux_data[]");
+        Get_BS (32, aux_size,                                   "aux_size");
+        if (Data_BS_Remain()<End || aux_size>(Data_BS_Remain()-End)/8)
+        {
+            Trusted_IsNot("Invalid aux size");
+            Element_End0();
+            return;
+        }
+        Skip_BS((size_t)aux_size*8,                             "aux_data[]");
     }
     Element_End0();
-    BS_Begin(); //To be in sync with other objectTypes
 
     FILLING_BEGIN();
         //Filling
-        File__Analyze::Stream_Prepare(Stream_Audio);
-        Fill(Stream_Audio, StreamPos_Last, Audio_Channel_s_, channels+1);
+        Infos["Channel(s)"].From_Number(channels+1);
 
-        //Forcing default confignuration (something weird in the example I have)
+        //The ALS configuration has priority over the generic one
         channelConfiguration=0;
-        sampling_frequency_index=(int8u)-1;
+        sampling_frequency_index=Aac_AudioSpecificConfig_sampling_frequency_index(samp_freq, false);
         Frequency_b=samp_freq;
     FILLING_END();
 }
@@ -455,7 +488,7 @@ void File_Aac::ALSSpecificConfig()
 //***************************************************************************
 
 //---------------------------------------------------------------------------
-void File_Aac::SLSSpecificConfig()
+void File_Aac::SLSSpecificConfig(size_t Start)
 {
     Element_Begin1("SLSSpecificConfig");
     Skip_S1(3,"pcmWordLength");
@@ -464,7 +497,7 @@ void File_Aac::SLSSpecificConfig()
     Skip_SB("reserved_bit");
     Skip_S1(3,"frameLength");
     if (!channelConfiguration)
-        program_config_element();
+        program_config_element(Start);
     Element_End0();
 }
 

@@ -99,7 +99,7 @@ static const char* Vc3_FromCID_Level(int32u CompressionID)
 }
 
 //---------------------------------------------------------------------------
-static const bool Vc3_FromCID_IsSupported (int32u CompressionID)
+static bool Vc3_FromCID_IsSupported (int32u CompressionID)
 {
     switch (CompressionID)
     {
@@ -123,7 +123,7 @@ static const bool Vc3_FromCID_IsSupported (int32u CompressionID)
 }
 
 //---------------------------------------------------------------------------
-static const int32u Vc3_CompressedFrameSize_RI(int64u Size, int16u Width, int16u Height)
+static int32u Vc3_CompressedFrameSize_RI(int64u Size, int16u Width, int16u Height)
 {
     int32u WidthBlock = Width / 16;
     if (Width % 16)
@@ -149,7 +149,7 @@ static const int32u Vc3_CompressedFrameSize_RI(int64u Size, int16u Width, int16u
 }
 
 //---------------------------------------------------------------------------
-static const int32u Vc3_CompressedFrameSize(int32u CompressionID, int16u Width, int16u Height)
+static int32u Vc3_CompressedFrameSize(int32u CompressionID, int16u Width, int16u Height)
 {
     int32u Size;
     switch (CompressionID)
@@ -192,7 +192,7 @@ static const int32u Vc3_CompressedFrameSize(int32u CompressionID, int16u Width, 
 };
 
 //---------------------------------------------------------------------------
-static const int8u Vc3_SBD(int32u SBD) //Sample Bit Depth
+static int8u Vc3_SBD(int32u SBD) //Sample Bit Depth
 {
     switch (SBD)
     {
@@ -204,7 +204,7 @@ static const int8u Vc3_SBD(int32u SBD) //Sample Bit Depth
 };
 
 //---------------------------------------------------------------------------
-static const int8u Vc3_SBD_FromCID (int32u CompressionID)
+static int8u Vc3_SBD_FromCID (int32u CompressionID)
 {
     switch (CompressionID)
     {
@@ -229,6 +229,7 @@ static const int8u Vc3_SBD_FromCID (int32u CompressionID)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Vc3_FFC[4]=
 {
     "",
@@ -236,6 +237,7 @@ static const char* Vc3_FFC[4]=
     "Interlaced",
     "Interlaced",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Vc3_FFC_ScanOrder[4]=
@@ -247,11 +249,13 @@ static const char* Vc3_FFC_ScanOrder[4]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Vc3_FFE[2]=
 {
     "Interlaced",
     "Progressive",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Vc3_SST[2]=
@@ -291,7 +295,7 @@ static const char* Vc3_SST_FromCID (int32u CompressionID)
 }
 
 //---------------------------------------------------------------------------
-static const int16u Vc3_SPL_FromCID (int32u CompressionID)
+static int16u Vc3_SPL_FromCID (int32u CompressionID)
 {
     switch (CompressionID)
     {
@@ -312,13 +316,14 @@ static const int16u Vc3_SPL_FromCID (int32u CompressionID)
         case 1242 :
         case 1243 :
         case 1253 :
+        case 1256 :
                     return 1920;
         default   : return 0;
     }
 }
 
 //---------------------------------------------------------------------------
-static const int16u Vc3_ALPF_PerFrame_FromCID (int32u CompressionID)
+static int16u Vc3_ALPF_PerFrame_FromCID (int32u CompressionID)
 {
     switch (CompressionID)
     {
@@ -343,6 +348,7 @@ static const int16u Vc3_ALPF_PerFrame_FromCID (int32u CompressionID)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Vc3_CLV[4]=
 {
     "BT.709",
@@ -350,6 +356,7 @@ static const char* Vc3_CLV[4]=
     "BT.2020 constant",
     "",                         //Out of band
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Vc3_CLF[2]=
@@ -435,6 +442,9 @@ static const char* Vc3_SSC_FromCID (int32u CompressionID)
 File_Vc3::File_Vc3()
 :File__Analyze()
 {
+    //Configuration
+    ParserName="VC-3";
+
     //In
     Frame_Count_Valid=0;
     FrameRate=0;
@@ -473,9 +483,12 @@ void File_Vc3::Streams_Fill()
     //Filling
     Stream_Prepare(Stream_Video);
     Fill(Stream_Video, 0, Video_Format, "VC-3");
-    Fill(Stream_Video, 0, Video_BitRate_Mode, VBR?"VBR":"CBR");
-    if (!VBR && FrameRate && Vc3_CompressedFrameSize(CID, SPL, ALPF*(SST?2:1)))
-        Fill(Stream_Video, 0, Video_BitRate, Vc3_CompressedFrameSize(CID, SPL, ALPF*(SST?2:1))*8*FrameRate, 0);
+    if (FFC_FirstFrame!=(int8u)-1) //VBR flag parsed
+    {
+        Fill(Stream_Video, 0, Video_BitRate_Mode, VBR?"VBR":"CBR");
+        if (!VBR && FrameRate && Vc3_CompressedFrameSize(CID, SPL, ALPF*(SST?2:1)))
+            Fill(Stream_Video, 0, Video_BitRate, Vc3_CompressedFrameSize(CID, SPL, ALPF*(SST?2:1))*8*FrameRate, 0);
+    }
     Fill(Stream_Video, 0, Video_Format_Version, __T("Version ")+Ztring::ToZtring(HVN));
     Fill(Stream_Video, 0, Video_Format_Profile, string(Vc3_FromCID_Profile(CID))+'@'+Vc3_FromCID_Level(CID));
     if (FFC_FirstFrame!=(int8u)-1)
@@ -532,10 +545,42 @@ void File_Vc3::Streams_Finish()
             if (!LawRating.empty())
                 Fill(Stream_General, 0, General_LawRating, LawRating, true);
             Ztring Title=Cdp_Parser->Retrieve(Stream_General, 0, General_Title);
-            if (!Title.empty() && Retrieve(Stream_General, 0, General_Title).empty())
+            if (!Title.empty() && Retrieve_IsEmpty(Stream_General, 0, General_Title))
                 Fill(Stream_General, 0, General_Title, Title);
         }
     #endif //defined(MEDIAINFO_CDP_YES)
+}
+
+//***************************************************************************
+// Buffer - File header
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+bool File_Vc3::FileHeader_Begin()
+{
+    //No magic number: header prefix and image size of the known versions tested as FFmpeg does (Header_Parse() tests the compression ID if the format is not given by a container)
+    if (Buffer_Size<0x1C)
+        return false; //Must wait for more data
+    int32u HeaderSize=BigEndian2int32u(Buffer);
+    int8u HeaderVersion=Buffer[4];
+    bool IsValid;
+    switch (HeaderVersion)
+    {
+        case 0 : IsValid=false; break;
+        case 1 :
+        case 2 : IsValid=HeaderSize==0x280; break;
+        case 3 : IsValid=HeaderSize>=0x280 && HeaderSize<=0x2170 && !(HeaderSize%4); break;
+        default: IsValid=HeaderSize>=0x280 && HeaderSize<=0xFFFF; //Later versions: only the header prefix is known (2 zero bytes, then the header size)
+    }
+    if (IsValid && HeaderVersion<=3)
+        IsValid=BigEndian2int16u(Buffer+0x18) && BigEndian2int16u(Buffer+0x1A);
+    if (!IsValid)
+    {
+        Reject("VC-3");
+        return false;
+    }
+
+    return true;
 }
 
 //***************************************************************************
@@ -567,7 +612,7 @@ bool File_Vc3::Demux_UnpacketizeContainer_Test()
     size_t Size=Vc3_CompressedFrameSize(CID, SPL, ALPF*(SST?2:1));
     if (!Size)
     {
-        if (!IsSub)
+        if (!IsSub || IsFormatCandidate)
         {
             Reject();
             return false;
@@ -632,6 +677,15 @@ bool File_Vc3::Header_Begin()
     if (Buffer_Offset+0x00000280>Buffer_Size)
         return false;
 
+    //Padding after a frame, it is not another frame
+    if (IsSub && Frame_Count && BigEndian2int32u(Buffer+Buffer_Offset)<0x00000280)
+    {
+        if (!Status[IsFilled] && Frame_Count>=Frame_Count_Valid)
+            Fill("VC-3");
+        Buffer_Offset=Buffer_Size;
+        return false;
+    }
+
     return true;
 }
 
@@ -647,7 +701,7 @@ void File_Vc3::Header_Parse()
     size_t Size=Vc3_CompressedFrameSize(CID, SPL, ALPF*(SST?2:1));
     if (!Size)
     {
-        if (!IsSub)
+        if (!IsSub || IsFormatCandidate)
         {
             Reject();
             return;

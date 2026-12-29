@@ -35,8 +35,10 @@ public :
     //In
     string MuxingMode;
     float Container_Duration = {};
+    int32u Container_TrackCount = 0;
     int64u TotalSize = 0;
     void chna_Add(int32u Index, const string& TrackUID);
+    void chna_Stream(int32u Index, const string& StreamID, int32u Channel); //Index of chna_Add is the channel of a stream of the container
     void* chna_Move();
     void chna_Move(File_Adm*);
 
@@ -48,7 +50,21 @@ public :
     vector<string> ID_List(const string& Element); //IDs of all elements with this name, e.g. "audioTrackUID"
     bool audioTrackUID_Get(const string& UID, string& TrackFormatIDRef, string& ChannelFormatIDRef, string& PackFormatIDRef); //Returns false if the UID is not present
     bool audioProgramme_Get(const string& ID, string& Name, string& FirstLabel); //Returns false if the ID is not present
+    string FrameType_Get(); //Type of the last S-ADM frame, empty if it is not S-ADM
     size_t audioFormatExtended_Count();
+    struct broadcast_metadata // Broadcast metadata e.g. converted from BWF bext or ubxt chunks (ITU-R BS.2088-2 11)
+    {
+        string CreatorName;
+        string OrganisationName;
+        string Description;
+        string CreatedDate;
+        string CreatedTime;
+        string CodingHistory;
+        string UMID;
+        bool IsFromBext = false; // Description has a bext or ubxt typeDefinition
+        bool empty() const { return CreatorName.empty() && OrganisationName.empty() && Description.empty() && CreatedDate.empty() && CreatedTime.empty() && CodingHistory.empty() && UMID.empty(); }
+    };
+    const broadcast_metadata* BroadcastMetadata_Get();
     bool audioMXFLookUp_IsPresent();
 
     //Constructor/Destructor

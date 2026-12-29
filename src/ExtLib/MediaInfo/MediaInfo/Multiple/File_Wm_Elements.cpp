@@ -60,6 +60,7 @@ namespace MediaInfoLib
 
 extern std::string Id3v2_PictureType(int8u Type);
 
+#if MEDIAINFO_TRACE
 static const char* Wm_CodecList_Kind(int32u Kind)
 {
     switch (Kind)
@@ -81,10 +82,10 @@ static const char* Wm_BannerImageData_Type(int32u Type)
         default   : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 #define UUID(NAME, PART1, PART2, PART3, PART4, PART5) \
     const int64u NAME   =((int64u(0x##PART1))&0xFF)<<56 | ((int64u(0x##PART1)>>8)&0xFF)<<48 | ((int64u(0x##PART1)>>16)&0xFF)<<40 | ((int64u(0x##PART1)>>24)&0xFF)<<32 | ((int64u(0x##PART2))&0xFF)<<24 | ((int64u(0x##PART2)>>8)&0xFF)<<16 | ((int64u(0x##PART3))&0xFF)<<8 | ((int64u(0x##PART3)>>8)&0xFF); \
-    const int64u NAME##2=0x##PART4##PART5##ULL; \
 
 namespace Elements
 {
@@ -93,13 +94,13 @@ namespace Elements
     UUID(Header_StreamProperties,                               B7DC0791, A9B7, 11CF, 8EE6, 00C00C205365)
     UUID(Header_StreamProperties_Audio,                         F8699E40, 5B4D, 11CF, A8FD, 00805F5C442B)
     UUID(Header_StreamProperties_Video,                         BC19EFC0, 5B4D, 11CF, A8FD, 00805F5C442B)
+#if MEDIAINFO_TRACE
     UUID(Header_StreamProperties_Command,                       59DACFC0, 59E6, 11D0, A3AC, 00A0C90348F6)
+#endif //MEDIAINFO_TRACE
     UUID(Header_StreamProperties_JFIF,                          B61BE100, 5B4E, 11CF, A8FD, 00805F5C442B)
     UUID(Header_StreamProperties_DegradableJPEG,                35907DE0, E415, 11CF, A917, 00805F5C442B)
     UUID(Header_StreamProperties_FileTransfer,                  91BD222C, F21C, 497A, 8B6D, 5AA86BFC0185)
     UUID(Header_StreamProperties_Binary,                        3AFB65E2, 47EF, 40F2, AC2C, 70A90D71D343)
-    UUID(Header_StreamProperties_Binary_WebStreamMediaSubType,  776257D4, C627, 41CB, 8F81, 7AC7FF1C40CC)
-    UUID(Header_StreamProperties_Binary_WebStreamFormat,        DA1E6B13, 8359, 4050, B398, 388E965BF00C)
     UUID(Header_HeaderExtension,                                5FBF03B5, A92E, 11CF, 8EE3, 00C00C205365)
     UUID(Header_HeaderExtension_ExtendedStreamProperties,       14E6A5CB, C672, 4332, 8399, A96952065B5A)
     UUID(Header_HeaderExtension_AdvancedMutualExclusion,        A08649CF, 4775, 4670, 8A16, 6E35357566CD)
@@ -135,10 +136,9 @@ namespace Elements
     UUID(TimecodeIndex,                                         3CB73FD0, 0C4A, 4803, 953D, EDF7B6228F0C)
 
     UUID(Payload_Extension_System_TimeStamp,                    1135BEB7, 3A39, 478A, 98D9, 15C76B00EB69);
-    UUID(Mutex_Language,                                        D6E22A00, 35DA, 11D1, 9034, 00A0C90349BE);
-    UUID(Mutex_Bitrate,                                         D6E22A01, 35DA, 11D1, 9034, 00A0C90349BE);
 }
 
+#if MEDIAINFO_TRACE
 static const char* Wm_StreamType(const int128u& Kind)
 {
     switch (Kind.hi)
@@ -163,6 +163,7 @@ static const char* Wm_ExclusionType(const int128u& ExclusionType)
         default :                                               return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //***************************************************************************
 // Format
@@ -271,7 +272,7 @@ void File_Wm::Header_FileProperties()
     if (MaximumBitRate)
         Fill(Stream_General, 0, General_OverallBitRate_Maximum, MaximumBitRate);
     Ztring Encoded_Date_New=Ztring().Date_From_Seconds_1601(CreationDate/10000000);
-    const Ztring& Encoded_Date_Old=Retrieve_Const(Stream_General, 0, General_Encoded_Date);
+    const Ztring& Encoded_Date_Old=Retrieve(Stream_General, 0, General_Encoded_Date);
     if (Encoded_Date_Old.empty() || Encoded_Date_New!=Encoded_Date_Old)
         Fill(Stream_General, 0, General_Encoded_Date, Encoded_Date_New);
     if (PlayDuration/1000>Preroll)
@@ -1245,7 +1246,7 @@ void File_Wm::Header_ExtendedContentDescription()
             else if (Name==__T("WM/EncodingTime"))
             {
                  Ztring Encoded_Date_New=Ztring().Date_From_Seconds_1601(Value_Int64/10000000);
-                 const Ztring& Encoded_Date_Old=Retrieve_Const(Stream_General, 0, General_Encoded_Date);
+                 const Ztring& Encoded_Date_Old=Retrieve(Stream_General, 0, General_Encoded_Date);
                  if (Encoded_Date_Old.empty() || Encoded_Date_New!=Encoded_Date_Old)
                     Fill(Stream_General, 0, General_Encoded_Date, Encoded_Date_New);
             }
@@ -1253,7 +1254,7 @@ void File_Wm::Header_ExtendedContentDescription()
                 Fill(Stream_General, 0, General_Genre, Value, true); //Clear last value
             else if (Name==__T("WM/GenreID"))
             {
-                if (Retrieve(Stream_General, 0, General_Genre).empty())
+                if (Retrieve_IsEmpty(Stream_General, 0, General_Genre))
                     Fill(Stream_General, 0, General_Genre, Value);
             }
             else if (Name==__T("WM/Language"))
@@ -1306,7 +1307,7 @@ void File_Wm::Header_ExtendedContentDescription()
                 Fill(Stream_General, 0, General_Track_Position, Value, true); //Clear last value, like WM/Track
             else if (Name==__T("WM/Track"))
             {
-                if (Retrieve(Stream_General, 0, General_Track_Position).empty())
+                if (Retrieve_IsEmpty(Stream_General, 0, General_Track_Position))
                     Fill(Stream_General, 0, General_Track_Position, Value.To_int32u()+1);
             }
             else if (Name==__T("WM/UniqueFileIdentifier"))

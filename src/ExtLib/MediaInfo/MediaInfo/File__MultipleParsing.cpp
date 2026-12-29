@@ -18,6 +18,7 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/File__MultipleParsing.h"
+#include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 //---------------------------------------------------------------------------
 // Multiple
 #if defined(MEDIAINFO_AAF_YES)
@@ -85,6 +86,9 @@
 #endif
 #if defined(MEDIAINFO_MIXML_YES)
     #include "MediaInfo/Multiple/File_MiXml.h"
+#endif
+#if defined(MEDIAINFO_TLV_YES)
+    #include "MediaInfo/Multiple/File_Tlv.h"
 #endif
 #if defined(MEDIAINFO_MPEG4_YES)
     #include "MediaInfo/Multiple/File_Mpeg4.h"
@@ -191,6 +195,9 @@
 #if defined(MEDIAINFO_VC3_YES)
     #include "MediaInfo/Video/File_Vc3.h"
 #endif
+#if defined(MEDIAINFO_VVC_YES)
+    #include "MediaInfo/Video/File_Vvc.h"
+#endif
 #if defined(MEDIAINFO_Y4M_YES)
     #include "MediaInfo/Video/File_Y4m.h"
 #endif
@@ -278,6 +285,9 @@
 #if defined(MEDIAINFO_OPENMG_YES)
     #include "MediaInfo/Audio/File_OpenMG.h"
 #endif
+#if defined(MEDIAINFO_PS2A_YES)
+    #include "MediaInfo/Audio/File_Ps2Audio.h"
+#endif
 #if defined(MEDIAINFO_RKAU_YES)
     #include "MediaInfo/Audio/File_Rkau.h"
 #endif
@@ -361,6 +371,9 @@
 #endif
 #if defined(MEDIAINFO_JPEG_YES)
     #include "MediaInfo/Image/File_Jpeg.h"
+#endif
+#if defined(MEDIAINFO_JPEGXL_YES)
+    #include "MediaInfo/Image/File_JpegXL.h"
 #endif
 #if defined(MEDIAINFO_PCX_YES)
     #include "MediaInfo/Image/File_Pcx.h"
@@ -538,6 +551,9 @@ File__MultipleParsing::File__MultipleParsing()
     #if defined(MEDIAINFO_MIXML_YES)
         Parser.push_back(new File_MiXml());
     #endif
+    #if defined(MEDIAINFO_TLV_YES)
+        Parser.push_back(new File_Tlv());
+    #endif
     #if defined(MEDIAINFO_MPEG4_YES)
         Parser.push_back(new File_Mpeg4());
     #endif
@@ -598,6 +614,11 @@ File__MultipleParsing::File__MultipleParsing()
         Parser.push_back(new File_Xdcam_Clip());
     #endif
 
+    //Before the raw streams, which may synchronize on parts of its bitmap data
+    #if defined(MEDIAINFO_ICO_YES)
+        Parser.push_back(new File_Ico());
+    #endif
+
     // Video
     #if defined(MEDIAINFO_AVC_YES)
         Parser.push_back(new File_Avc());
@@ -642,8 +663,8 @@ File__MultipleParsing::File__MultipleParsing()
     #if defined(MEDIAINFO_VC1_YES)
         Parser.push_back(new File_Vc1());
     #endif
-    #if defined(MEDIAINFO_VC3_YES)
-        //Parser.push_back(new File_Vc3());
+    #if defined(MEDIAINFO_VVC_YES)
+        Parser.push_back(new File_Vvc());
     #endif
     #if defined(MEDIAINFO_Y4M_YES)
         Parser.push_back(new File_Y4m());
@@ -655,6 +676,9 @@ File__MultipleParsing::File__MultipleParsing()
     #endif
     #if defined(MEDIAINFO_AAC_YES)
         {File_Aac* Temp=new File_Aac(); Temp->Mode=File_Aac::Mode_ADTS; Parser.push_back(Temp);}
+    #endif
+    #if defined(MEDIAINFO_AAC_YES)
+        {File_Aac* Temp=new File_Aac(); Temp->Mode=File_Aac::Mode_LATM; Parser.push_back(Temp);}
     #endif
     #if defined(MEDIAINFO_AC3_YES)
         Parser.push_back(new File_Ac3());
@@ -733,6 +757,9 @@ File__MultipleParsing::File__MultipleParsing()
     #if defined(MEDIAINFO_OPENMG_YES)
         Parser.push_back(new File_OpenMG());
     #endif
+    #if defined(MEDIAINFO_PS2A_YES)
+        Parser.push_back(new File_Ps2Audio());
+    #endif
     #if defined(MEDIAINFO_RKAU_YES)
         Parser.push_back(new File_Rkau());
     #endif
@@ -807,11 +834,11 @@ File__MultipleParsing::File__MultipleParsing()
     #if defined(MEDIAINFO_GIF_YES)
         Parser.push_back(new File_Gif());
     #endif
-    #if defined(MEDIAINFO_ICO_YES)
-        Parser.push_back(new File_Ico());
-    #endif
     #if defined(MEDIAINFO_JPEG_YES)
         Parser.push_back(new File_Jpeg());
+    #endif
+    #if defined(MEDIAINFO_JPEGXL_YES)
+        Parser.push_back(new File_JpegXL());
     #endif
     #if defined(MEDIAINFO_PCX_YES)
         Parser.push_back(new File_Pcx());
@@ -890,6 +917,9 @@ File__MultipleParsing::File__MultipleParsing()
     #if defined(MEDIAINFO_ICC_YES)
         Parser.push_back(new File_Icc());
     #endif
+    #if defined(MEDIAINFO_VC3_YES)
+        Parser.push_back(new File_Vc3());
+    #endif
 }
 
 //---------------------------------------------------------------------------
@@ -929,7 +959,27 @@ void File__MultipleParsing::Read_Buffer_Init()
             Parser[Pos]->Init(Config, Stream, Stream_More);
         #endif //MEDIAINFO_TRACE
         Parser[Pos]->IsSub=IsSub;
+        Parser[Pos]->IsFormatCandidate=IsSub;
+        #if MEDIAINFO_EVENTS
+            //A candidate parser takes the place of this parser, so its events have the stream IDs of this parser, with
+            //its own parser ID (as a top level parser, it gets them from the configuration as this parser does)
+            if (IsSub && StreamIDs_Size)
+            {
+                const int8u ParserID=Parser[Pos]->ParserIDs[0];
+                const int8u StreamIDs_Width0=Parser[Pos]->StreamIDs_Width[0];
+                for (size_t Level=0; Level<StreamIDs_Size; Level++)
+                {
+                    Parser[Pos]->StreamIDs[Level]=StreamIDs[Level];
+                    Parser[Pos]->StreamIDs_Width[Level]=StreamIDs_Width[Level];
+                    Parser[Pos]->ParserIDs[Level]=ParserIDs[Level];
+                }
+                Parser[Pos]->StreamIDs_Width[StreamIDs_Size-1]=StreamIDs_Width0;
+                Parser[Pos]->ParserIDs[StreamIDs_Size-1]=ParserID;
+                Parser[Pos]->StreamIDs_Size=StreamIDs_Size;
+            }
+        #endif //MEDIAINFO_EVENTS
         Parser[Pos]->File_Name=File_Name;
+        Parser[Pos]->File_Name_WithoutDemux=File_Name_WithoutDemux;
         Parser[Pos]->Open_Buffer_Init(File_Size);
     }
 }
@@ -945,17 +995,70 @@ void File__MultipleParsing::Read_Buffer_Unsynched()
 //---------------------------------------------------------------------------
 void File__MultipleParsing::Read_Buffer_Continue()
 {
+    //Data of the parent shown here, the generic parsing is skipped when the selected candidate finishes or seeks
+    if (IsSub && Element_Size)
+    {
+        Element_Begin1("Unknown");
+        Element_Offset=Element_Size;
+        Element_End0();
+    }
+
     //Position if requested (reset of value after it was set in the previous call)
     if (Parser.size()==1 && Parser[0]->File_GoTo!=(int64u)-1)
         Parser[0]->File_GoTo=File_GoTo;
 
-    //Parsing
+    //Parsing, by blocks while several candidates are tested: as with the reads of a file, the candidates test the first bytes and only the format found parses the next ones (e.g. a big content given whole by a container)
+    const size_t Block_Size_Max=64*1024; //As the first read of a file
+    const auto Data_Size=(size_t)Element_Size;
+    for (size_t Block_Offset=0;;)
+    {
+        const auto Block_Size=(Parser.size()>1 && Data_Size-Block_Offset>Block_Size_Max)?Block_Size_Max:(Data_Size-Block_Offset);
+        const auto Block_IsLast=Block_Offset+Block_Size==Data_Size;
+        Read_Buffer_Continue_Block(Buffer+Buffer_Offset+Block_Offset, Block_Size, Block_IsLast);
+        Block_Offset+=Block_Size;
+        if (Block_IsLast || Parser.empty())
+            break;
+        if (Parser.size()==1 && Parser[0]->File_GoTo!=(int64u)-1)
+        {
+            if (Parser[0]->File_GoTo<File_Offset+Buffer_Offset+Block_Offset)
+                break; //Before the next block, the seek is done by the caller
+            File_GoTo=(int64u)-1; //In the next blocks, the parser skips the data before it
+        }
+    }
+
+    if (Parser.empty())
+    {
+        File__Analyze* Temp=new File_Unknown(); Parser.push_back(Temp);
+        Read_Buffer_Init();
+        Accept();
+        Finish();
+    }
+}
+
+//---------------------------------------------------------------------------
+void File__MultipleParsing::Read_Buffer_Continue_Block(const int8u* Block, size_t Block_Size, bool Block_IsLast)
+{
     for (size_t Pos=0; Pos<Parser.size(); Pos++)
     {
         //Parsing
-        Parser[Pos]->Open_Buffer_Continue(Buffer+Buffer_Offset, (size_t)Element_Size);
-        if (File_Offset+Buffer_Size==File_Size)
+        if (!IsSub && File_Size!=(int64u)-1 && Parser[Pos]->File_Size==(int64u)-1)
+        {
+            Parser[Pos]->File_Size=File_Size; //Stream of unknown size: its end is the file size when finishing or when the end of the input is known (e.g. stdin), for the candidate parsers as for this parser
+            if (Parser[Pos]->Element[0].Next==(int64u)-1)
+                Parser[Pos]->Element[0].Next=File_Size; //And the end of its top level elements, as in its own finalization, else it parses its last bytes without this limit
+        }
+        Parser[Pos]->Open_Buffer_Continue(Block, Block_Size);
+        if (Block_IsLast && File_Offset+Buffer_Size==File_Size && Parser[Pos]->File_GoTo>=File_Size)
+        {
+            //Config is shared by all the candidate parsers: the finalization of one of
+            //them must not make the next ones parse as if they were finishing, and the
+            //finalization of this parser (end of data of unknown size) must not make a
+            //candidate skip the parsing of the data it waits with
+            bool IsFinishing=Config->IsFinishing;
+            Config->IsFinishing=false;
             Parser[Pos]->Open_Buffer_Finalize();
+            Config->IsFinishing=IsFinishing;
+        }
 
         //Testing if the parser failed
         if (Parser[Pos]->Status[IsFinished] && !Parser[Pos]->Status[IsAccepted])
@@ -993,7 +1096,7 @@ void File__MultipleParsing::Read_Buffer_Continue()
                 //Seek if requested
                 if (Parser[0]->File_GoTo<File_Size)
                     File_GoTo=Parser[0]->File_GoTo;
-                else if (Parser[0]->File_GoTo==File_Size && File_Size!=(int64u)-1)
+                else if (Parser[0]->File_GoTo==File_Size && File_Size!=(int64u)-1 && !Parser[0]->Status[IsAccepted])
                 {
                     delete Parser[0];
                     Parser.clear();
@@ -1001,18 +1104,11 @@ void File__MultipleParsing::Read_Buffer_Continue()
 
                 //Clean
                 #if MEDIAINFO_TRACE
-                    Details->clear();
+                    if (Details)
+                        Details->clear();
                 #endif //MEDIAINFO_TRACE
             }
         }
-    }
-
-    if (Parser.empty())
-    {
-        File__Analyze* Temp=new File_Unknown(); Parser.push_back(Temp);
-        Read_Buffer_Init();
-        Accept();
-        Finish();
     }
 }
 

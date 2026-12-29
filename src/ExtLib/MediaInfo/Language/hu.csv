@@ -1,4 +1,11 @@
   Language_ISO639;hu
+  Config_Text_PluralRules;1
+  Config_Text_PluralRule.zero;
+  Config_Text_PluralRule.one;f == 0 && i == 1
+  Config_Text_PluralRule.two;
+  Config_Text_PluralRule.few;
+  Config_Text_PluralRule.many;
+  Config_Text_PluralLegacy;one=1,other=2
   Author_Email;DirektX@freemail.hu
   Author_Name;DirektX
   Author_OldNames;
@@ -11,42 +18,53 @@
  audio stream1; hangsáv
  audio stream2; hangsáv
  audio stream3; hangsáv
+ audio stream4;
  bit1; bit
  bit2; bit
  bit3; bit
+ bit4;
  Bps; B/s
  bps; b/s
  Byte1; bájt
  Byte2; bájt
  Byte3; bájt
+ Byte4;
  channel1; csatorna
  channel2; csatorna
  channel3; csatorna
+ channel4;
  chapter1; fejezet
  chapter2; fejezet
  chapter3; fejezet
+ chapter4;
  chapters stream1; fejezetsáv
  chapters stream2; fejezetsáv
  chapters stream3; fejezetsáv
- character1;
- character2;
- character3;
+ chapters stream4;
+ character1; karakter
+ character2; karakter
+ character3; karakter
+ character4;
  day1; nap
  day2; nap
  day3; nap
- dB0;
+ day4;
+ dB0;0 dB
  dB1; dB
  dB2; dB
  dB3; dB
  file1; fájl
  file2; fájl
  file3; fájl
+ file4;
  fps1; FPS
  fps2; FPS
  fps3; FPS
+ fps4;
  frame1; képkocka
  frame2; képkocka
  frame3; képkocka
+ frame4;
  GB; GB
  Gb; Gb
  GBps; GB/s
@@ -56,21 +74,26 @@
  GibiByte1; GibiBájt
  GibiByte2; GibiBájt
  GibiByte3; GibiBájt
+ GibiByte4;
  GiBps; GiB/s
  GigaBit1; GigaBit
  GigaBit2; GigaBit
  GigaBit3; GigaBit
+ GigaBit4;
  GigaByte1; GigaBájt
  GigaByte2; GigaBájt
  GigaByte3; GigaBájt
+ GigaByte4;
  hour1; óra
  hour2; óra
  hour3; óra
+ hour4;
  Hz; Hz
  image stream1; képadat
  image stream2; képadat
  image stream3; képadat
- KB; kb/s
+ image stream4;
+ KB; kB
  Kb; kb
  KBps; kB/s
  Kbps; kb/s
@@ -79,32 +102,40 @@
  KibiBit1; KibiBit
  KibiBit2; KibiBit
  KibiBit3; KibiBit
+ KibiBit4;
  KibiByte1; KibiBájt
  KibiByte2; KibiBájt
  KibiByte3; KibiBájt
+ KibiByte4;
  KiBps; KiB/s
  KiloBit1; KiloBit
  KiloBit2; KiloBit
  KiloBit3; KiloBit
+ KiloBit4;
  KiloByte1; KiloBájt
  KiloByte2; KiloBájt
  KiloByte3; KiloBájt
+ KiloByte4;
  MB; MB
  Mb; Mb
- MBps; MebiBájt
+ MBps; MB/s
  Mbps; Mb/s
  MebiBit1; MebiBit
  MebiBit2; MebiBit
  MebiBit3; MebiBit
+ MebiBit4;
  MebiByte1; MebiBájt
  MebiByte2; MebiBájt
  MebiByte3; MebiBájt
+ MebiByte4;
  MegaBit1; MegaBit
  MegaBit2; MegaBit
  MegaBit3; MegaBit
+ MegaBit4;
  MegaByte1; MegaBájt
  MegaByte2; MegaBájt
  MegaByte3; MegaBájt
+ MegaByte4;
  MHz; MHz
  MiB; MiB
  Mib; Mib
@@ -112,74 +143,87 @@
  millisecond1; ezredmásodperc
  millisecond2; ezredmásodperc
  millisecond3; ezredmásodperc
+ millisecond4;
  minute1; perc
  minute2; perc
  minute3; perc
+ minute4;
  month1; hónap
  month2; hónap
  month3; hónap
- object1;
- object2;
- object3;
+ month4;
+ object1; objektum
+ object2; objektum
+ object3; objektum
+ object4;
  pixel1; képpont
  pixel2; képpont
  pixel3; képpont
+ pixel4;
  second1; másodperc
  second2; másodperc
  second3; másodperc
- slice per frame1;
- slice per frame2;
- slice per frame3;
+ second4;
+ slice per frame1; szelet képkockánként
+ slice per frame2; szelet képkockánként
+ slice per frame3; szelet képkockánként
+ slice per frame4;
  text stream1; szövegsáv
  text stream2; szövegsáv
  text stream3; szövegsáv
+ text stream4;
  video frames1; képkocka
  video frames2; képkocka
  video frames3; képkocka
+ video frames4;
  video stream1; képsáv
  video stream2; képsáv
  video stream3; képsáv
- warppoint0;
- warppoint1;
- warppoint2;
- warppoint3;
+ video stream4;
+ warppoint0;Nincs warppoint
+ warppoint1; warppoint
+ warppoint2; warppoint
+ warppoint3; warppoint
+ warppoint4;
  week1; hét
  week2; hét
  week3; hét
+ week4;
  year1; év
  year2; év
  year3; év
+ year4;
 , ;,
 : ;:
 3D;
-3DType;
+3DType;3D típus
 5.1.2ch;
 5.1.4ch;
 5.1ch;
-608_Mode;
+608_Mode;EIA-608 átalakítási mód
 7.1.2ch;
 7.1ch;
 About;Névjegy
 About_Hint;Hogyan léphet velem kapcsolatba, illetve a legfrissebb változat lelőhelye
-AC3_Metadata;
+AC3_Metadata;AC-3 metaadatok
 Accompaniment;Kíséret
-acmod;
-Active_DisplayAspectRatio;
-Active_Height;
-Active_Width;
-ActiveFormatDescription;
-ActiveFormatDescription_MuxingMode;
+acmod;AC-3 mód (acmod)
+Active_DisplayAspectRatio;Aktív képarány
+Active_Height;Aktív magasság
+Active_Width;Aktív szélesség
+ActiveFormatDescription;Aktív formátumleírás
+ActiveFormatDescription_MuxingMode;Aktív formátumleírás, keverési mód
 Actor;Előadó
 Actor_Character;Szerep
-Add creation date to text output;
-Add version to text output;
+Add creation date to text output;Létrehozás dátumának hozzáadása a szöveges kimenethez
+Add version to text output;Változatszám hozzáadása a szöveges kimenethez
 Added_Date;Hozzáadva
 Address;Cím
-AdID;
-ADM: Show ChannelFormats;
-ADM: Show TrackUIDs;
-AdmProfile;
-Advanced mode -->;
+AdID;Ad-ID azonosító
+ADM: Show ChannelFormats;ADM: ChannelFormat elemek megjelenítése
+ADM: Show TrackUIDs;ADM: TrackUID elemek megjelenítése
+AdmProfile;ADM profil
+Advanced mode -->;Bővített mód -->
 Advanced mode;Bővített mód
 Advanced;Bővített
 Album;Album
@@ -189,56 +233,56 @@ Alignment;Igazítás
 Alignment_Aligned;igazított
 Alignment_Split;osztott
 All;Mind
-AllFields;
-AlternateGroup;
-AnalyzeServicesMenu;
+AllFields;Minden mező
+AlternateGroup;Alternatív csoport
+AnalyzeServicesMenu;Elemzés a MediaInfoval
 App_About;A MediaInfo névjegye
 App_Hide;MediaInfo elrejtése
 App_Quit;Kilépés a MediaInfoból
-Archival_Location;Arhiválás helye
+Archival_Location;Archiválás helye
 Arranger;Szerkesztő
 ArtDirector;Művészeti vezető
 AspectRatio;Képarány
 AssistantDirector;Segédrendező
-AssociatedVideo_FrameRate;
+AssociatedVideo_FrameRate;Kapcsolódó kép képkockasebessége
 At least one file;(Legalább egy fájlt meg kell nyitni)
 at;, képsebesség:
-Attachments;
+Attachments;Mellékletek
 Audio stream(s);Hangsávok
 Audio;Hang
-Audio_Channels_Total;
+Audio_Channels_Total;Hangcsatornák száma összesen
 Audio_Codec_List;Hangkódekek
-Audio_Format_List;
-Audio_Format_WithHint_List;
-Audio_Language_List;
+Audio_Format_List;Hangformátumok
+Audio_Format_WithHint_List;Hangformátumok (tippekkel)
+Audio_Language_List;Hangsávok nyelvei
 Audio_No;Nincs hang
 Audio1;Első hangsáv
 Audio2;Második hangsáv
-Audio3;
-AudioComments;
+Audio3;Harmadik hangsáv
+AudioComments;Megjegyzések a hanghoz
 AudioCount;Hangsávok száma
-AudioDescription;
-AudioDescriptionPresent;
-AudioDescriptionType;
-AudioLoudnessStandard;
-AudioRenderingIndication;
-AudioSceneInfoID;
-AudioTrackLayout;
+AudioDescription;Audionarráció
+AudioDescriptionPresent;Van audionarráció
+AudioDescriptionType;Audionarráció típusa
+AudioLoudnessStandard;Hangossági szabvány
+AudioRenderingIndication;Hangrenderelési jelzés
+AudioSceneInfoID;Hangjelenet-információ azonosítója
+AudioTrackLayout;Hangsávok elrendezése
 Author;Szerző
-Back4ToBack2;
-Balance_FrontBackListener;
-Balance_FrontBackOverheadFloor;
+Back4ToBack2;Négy hátsó két hátsóra
+Balance_FrontBackListener;Első/hátsó egyensúly (hallgató)
+Balance_FrontBackOverheadFloor;Első/hátsó egyensúly (fej feletti/padló)
 BarCode;Vonalkód
 Basic;Egyszerű
 Basic_Note;Megjegyzés: a többi nézet (Táblázat, Fa ...) bővebb adatokat mutat a fájlról
-BedChannelConfiguration;
-BedChannelCount;
-BinauralRenderMode;
-BitDepth;
-BitDepth_Detected;
-BitDepth_Stored;
+BedChannelConfiguration;Bed-csatornák konfigurációja
+BedChannelCount;Bed-csatornák száma
+BinauralRenderMode;Binaurális renderelési mód
+BitDepth;Bitmélység
+BitDepth_Detected;Észlelt bitmélység
+BitDepth_Stored;Tárolt bitmélység
 BitRate;Adatsebesség
-BitRate_Encoded;
+BitRate_Encoded;Kódolt adatsebesség
 BitRate_Maximum;Legnagyobb adatsebesség
 BitRate_Minimum;Legkisebb adatsebesség
 BitRate_Mode;Adatsebesség mód
@@ -246,32 +290,32 @@ BitRate_Mode_CBR;állandó
 BitRate_Mode_VBR;változó
 BitRate_Nominal;Névleges adatsebesség
 Bits-(Pixel*Frame);Bit/(képpont*képkocka)
-BitstreamLevel;
+BitstreamLevel;Bitfolyam szintje
 Bring All to Front;Összes előtérbe hozása
-bsid;
-BufferSize;
+bsid;Bitfolyam-azonosító (bsid)
+BufferSize;Pufferméret
 Cancel;Mégsem
-CaptionServiceName;
-CatalogNumber;
+CaptionServiceName;Feliratszolgáltatás neve
+CatalogNumber;Katalógusszám
 Channel(s);Csatornák száma
-Channel(s)_Original;
-ChannelCoded;
-ChannelConfiguration;
-ChannelFormat;
-ChannelLayout;
-ChannelLayout_Original;
-ChannelMode;
+Channel(s)_Original;Csatornák eredeti száma
+ChannelCoded;Csatornaalapú kódolás
+ChannelConfiguration;Csatornakonfiguráció
+ChannelFormat;Csatornaformátum
+ChannelLayout;Csatornaelrendezés
+ChannelLayout_Original;Eredeti csatornaelrendezés
+ChannelMode;Csatornamód
 ChannelPositions;Csatorna kiosztás
-ChannelPositions_Original;
+ChannelPositions_Original;Eredeti csatorna kiosztás
 Chapter(s);Fejezet
 Chapters stream(s);Fejezetsávok
 Chapters;Fejezet
 Chapters_Codec_List;Fejezetkódekek
 Chapters_No;Nincs fejezet
-Chapters_Pos_Begin;
-Chapters_Pos_End;
+Chapters_Pos_Begin;Kezdet
+Chapters_Pos_End;Vég
 ChaptersCount;Fejezetsávok száma
-CharacterSet;
+CharacterSet;Karakterkészlet
 CheckNewVersion;Új változat keresése
 Choose custom sheet;Adja meg a kívánt egyedi táblázatot
 Choose custom text;Adja meg a kívánt egyedi szöveget
@@ -282,18 +326,18 @@ Choose filename;Adja meg a kívánt fájlnevet
 Choose language;Adja meg a használni kívánt nyelvet
 Choreographer;Koreográfus
 Chroma;Szín
-ChromaSubsampling;
-Classifier;
-ClearList;
+ChromaSubsampling;Színjel-alulmintavételezés
+Classifier;Tartalombesoroló
+ClearList;Lista törlése
 Close all before open;Mindent bezár megnyitás előtt
 Close;Bezárás
-CloseAll;
-ClosedCaptionsLanguage;
-ClosedCaptionsPresent;
-ClosedCaptionsType;
-CloseFile;
+CloseAll;Összes fájl bezárása
+ClosedCaptionsLanguage;Zárt feliratok nyelve
+ClosedCaptionsPresent;Van zárt felirat
+ClosedCaptionsType;Zárt feliratok típusa
+CloseFile;Fájl bezárása
 CloseWindow;Ablak bezárása
-cmixlev;
+cmixlev;Középső csatorna keverési szintje (cmixlev)
 Codec;kódek
 Codec_Description;Kódek leírás
 Codec_Info;A kódek részletei
@@ -308,56 +352,57 @@ Codec_Settings_GMC;Kódek beállításai, GMC
 Codec_Settings_ITU;Kódek beállításai, ITU
 Codec_Settings_Law;Kódek beállításai, Law
 Codec_Settings_Matrix;Kódek beállításai, Matrix
-Codec_Settings_PacketBitStream;Codec settings, Packet bitstream
+Codec_Settings_PacketBitStream;Kódek beállításai, Packet bitstream
 Codec_Settings_QPel;Kódek beállításai, QPel
 Codec_Settings_Sign;Kódek beállításai, Sign
 Codec_Url;Kódek weblapja
-CodecConfigurationBox;
+CodecConfigurationBox;Kódekkonfigurációs doboz
 CodecID;Kódek azonosító
 CodecID_Description;Kódek leírás
-CoDirector;
+CoDirector;Társrendező
 Collection;Gyűjtemény
 Colorimetry;Színkódolás
-ColorSpace;
-ColorTheme;
-ColorTheme_Dark;
-ColorTheme_Light;
-ColorTheme_System;
-colour_description_present;
-colour_description_present_Source;
-colour_primaries;
-colour_primaries_Source;
-colour_range;
-colour_range_Source;
+ColorSpace;Színtér
+ColorTheme;Téma
+ColorTheme_Dark;Sötét
+ColorTheme_Light;Világos
+ColorTheme_System;Rendszerbeállítás használata
+colour_description_present;Színleírás megadva
+colour_description_present_Source;Színleírás megadva (forrás)
+colour_primaries;Alapszínek
+colour_primaries_Source;Alapszínek (forrás)
+colour_range;Színtartomány
+colour_range_Source;Színtartomány (forrás)
 Comment;Megjegyzés
 CommissionedBy;Megbízó
-Compare;
-CompareView;
-Compilation;
-ComplementaryObject;
+Compare;Összehasonlítás
+CompareView;Összehasonlító nézet (prémium funkció)
+Compilation;Válogatás
+ComplementaryObject;Kiegészítő objektum
 CompleteName;Teljes név
-CompletionDate;
-ComplexityIndex;
+CompletionDate;Elkészítés dátuma
+ComplexityIndex;Komplexitási index
 Composer;Zeneszerző
-Compression_Mode;
-Compression_Mode_Lossless;
-Compression_Mode_Lossy;
+Compression_Mode;Tömörítési mód
+Compression_Mode_Lossless;veszteségmentes
+Compression_Mode_Lossy;veszteséges
 Compression_Ratio;Tömörítési arány
-comprprof;
+comprprof;RF (compr) profil
 Conductor;Vezényel
-ConformanceCheck;
-ConformanceErrors;
-ConformanceInfos;
-ConformanceWarnings;
-ContactEmail;
-ContactTelephoneNumber;
+Conformance_EbuQcCards;HTML: az EBU QC kártya megjelenítése minden megfelelőségi üzenetnél
+ConformanceCheck;Megfelelőségi ellenőrzés
+ConformanceErrors;Megfelelőségi hibák
+ConformanceInfos;Megfelelőségi információk
+ConformanceWarnings;Megfelelőségi figyelmeztetések
+ContactEmail;Kapcsolattartó e-mail címe
+ContactTelephoneNumber;Kapcsolattartó telefonszáma
 Container and general information;Gyűjtő és általános adatok
-Content;
+Content;Tartalom
 ContentType;Tartalom típusa
-CoProducer;Gyártó
+CoProducer;Társproducer
 Copy;Másolás
 Copyright;Jogok
-CopyrightYear;
+CopyrightYear;Szerzői jog éve
 CostumeDesigner;Jelmeztervező
 Count;Számláló
 Country;Ország
@@ -366,204 +411,205 @@ Cover_Datas;Borító adatai
 Cover_Description;Borító leírás
 Cover_Mime;Borító MIME
 Cover_Type;Borító típusa
-CoverData;
-CreatedOn;
-Cropped;Méretek
+CoverData;Borítóképek beágyazása a HTML, XML és JSON kimenetbe
+CreatedOn;Létrehozva
+Cropped;Vágási méretek
 Custom;Egyedi
-CustomDownmixTargets;
+CustomDownmixTargets;Egyedi lekeverési célok
 Customize;Testreszabás
-DarkMode;
+DarkMode;Sötét mód
 Date;Dátum
 Debug;Hibakeresés
 Decimal point;Tizedesjel
-Default translation;
-Default;
-Default_Setting;
-DefaultTargetDeviceConfig;
-DefaultView;
+Default translation;Alapértelmezett fordítás
+Default;Alapértelmezett
+Default_Setting;Rendszer alapértelmezése
+DefaultTargetDeviceConfig;Alapértelmezett céleszköz-konfiguráció
+DefaultView;Alapértelmezett nézet:
 Delay;Késleltetés
-Delay_Source;
-Delay_Source_Container;
-Delay_Source_Stream;
+Delay_Source;Késleltetés forrása
+Delay_Source_Container;gyűjtő
+Delay_Source_Stream;nyers adatfolyam
 Delete;Törlés
 Description;Leírás
 Details;
-dialnorm;
-dialnorm_Average;
-dialnorm_Count;
-dialnorm_Maximum;
-dialnorm_Minimum;
-DialogueCorrected;
-DialogueEnhancement;
-DialogueNormalization;
+dialnorm;Párbeszéd-normalizálás
+dialnorm_Average;Párbeszéd-normalizálás, átlag
+dialnorm_Count;Párbeszéd-normalizálás, darabszám
+dialnorm_Maximum;Párbeszéd-normalizálás, legnagyobb
+dialnorm_Minimum;Párbeszéd-normalizálás, legkisebb
+DialogueCorrected;Párbeszéd korrigálva
+DialogueEnhancement;Párbeszéd-kiemelés
+DialogueNormalization;Párbeszéd-normalizálás
 Digitized_Date;Digitalizálás dátuma
 Dimensions;Méretek
 Director;Rendező
 DirectorOfPhotography;Fényképezte
-Disabled;
+Disabled;Letiltott
 DisplayAspectRatio;Képarány
-DisplayAspectRatio_CleanAperture;
+DisplayAspectRatio_CleanAperture;Tiszta apertúra képaránya
 DisplayAspectRatio_Original;Eredeti képarány
-DisplayCaptions;
-DisplayCaptions_Command;
-DisplayCaptions_Content;
-DisplayCaptions_Stream;
+DisplayCaptions;608/708 sávok kezelése:
+DisplayCaptions_Command;Ha tartalom vagy parancs észlelhető
+DisplayCaptions_Content;Ha tartalom észlelhető
+DisplayCaptions_Stream;Akkor is, ha sem tartalom, sem parancs nem észlelhető
 DistributedBy;Terjesztő
-Distributor;
-Documents;
-Dolby_Atmos_Metadata;
+Distributor;Terjesztő
+Documents;Dokumentumok
+Dolby_Atmos_Metadata;Dolby Atmos metaadatok
 DolbyAtmos;
 Donate;Adomány
-DotsPerInch;
-DownloadFile;
-DownloadFileError;
-Downmix;
-Downmix_5.1.x;
-Downmix_5to2;
-DrcSets_Count;
-DrcSets_Effects;
+DotsPerInch;Képpont/hüvelyk (DPI)
+DownloadFile;%INDEX%. fájl letöltése (összesen: %COUNT%) ...
+DownloadFileError;A(z) %FILE% nem tölthető le
+Downmix;Lekeverés
+Downmix_5.1.x;5.1 és 5.1.x lekeverés
+Downmix_5to2;5.1 → 2.0 lekeverés
+DrcSets_Count;DRC-készletek száma
+DrcSets_Effects;DRC-effektus típusa(i)
 Duration;Időtartam
-Duration_End;
-Duration_End_Command;
-Duration_Source;
-Duration_Start;
-Duration_Start_Command;
-Duration_Start2End;
-DynamicObject;
-DynamicRangeControl;
-dynrngprof;
-Eac3DrcProfile;
+Duration_End;Befejezési idő
+Duration_End_Command;Befejezési idő (parancsok)
+Duration_Source;Időtartam forrása
+Duration_Start;Kezdési idő
+Duration_Start_Command;Kezdési idő (parancsok)
+Duration_Start2End;A látható tartalom időtartama
+DynamicObject;Dinamikus objektum
+DynamicRangeControl;Dinamikatartomány-szabályozás
+dynrngprof;Line (dynrng) profil
+Eac3DrcProfile;E-AC-3 DRC profil
+EbuQcCards;EBU QC kártyák
 Edit;Szerkesztés
 EditedBy;Szerkesztő
-EditorialClassification;
-ElementaryStream;
-ElementCount;
+EditorialClassification;Szerkesztői besorolás
+ElementaryStream;Elemi adatfolyam
+ElementCount;Elemek száma
 EMail;Email
-Enable FFmpeg plugin;
+Enable FFmpeg plugin;FFmpeg bővítmény engedélyezése
 Encoded_Application;Kódoló szoftver
-Encoded_Application_Name;
-Encoded_Application_Version;
+Encoded_Application_Name;Kódoló szoftver neve
+Encoded_Application_Version;Kódoló szoftver változata
 Encoded_Date;Kódolás dátuma
-Encoded_Hardware;
+Encoded_Hardware;Kódoló hardver
 Encoded_Library;Kódoló könyvtár
-Encoded_Library_Name;
+Encoded_Library_Name;Kódoló könyvtár neve
 Encoded_Library_Settings;Kódoló könyvtár beállításai
-Encoded_Library_Version;
+Encoded_Library_Version;Kódoló könyvtár változata
 Encoded_Original;Eredeti
 EncodedBy;Kódolta
-EPG_Positions;
-EpisodeTitleNumber;
-Error;
+EPG_Positions;EPG pozíciók (belső)
+EpisodeTitleNumber;Epizódcím száma
+Error;Hiba
 Error_File;Fájlolvasási hiba
-Error_File_Write;
-Error_Open;
-Error_Save;
-Events_MinDuration;
-Events_PaintOn;
-Events_PopOn;
-Events_RollUp;
-Events_Total;
-ExecutiveProducer;Gyártó
+Error_File_Write;Hiba a fájl írása közben
+Error_Open;A fájl(ok) nem nyitható(k) meg
+Error_Save;A fájl nem menthető
+Events_MinDuration;Legkisebb időtartam eseményenként
+Events_PaintOn;PaintOn események száma
+Events_PopOn;PopOn események száma
+Events_RollUp;RollUp események száma
+Events_Total;Események száma
+ExecutiveProducer;Vezető producer
 Exit;Kilépés
 Exit_Hint;Kilépés a programból
 Export;Exportálás
 Export_Hint;Exportálás egyedi formátumba
 Extensions;Általában használatos kiterjesztések
-External_Media_NotMounted;
+External_Media_NotMounted;A külső adathordozó nem érhető el
 Family;Család
 Fax;fax
-Feature_AdvancedMode;
-Feature_FilesCompare;
-Feature_More;
-Feature_SelectView;
-Field;
+Feature_AdvancedMode;Bővített mód
+Feature_FilesCompare;Fájlok összehasonlítása
+Feature_More;Hamarosan továbbiak
+Feature_SelectView;Alapértelmezett nézet kiválasztása
+Field;Mező
 File size;Fájlméret
 File;Fájl
 File_Append;Meglévő fájlhoz hozzáfűzés (Figyelem: ügyeljünk az azonos paraméterekre)
 File_Created_Date;Fájl létrehozásának dátuma
-File_Created_Date_Local;
-File_Hint;Adja meg a vizsgálandó fájt
+File_Created_Date_Local;Fájl létrehozásának dátuma (helyi)
+File_Hint;Adja meg a vizsgálandó fájlt
 File_Modified_Date;Fájl módosításának dátuma
-File_Modified_Date_Local;
+File_Modified_Date_Local;Fájl módosításának dátuma (helyi)
 FileExtension;Fájl kiterjesztés
 FileName;Fájlnév
-FileNameExtension;
+FileNameExtension;Fájlnév és kiterjesztés
 FileSize;Fájlméret
-Fill with a Dummy movie;
-Fill with a realistic movie;
-FirstDisplay_Delay_Frames;
-FirstDisplay_Type;
-FirstFrameOfAction;
-FlatPanelTv;
-FlowID;
+Fill with a Dummy movie;Kitöltés mintafilmmel
+Fill with a realistic movie;Kitöltés valósághű filmmel
+FirstDisplay_Delay_Frames;Képkockák száma az első esemény előtt
+FirstDisplay_Type;Az első esemény típusa
+FirstFrameOfAction;A cselekmény első képkockája
+FlatPanelTv;Lapos képernyős TV
+FlowID;Flow azonosító
 Folder (R);Mappa (R)
 Folder (R)_Hint;Adja meg az almappáival együtt vizsgálandó mappát
 Folder (Recursively);Mappa (rekurzív)
 Folder;Mappa
 Folder_Hint;Adja meg a vizsgálandó mappát
 FolderName;Mappanév
-Forced;
+Forced;Kényszerített
 Format;Formátum
-Format_AdditionalFeatures;
-Format_Commercial;
-Format_Commercial_IfAny;
-Format_Compression;
+Format_AdditionalFeatures;További jellemzők
+Format_Commercial;Kereskedelmi név
+Format_Commercial_IfAny;Kereskedelmi név
+Format_Compression;Tömörítés
 Format_Description;Formátum leírás
-Format_Info;A kódek részletei
-Format_Level;
+Format_Info;A formátum részletei
+Format_Level;Formátum szint
 Format_Profile;Formátum profil
 Format_Settings;Formátum beállítások
 Format_Settings_BVOP;Formátum beállítások, BVOP
 Format_Settings_CABAC;Formátum beállítások, CABAC
-Format_Settings_Emphasis;
+Format_Settings_Emphasis;Előkiemelés
 Format_Settings_Endianness;Formátum beállítások, Endianness
 Format_Settings_Firm;Formátum beállítások, Firm
 Format_Settings_Floor;Formátum beállítások, Floor
-Format_Settings_FrameMode;
+Format_Settings_FrameMode;Képkockamód
 Format_Settings_GMC;Formátum beállítások, GMC
-Format_Settings_GOP;
+Format_Settings_GOP;Formátum beállítások, GOP
 Format_Settings_ITU;Formátum beállítások, ITU
 Format_Settings_Law;Formátum beállítások, Law
 Format_Settings_Matrix;Formátum beállítások, mátrix
 Format_Settings_Matrix_Custom;egyedi
 Format_Settings_Matrix_Default;alapérték
-Format_Settings_Mode;
-Format_Settings_ModeExtension;
+Format_Settings_Mode;Mód
+Format_Settings_ModeExtension;Mód kiterjesztés
 Format_Settings_PacketBitStream;Formátum beállítások, Packet bitstream
-Format_Settings_PictureStructure;
+Format_Settings_PictureStructure;Formátum beállítások, képszerkezet
 Format_Settings_PS;Formátum beállítások, PS
 Format_Settings_Pulldown;Formátum beállítások, Pulldown
 Format_Settings_QPel;Formátum beállítások, QPel
 Format_Settings_RefFrames;Formátum beállítások, RefFrames
 Format_Settings_SBR;Formátum beállítások, SBR
 Format_Settings_Sign;Formátum beállítások, Sign
-Format_Settings_SliceCount;
-Format_Settings_Wrapping;
-Format_Tier;
+Format_Settings_SliceCount;Formátum beállítások, szeletek száma
+Format_Settings_Wrapping;Formátum beállítások, csomagolási mód
+Format_Tier;Formátum tier
 Format_Url;Formátum weblapja
 Format_Version;Formátum változat
-FormatDefinition;
-FpaManufacturer;
+FormatDefinition;Formátum meghatározása
+FpaManufacturer;FPA gyártója
 FpaPass;
-FpaVersion;
+FpaVersion;FPA változata
 FrameCount;Képkockaszám
-FrameCount_Source;
+FrameCount_Source;Forrás képkockaszáma
 FrameRate;Képkockasebesség
-FrameRate_Den;
+FrameRate_Den;Képkockasebesség nevezője
 FrameRate_Maximum;Legnagyobb képkockasebesség
 FrameRate_Minimum;Legkisebb képkockasebesség
 FrameRate_Mode;Képkockasebességi mód
 FrameRate_Mode_CFR;állandó
 FrameRate_Mode_VFR;változó
 FrameRate_Nominal;Névleges képkockasebesség
-FrameRate_Num;
+FrameRate_Num;Képkockasebesség számlálója
 FrameRate_Original;Eredeti képkockasebesség
-FrameRate_Real;
-FullParsing;
-FullParsingTips;
-Gallery;
+FrameRate_Real;Valós képkockasebesség
+FullParsing;Teljes elemzés
+FullParsingTips;Teljesebb kimenet (lassabb)
+Gallery;Galéria
 General;Általános
-GeneralCompliance;
+GeneralCompliance;Általános megfelelőség
 Genre;Műfaj
 Genre_000;blues
 Genre_001;klasszikus rock
@@ -632,7 +678,7 @@ Genre_063;jungle
 Genre_064;amerikai bennszülött
 Genre_065;kabaré
 Genre_066;újhullám
-Genre_067;psychadelic
+Genre_067;psychedelic
 Genre_068;rave
 Genre_069;showtunes
 Genre_070;trailer
@@ -650,7 +696,7 @@ Genre_081;folk-rock
 Genre_082;nemzeti népzene
 Genre_083;swing
 Genre_084;fast fusion
-Genre_085;bebob
+Genre_085;bebop
 Genre_086;latin
 Genre_087;revival
 Genre_088;kelta
@@ -659,7 +705,7 @@ Genre_090;avantgarde
 Genre_091;gothic rock
 Genre_092;progressive rock
 Genre_093;psychedelic rock
-Genre_094;szimfónikus rock
+Genre_094;szimfonikus rock
 Genre_095;slow rock
 Genre_096;big band
 Genre_097;chorus
@@ -698,7 +744,7 @@ Genre_129;hardcore
 Genre_130;terror
 Genre_131;indie
 Genre_132;britpop
-Genre_133;negerpunk
+Genre_133;afro-punk
 Genre_134;polsk punk
 Genre_135;beat
 Genre_136;keresztény gengszter rap
@@ -709,13 +755,13 @@ Genre_140;modern keresztény
 Genre_141;keresztény rock
 Genre_142;merengue
 Genre_143;salsa
-Genre_144;trash metal
+Genre_144;thrash metal
 Genre_145;anime
 Genre_146;jpop
 Genre_147;synthpop
-Genre_148;
+Genre_148;absztrakt
 Genre_149;
-Genre_150;
+Genre_150;barokk
 Genre_151;
 Genre_152;
 Genre_153;
@@ -723,11 +769,11 @@ Genre_154;
 Genre_155;
 Genre_156;
 Genre_157;
-Genre_158;
+Genre_158;eklektikus
 Genre_159;
 Genre_160;
 Genre_161;
-Genre_162;
+Genre_162;kísérleti
 Genre_163;
 Genre_164;
 Genre_165;
@@ -738,78 +784,81 @@ Genre_169;
 Genre_170;
 Genre_171;
 Genre_172;
-Genre_173;
+Genre_173;újromantikus
 Genre_174;
-Genre_175;
-Genre_176;
+Genre_175;posztpunk
+Genre_176;posztrock
 Genre_177;
 Genre_178;
 Genre_179;
 Genre_180;
-Genre_181;
-Genre_182;
-Genre_183;
-Genre_184;
+Genre_181;világzene
+Genre_182;neoklasszikus
+Genre_183;hangoskönyv
+Genre_184;hangjáték
 Genre_185;
 Genre_186;
 Genre_187;
 Genre_188;
 Genre_189;
-Genre_190;
+Genre_190;garázsrock
 Genre_191;
+Geolocation_Permission_Title;Hozzáférés a helyadatokhoz
+Geolocation_Permission_Summary;A médiafájlok helymeghatározási metaadatainak olvasásához a Fotók és videók engedély szükséges.
+Geolocation_Permission_Help;A helymeghatározási metaadatok olvasásának engedélyezéséhez kövesse az alábbi lépéseket a következő képernyőn:\n\n1. Nyissa meg az Engedélyek részt\n2. Válassza a Fotók és videók lehetőséget\n3. Válassza az Engedélyezés lehetőséget.
 Go to WebSite;A weblap meglátogatása
-Gop_OpenClosed;
-Gop_OpenClosed_Closed;
-Gop_OpenClosed_FirstFrame;
-Gop_OpenClosed_Open;
-Graph;
-Group;
-Grouping;
-GroupPreset;
+Gop_OpenClosed;GOP, nyílt/zárt
+Gop_OpenClosed_Closed;zárt
+Gop_OpenClosed_FirstFrame;GOP, az első képkocka nyílt/zárt állapota
+Gop_OpenClosed_Open;nyílt
+Graph;Gráf
+Group;Csoport
+Grouping;Csoportosítás
+GroupPreset;Csoport-előbeállítás
 h; óra
-HDR_Format;
+HDR_Format;HDR formátum
 Header file;Fejléc fájl létrehozása
 Height;Magasság
-Height_CleanAperture;
-Height_Original;
+Height_CleanAperture;Tiszta apertúra magassága
+Height_Original;Eredeti magasság
 Help;Súgó
 HideOthers;A többi elrejtése
 Hint;Tipp
-HomeTheaterAvr;
+HomeTheaterAvr;Házimozi AV-erősítő
 How many audio streams?;Hány hangsáv?
 How many chapters streams?;Hány fejezetsáv?
 How many text streams?;Hány szövegsáv?
 How many video streams?;Hány képsáv?
 HTML;HTML
 ID;Sáv száma
-IdentClockStart;
-IFrameInterval;
+IdentClockStart;Azonosító óra kezdete
+IFrameInterval;I-képkockák távolsága
 Image stream(s);Állóképsávok
 Image;Állókép
 Image_Codec_List;Állóképkódekek
 ImageCount;Állóképsávok száma
-ImmersiveStereo;
+ImmersiveStereo;Immerzív sztereó
 Info;adatok
 Instruments;Hangszerek
-IntegratedLoudness;
-IntegratedLoudness_Level;
-IntegratedLoudness_Speech;
-InteractivityEnabled;
+IntegratedLoudness;Integrált hangosság
+IntegratedLoudness_Level;Integrált hangosság (szintkapuzott)
+IntegratedLoudness_Speech;Integrált hangosság (beszédkapuzott)
+InteractivityEnabled;Interaktivitás engedélyezve
 Interlaced_BFF;alsó mezővel kezdődő
 Interlaced_Interlaced;váltottsoros
 Interlaced_PPF;folytonos
 Interlaced_Progressive;folytonos
 Interlaced_TFF;felső mezővel kezdődő
 Interlacement;Sorváltás
-Interleave_Duration;Átfedés hossza
-Interleave_Preload;Átfedés előolvasási hossz
-Interleave_VideoFrames;Átfedés képkockák
-Interleaved;
-InternetMediaType;
+Interleave_Duration;Összefésülés hossza
+Interleave_Preload;Összefésülés előolvasási hossza
+Interleave_VideoFrames;Összefésülés, képkockák
+Interleaved;Összefésült
+InternetMediaType;Internetes médiatípus
 IRCA;IRCA
 ISBN;ISBN
 ISRC;ISRC
-IsStreamable;
+IsStreamable;Streamelhető
 Keywords;Kulcsszavak
 Known codecs;Ismert kódekek
 Known formats;Ismert formátumok
@@ -818,314 +867,314 @@ Label;Címke
 Language;Nyelv
 Language_aa;afar
 Language_ab;abház
-Language_ae;
+Language_ae;avesztán
 Language_af;afrikaans
-Language_ak;
-Language_am;amharai
-Language_an;
+Language_ak;akan
+Language_am;amhara
+Language_an;aragonéz
 Language_ar;arab
-Language_as;
-Language_av;
-Language_ay;
+Language_as;asszámi
+Language_av;avar
+Language_ay;ajmara
 Language_az;azerbajdzsáni
 Language_ba;baskír
 Language_be;belorusz
 Language_bg;bolgár
 Language_bh;bihari
-Language_bi;
-Language_bm;
+Language_bi;bislama
+Language_bm;bambara
 Language_bn;bengáli
 Language_bo;tibeti
 Language_br;breton
 Language_bs;bosnyák
 Language_ca;katalán
 Language_ce;csecsen
-Language_ch;
-Language_cmn;
+Language_ch;csamoró
+Language_cmn;mandarin
 Language_co;korzikai
-Language_cr;
+Language_cr;krí
 Language_cs;cseh
-Language_cu;szláv
+Language_cu;egyházi szláv
 Language_cv;csuvas
-Language_cy;wales-i
+Language_cy;walesi
 Language_da;dán
 Language_de;német
 Language_dv;divehi
 Language_dz;dzonka
-Language_ee;
+Language_ee;eve
 Language_el;görög
 Language_en;angol
-Language_en-gb;
-Language_en-us;
+Language_en-gb;angol (Egyesült Királyság)
+Language_en-us;angol (Egyesült Államok)
 Language_eo;eszperantó
 Language_es;spanyol
-Language_es-419;
+Language_es-419;spanyol (Latin-Amerika)
 Language_et;észt
 Language_eu;baszk
 Language_fa;perzsa
-Language_ff;
+Language_ff;fulani
 Language_fi;finn
-Language_fil;
+Language_fil;filippínó
 Language_fj;fidzsi
 Language_fo;férői
 Language_fr;francia
 Language_fy;fríz
 Language_ga;ír
 Language_gd;skót gael
-Language_gl;gall
-Language_gn;galíciai
+Language_gl;galíciai
+Language_gn;guarani
 Language_gu;gudzsarati
-Language_gv;
-Language_ha;
+Language_gv;man-szigeti
+Language_ha;hausza
 Language_he;héber
 Language_hi;hindi
-Language_ho;
+Language_ho;hiri motu
 Language_hr;horvát
 Language_ht;haiti
 Language_hu;magyar
 Language_hy;örmény
-Language_hy-az;
+Language_hy-az;örmény (Azerbajdzsán)
 Language_hz;herero
 Language_ia;interlingua
 Language_id;indonéz
-Language_ie;interlinga
-Language_ig; 
-Language_ii; 
-Language_ik;
+Language_ie;interlingue
+Language_ig;igbó
+Language_ii;szecsuán ji
+Language_ik;inupiak
 Language_Info;Nyelv adatok
-Language_io;
+Language_io;idó
 Language_is;izlandi
 Language_it;olasz
-Language_iu; 
+Language_iu;inuktitut
 Language_ja;japán
 Language_jv;jávai
 Language_ka;grúz
 Language_kg;kongó
-Language_ki; 
-Language_kj; 
+Language_ki;kikuju
+Language_kj;kuanyama
 Language_kk;kazah
-Language_kl; 
+Language_kl;grönlandi
 Language_km;kmer
-Language_kn;kanadai
+Language_kn;kannada
 Language_ko;koreai
-Language_kr; 
+Language_kr;kanuri
 Language_ks;kasmír
 Language_ku;kurd
-Language_kv; komi
-Language_kw;
+Language_kv;komi
+Language_kw;korni
 Language_ky;kirgiz
 Language_la;latin
 Language_lb;luxemburgi
-Language_lg;
-Language_li;
-Language_ln; 
-Language_lo; 
+Language_lg;ganda
+Language_li;limburgi
+Language_ln;lingala
+Language_lo;lao
 Language_lt;litván
-Language_lu; 
+Language_lu;luba-katanga
 Language_lv;lett
-Language_mg; 
-Language_mh; 
-Language_mi;maori 
-Language_mis;
+Language_mg;malgas
+Language_mh;marshalli
+Language_mi;maori
+Language_mis;nem kódolt nyelvek
 Language_mk;macedón
-Language_ml;malajziai
+Language_ml;malajálam
 Language_mn;mongol
-Language_mn-cn;
+Language_mn-cn;mongol (Kína)
 Language_mo;moldáv
 Language_More;Nyelv, további adatok
 Language_mr;marathi
 Language_ms;maláj
-Language_ms-bn;
+Language_ms-bn;maláj (Brunei)
 Language_mt;máltai
 Language_mul;Többnyelvű
 Language_my;burmai
-Language_na; 
+Language_na;naurui
 Language_nb;norvég bokmál
-Language_nd; 
+Language_nd;északi ndebele
 Language_ne;nepáli
-Language_ng; 
+Language_ng;ndonga
 Language_nl;holland
-Language_nl-be;
-Language_nn;norvég bokmál
+Language_nl-be;flamand
+Language_nn;norvég nynorsk
 Language_no;norvég
-Language_nr; 
+Language_nr;déli ndebele
 Language_nv;navaho
-Language_ny; 
+Language_ny;nyandzsa
 Language_oc;okcitán
-Language_oj; 
-Language_om; 
-Language_or; 
+Language_oj;ojibva
+Language_om;oromo
+Language_or;odia
 Language_os;oszét
 Language_pa;pandzsábi
-Language_pi; 
+Language_pi;pali
 Language_pl;lengyel
-Language_ps; 
+Language_ps;pastu
 Language_pt;portugál
 Language_pt-br;portugál (brazíliai)
 Language_qu;kecsua
 Language_rm;rétoromán
-Language_rn; 
+Language_rn;kirundi
 Language_ro;román
 Language_ru;orosz
-Language_rw; 
+Language_rw;kinyarvanda
 Language_sa;szanszkrit
 Language_sc;szárd
-Language_sd; 
-Language_se; 
-Language_sg; 
+Language_sd;szindhi
+Language_se;északi számi
+Language_sg;szangó
 Language_si;szingaléz
 Language_sk;szlovák
 Language_sl;szlovén
 Language_sm;szamoai
-Language_smi;
-Language_sn; 
+Language_smi;számi
+Language_sn;sona
 Language_so;szomáli
 Language_sq;albán
 Language_sr;szerb
-Language_ss; 
-Language_st; 
-Language_su;
+Language_ss;sziszuati
+Language_st;déli szeszotó
+Language_su;szundanéz
 Language_sv;svéd
 Language_sw;szuahéli
 Language_ta;tamil
 Language_te;telugu
-Language_tg;tadzsik 
+Language_tg;tadzsik
 Language_th;thai
 Language_ti;tigriniai
 Language_tk;türkmén
 Language_tl;tagalog
-Language_tn; 
+Language_tn;szecsuáni
 Language_to;tonga
 Language_tr;török
-Language_ts; 
+Language_ts;conga
 Language_tt;tatár
-Language_tw; 
+Language_tw;tvi
 Language_ty;tahiti
-Language_ug;vigér
+Language_ug;ujgur
 Language_uk;ukrán
-Language_und;
+Language_und;meghatározatlan
 Language_ur;urdu
 Language_uz;üzbég
-Language_ve; 
+Language_ve;venda
 Language_vi;vietnámi
 Language_vo;volapük
 Language_wa;vallon
-Language_wo; 
-Language_xh; 
+Language_wo;volof
+Language_xh;xhosza
 Language_yi;jiddis
 Language_yo;joruba
-Language_yue;
-Language_za; 
+Language_yue;kantoni
+Language_za;zsuang
 Language_zh;kínai
-Language_zh-cmn;
-Language_zh-CN;
-Language_zh-cn;
-Language_zh-Hans;
-Language_zh-Hant;
-Language_zh-TW;
-Language_zh-tw;
-Language_zh-yue;
+Language_zh-cmn;mandarin
+Language_zh-CN;kínai (Kína)
+Language_zh-cn;kínai (Kína)
+Language_zh-Hans;kínai (egyszerűsített)
+Language_zh-Hant;kínai (hagyományos)
+Language_zh-TW;kínai (Tajvan)
+Language_zh-tw;kínai (Tajvan)
+Language_zh-yue;kantoni
 Language_zu;zulu
-Language_zxx;
-LanguageChanges;
-Languages;
+Language_zxx;nincs nyelvi tartalom vagy nem alkalmazható
+LanguageChanges;A változások az alkalmazás újraindítása után lépnek érvénybe
+Languages;Nyelvek
 LawRating;Korhatár
 LCCN;LCCN
-LegacyStreamDisplay;
-LfeAttenuationKnown;
-LfeMixGain;
-lfeon;
+LegacyStreamDisplay;Visszafelé kompatibilitási adatok megjelenítése HD/HE hangsávoknál és 3D/HDR képsávoknál
+LfeAttenuationKnown;LFE csillapítás ismert
+LfeMixGain;LFE keverési erősítés
+lfeon;LFE bekapcsolva
 Library;Keverőkönyvtár
-Lifetime_Subscribe_Button;
+Lifetime_Subscribe_Button;Örökös előfizetés: %PRICE%
 Lightness;Fényesség
-Lines_Count;
-Lines_MaxCountPerEvent;
-LineUpStart;
-LinkedTo_Bed_Pos;
-LinkedTo_ChannelFormat_Pos;
-LinkedTo_ComplementaryObject_Pos;
-LinkedTo_Content_Pos;
-LinkedTo_Group_Pos;
-LinkedTo_Object_Pos;
-LinkedTo_PackFormat_Pos;
-LinkedTo_SignalGroup_Pos;
-LinkedTo_StreamFormat_Pos;
-LinkedTo_Substream_Pos;
-LinkedTo_TrackFormat_Pos;
-LinkedTo_TrackUID_Pos;
+Lines_Count;Sorok száma
+Lines_MaxCountPerEvent;Sorok legnagyobb száma eseményenként
+LineUpStart;Beállítójel (line-up) kezdete
+LinkedTo_Bed_Pos;Bed sorszámai
+LinkedTo_ChannelFormat_Pos;Csatornaformátumok sorszámai
+LinkedTo_ComplementaryObject_Pos;Kiegészítő objektumok sorszámai
+LinkedTo_Content_Pos;Tartalmak sorszámai
+LinkedTo_Group_Pos;Csoportok sorszámai
+LinkedTo_Object_Pos;Objektumok sorszámai
+LinkedTo_PackFormat_Pos;Csomagformátumok sorszámai
+LinkedTo_SignalGroup_Pos;Jelcsoportok sorszámai
+LinkedTo_StreamFormat_Pos;Adatfolyam-formátumok sorszámai
+LinkedTo_Substream_Pos;Alfolyamok sorszámai
+LinkedTo_TrackFormat_Pos;Sávformátumok sorszámai
+LinkedTo_TrackUID_Pos;Sáv UID-k sorszámai
 List;Lista
-LongTermLoudness;
-LoRoCenterMixGain;
-LoRoSurroundMixGain;
-Loudness_Anchor;
-Loudness_Anchor_Album;
-Loudness_Count;
-Loudness_Count_Album;
-Loudness_MaximumMomentary;
-Loudness_MaximumMomentary_Album;
-Loudness_MaximumOfRange;
-Loudness_MaximumOfRange_Album;
-Loudness_MaximumShortTerm;
-Loudness_MaximumShortTerm_Album;
-Loudness_ProductionMixingLevel;
-Loudness_ProductionMixingLevel_Album;
-Loudness_Program;
-Loudness_Program_Album;
-Loudness_Range;
-Loudness_Range_Album;
-Loudness_RoomType;
-Loudness_RoomType_Album;
-LtRtCenterMixGain;
-LtRtSurroundMixGain;
+LongTermLoudness;Hosszú idejű hangosság
+LoRoCenterMixGain;LoRo középső csatorna keverési erősítése
+LoRoSurroundMixGain;LoRo térhatású csatornák keverési erősítése
+Loudness_Anchor;Horgonyhangosság (anchor)
+Loudness_Anchor_Album;Horgonyhangosság (anchor, album)
+Loudness_Count;Hangosságadatok száma
+Loudness_Count_Album;Hangosságadatok száma (album)
+Loudness_MaximumMomentary;Legnagyobb pillanatnyi hangosság
+Loudness_MaximumMomentary_Album;Legnagyobb pillanatnyi hangosság (album)
+Loudness_MaximumOfRange;A tartomány maximuma
+Loudness_MaximumOfRange_Album;A tartomány maximuma (album)
+Loudness_MaximumShortTerm;Legnagyobb rövid idejű hangosság
+Loudness_MaximumShortTerm_Album;Legnagyobb rövid idejű hangosság (album)
+Loudness_ProductionMixingLevel;Gyártási keverési szint
+Loudness_ProductionMixingLevel_Album;Gyártási keverési szint (album)
+Loudness_Program;Műsorhangosság
+Loudness_Program_Album;Műsorhangosság (album)
+Loudness_Range;Hangosságtartomány
+Loudness_Range_Album;Hangosságtartomány (album)
+Loudness_RoomType;Gyártási helyiség típusa
+Loudness_RoomType_Album;Gyártási helyiség típusa (album)
+LtRtCenterMixGain;LtRt középső csatorna keverési erősítése
+LtRtSurroundMixGain;LtRt térhatású csatornák keverési erősítése
 Lyricist;Szövegíró
 Lyrics;Dalszöveg
-MacCreatedBy;
+MacCreatedBy;A grafikus felületet készítette: Max Pozdeev
 Mastered_Date;Mesterpéldány kelte
 MasteredBy;Mesterpéldány
-MasteringDisplay_ColorPrimaries;
-MasteringDisplay_Luminance;
-Matrix_Channel(s);
-Matrix_ChannelPositions;
-matrix_coefficients;
-matrix_coefficients_Source;
-Matrix_Format;
-MaxCLL;
-MaxFALL;
-MaxGain;
-MaximumMomentaryLoudness;
-MaxTruePeak;
+MasteringDisplay_ColorPrimaries;Masterelő kijelző alapszínei
+MasteringDisplay_Luminance;Masterelő kijelző fénysűrűsége
+Matrix_Channel(s);Mátrixkódolás, csatornák száma
+Matrix_ChannelPositions;Mátrixkódolás, csatorna kiosztás
+matrix_coefficients;Mátrixegyütthatók
+matrix_coefficients_Source;Mátrixegyütthatók (forrás)
+Matrix_Format;Mátrixkódolás, formátum
+MaxCLL;Legnagyobb tartalom-fényerőszint (MaxCLL)
+MaxFALL;Legnagyobb képkockaátlag-fényerőszint (MaxFALL)
+MaxGain;Legnagyobb erősítés
+MaximumMomentaryLoudness;Legnagyobb pillanatnyi hangosság
+MaxTruePeak;Legnagyobb valódi csúcs
 MD5;
-MD5_Unencoded;
+MD5_Unencoded;A kódolatlan tartalom MD5 értéke
 MediaInfo_About;Igen részletes adatok az alábbi\r\nmultimédia fájlokról:\r\nMatroska, OGG (OGM is)\r\nMPEG1 (VCD is)\r\nMPEG2 (DVD és SVCD is)\r\nMPEG4 (Itunes M4A is)\r\nQuicktime\r\nRealMedia\r\nWindowsMedia (WMV, WMA is)\r\nMicrosoft RIFF (AVI, WAV is)\r\nCsak hangot tartalmazó fájlok (AC3, DTS, AAC, AU, AIFF...)
-MediaInfo_About_About;
-MediaInfo_WebSite;
-Menu stream(s);Menüsáv
+MediaInfo_About_About;MediaInfo v%MI_VERSION%, MediaInfoLib v%MIL_VERSION% használatával
+MediaInfo_WebSite;A MediaInfo weblapja
+Menu stream(s);Menüsávok
 Menu;Menü
 Menu_Codec_List;Menükódek lista
 Menu_Hint;További lehetőségek
-Menu_No;Menüszám
+Menu_No;Nincs menü
 MenuCount;Menüsávok száma
 MenuID;Menü azonosító
-Metadata_Format;
-Metadata_Format_Type;
-Metadata_MuxingMode;
+Metadata_Format;Metaadat-formátum
+Metadata_Format_Type;A metaadatkeret típusa
+Metadata_MuxingMode;Metaadatok keverési módja
 Minimize;Kis méretűvé tesz
-MixType;
+MixType;Keverés típusa
 mn; perc
-Mood;Hangnem
+Mood;Hangulat
 More;Több
 Movie;Film
-ms;emp
+ms; ms
 MSDI;MSDI
-MultipleStream;
-MultiView_Count;
+MultipleStream;Többsávos
+MultiView_Count;Nézetek száma
 MusicBy;Zeneszerző
 MuxingMode;Keverési mód
-MuxingMode_MoreInfo;
+MuxingMode_MoreInfo;Keverési mód, további adatok
 MuxingMode_PackedBitstream;adatcsomag
 Name;Név
 Nationality;Nemzetiség
-NetworkName;
+NetworkName;Hálózat neve
 New;Új
 Newest version;Frissítés keresése (internet kapcsolat szükséges)
 NewVersion_Menu;Elérhető egy újabb változat.
@@ -1133,158 +1182,166 @@ NewVersion_Question_Content;Elérhető egy újabb (v%Version%) változat. Kívá
 NewVersion_Question_Title;Új változat jelent meg!
 No;nem
 Not yet;Még nincs
-NumberOfChannelFormats;
-NumberOfContents;
-NumberOfDynamicObjects;
-NumberOfElementaryStreams;
-NumberOfObjects;
-NumberOfPackFormats;
-NumberOfPresentations;
-NumberOfProgrammes;
-NumberOfStreamFormats;
-NumberOfSubstreams;
-NumberOfTrackFormats;
-NumberOfTrackUIDs;
+NumberOfChannelFormats;Csatornaformátumok száma
+NumberOfContents;Tartalmak száma
+NumberOfDynamicObjects;Dinamikus objektumok száma
+NumberOfElementaryStreams;Elemi adatfolyamok száma
+NumberOfObjects;Objektumok száma
+NumberOfPackFormats;Csomagformátumok száma
+NumberOfPresentations;Prezentációk száma
+NumberOfProgrammes;Műsorok száma
+NumberOfStreamFormats;Adatfolyam-formátumok száma
+NumberOfSubstreams;Alfolyamok száma
+NumberOfTrackFormats;Sávformátumok száma
+NumberOfTrackUIDs;Sáv UID-k száma
 NumColors;Színek száma
-Object;
-ObjectCount;
+Object;Objektum
+ObjectCount;Objektumok száma
 OK;OK
 One output file per input file;Bemeneti fájlonként egy kimeneti fájl
-OnlyDiffer;
-OnlyIdentical;
+OnlyDiffer;Csak az eltérő mezők
+OnlyIdentical;Csak az azonos mezők
 Open;Megnyit
-OpenCaptionsLanguage;
-OpenCaptionsPresent;
-OpenCaptionsType;
-OpenFile;
-OpenFileError;
-OpenRecent;
+OpenCaptionsLanguage;Nyílt feliratok nyelve
+OpenCaptionsPresent;Van nyílt felirat
+OpenCaptionsType;Nyílt feliratok típusa
+OpenFile;%INDEX%. fájl megnyitása (összesen: %COUNT%) ...
+OpenFileError;A(z) %FILE% nem nyitható meg
+OpenRecent;Legutóbbiak megnyitása
 Options;Beállítások
 Options_Hint;Beállítások
 Original;Eredeti
-OriginalNetworkName;
+OriginalNetworkName;Eredeti hálózat neve
 OriginalSourceForm;Eredeti forrás formátuma
 OriginalSourceMedium;Eredeti adathordozója
-OriginalSourceMedium_ID;
-Originator;
+OriginalSourceMedium_ID;Azonosító az eredeti adathordozón
+Originator;Létrehozó
 Other;Egyéb
-OtherIdentifier;
-OtherIdentifierType;
-OtherViews;
+OtherIdentifier;Egyéb azonosító
+OtherIdentifierType;Egyéb azonosító típusa
+OtherViews;Egyéb nézetek
 Output format;Kimeneti formátum
 Output;Kimenet
 OverallBitRate;Teljes adatsebesség
-OverallBitRate_Maximum;Legnagyobb adatsebesség
-OverallBitRate_Minimum;Legkisebb adatsebesség
-OverallBitRate_Mode;Teljes adatsebesség
-OverallBitRate_Nominal;Névleges adatsebesség
-OverallBitRate_Precision_Max;
-OverallBitRate_Precision_Min;
-PackageName;
-PackFormat;
+OverallBitRate_Maximum;Legnagyobb teljes adatsebesség
+OverallBitRate_Minimum;Legkisebb teljes adatsebesség
+OverallBitRate_Mode;Teljes adatsebesség mód
+OverallBitRate_Nominal;Névleges teljes adatsebesség
+OverallBitRate_Precision_Max;Teljes adatsebesség legnagyobb pontossága
+OverallBitRate_Precision_Min;Teljes adatsebesség legkisebb pontossága
+PackageName;Csomagnév
+PackFormat;Csomagformátum
 Part;Rész
 Part_Count;Részek száma
-PartialParsing;
-PartNumber;
-PartTotal;
+PartialParsing;Részleges elemzés
+PartNumber;Rész sorszáma
+PartTotal;Részek száma
 Performer;Előadó
 Period;Korszak
-Phase90FilterInfo;
-Phase90FilterInfo2ch;
+Phase90FilterInfo;90°-os fázisszűrő adatai
+Phase90FilterInfo2ch;90°-os fázisszűrő adatai, 2 csatornás
 Phone;Telefon
-PictureRatio;
+PictureRatio;Képarány
 PixelAspectRatio;Képpont arány
-PixelAspectRatio_CleanAperture;
-PixelAspectRatio_Original;Képpont arány
+PixelAspectRatio_CleanAperture;Tiszta apertúra képpont aránya
+PixelAspectRatio_Original;Eredeti képpont arány
 PlayCounter;Lejátszás számláló
 Played_Count;Lejátszások száma
 Played_First_Date;Első lejátszás dátuma
 Played_Last_Date;Utolsó lejátszás dátuma
 PlayTime;Játékidő
-PodcastCategory;
-PortableHeadphones;
-PortableSpeakers;
+PodcastCategory;Podcast kategória
+PortableHeadphones;Hordozható fejhallgató
+PortableSpeakers;Hordozható hangszóró
 Position;Helyzet
-Position_Cartesian;
-Position_Polar;
-Position_Total;
+Position_Cartesian;Helyzet (derékszögű)
+Position_Polar;Helyzet (poláris)
+Position_Total;Összesen
 Preferences;Beállítások
-PreferredDownmix;
-Premium;
-Premium_Feature;
-Premium_Summary;
-PreselectionLabel;
-Presentation;
-PresentationConfig;
-PresentationConfig_ContentClassifier;
-PresentationID;
-PresentationLevel;
-PreviousDownmixType5ch;
-PreviousMixType2ch;
-PrimaryAudioLanguage;
+PreferredDownmix;Előnyben részesített lekeverés
+Premium;Prémium
+Premium_Feature;Prémium MediaInfo funkció
+Premium_Summary;Prémium előfizetői funkciók
+PreselectionLabel;Előválasztás címkéje
+Presentation;Prezentáció
+PresentationConfig;Prezentációkonfiguráció
+PresentationConfig_ContentClassifier;Prezentációkonfiguráció a tartalombesorolók alapján
+PresentationID;Prezentációazonosító
+PresentationLevel;Prezentáció szintje
+PreviousDownmixType5ch;Korábbi lekeverés típusa, 5 csatornás
+PreviousMixType2ch;Korábbi keverés típusa, 2 csatornás
+PrimaryAudioLanguage;A hang elsődleges nyelve
 Producer;Gyártó
 ProductionDesigner;Tervező
-ProductionNumber;
+ProductionNumber;Gyártási szám
 ProductionStudio;Gyártó stúdió
-ProductPlacement;
-Program name;
-Programme;
-ProgrammeHasText;
-ProgrammeTextLanguage;
-ProgrammeTitle;
+ProductPlacement;Termékelhelyezés
+Program name;Műsor neve
+Programme;Műsor
+ProgrammeHasText;A műsor tartalmaz szöveget
+ProgrammeTextLanguage;A műsor szövegének nyelve
+ProgrammeTitle;Műsor címe
 Publisher;Kiadó
 Purchased_Date;Vásárlás dátuma
-PurchaseInformation;
+PurchaseInformation;Információ az alkalmazáson belüli vásárlásról
 Quote character;Idézőjel karakter
 RadioStation;Rádióállomás
 Rating;Értékelés
-RealtimeLoudnessCorrected;
+RealtimeLoudnessCorrected;Valós időben korrigált hangosság
 Recorded_Date;Rögzítés dátuma
 Recorded_Location;Rögzítés helye
-Reel;
+Reel;Tekercs
 Released_Date;Kiadás dátuma
 RemixedBy;Újrakeverte
-RenderMode;
-Renew;
+RenderMode;Renderelési mód
+Renew;Megújítás
 ReplayGain_Gain;Visszajátszás erősítése
 ReplayGain_Peak;Visszajátszás csúcserősítése
-Report;
-ReportBy;
+Report;Jelentés
+ReportBy;Jelentette
+ReportFontSize;A jelentések betűmérete:
+ReportFontSize_ExtraLarge;Extra nagy
+ReportFontSize_ExtraSmall;Extra kicsi
+ReportFontSize_Large;Nagy
+ReportFontSize_Normal;Normál
+ReportFontSize_Small;Kicsi
+ReportFontSize_VeryLarge;Nagyon nagy
+ReportFont_VerySmall;Nagyon kicsi
 Resolution;Felbontás
-RestoreLifetimeSubscription;
-Retry;
+RestoreLifetimeSubscription;Örökös előfizetés visszaállítása
+Retry;Újra
 s; mp
-Sampled_Height;
-Sampled_Width;
-SamplePeakLevel;
-SamplePeakLevel_Album;
-SamplesPerFrame;
-SamplingCount;
-SamplingCount_Source;
+Sampled_Height;Mintavételezett magasság
+Sampled_Width;Mintavételezett szélesség
+SamplePeakLevel;Mintacsúcsszint
+SamplePeakLevel_Album;Mintacsúcsszint (album)
+SamplesPerFrame;Minták száma képkockánként
+SamplingCount;Minták száma
+SamplingCount_Source;Forrás mintaszáma
 SamplingRate;Mintavételezési gyakoriság
 Save;Mentés
 ScanOrder;Sorváltási sorrend
-ScanOrder_Original;
-ScanOrder_Stored;
-ScanOrder_StoredDisplayedInverted;
-ScanOrder_StoreMethod;
+ScanOrder_Original;Eredeti sorváltási sorrend
+ScanOrder_Stored;Tárolt sorváltási sorrend
+ScanOrder_StoredDisplayedInverted;Sorváltási sorrend, tárolt/megjelenített sorrend felcserélve
+ScanOrder_StoreMethod;Sorváltási sorrend, tárolási mód
 ScanType;Sorváltás típusa
-ScanType_Original;
-ScanType_StoreMethod;
+ScanType_Original;Sorváltás eredeti típusa
+ScanType_StoreMethod;Sorváltás típusa, tárolási mód
 ScreenplayBy;Forgatókönyvíró
-ScreenToCenter;
-ScreenToFront;
+ScreenToCenter;Képernyő középre
+ScreenToFront;Képernyő előre
 Season;Évad
-SecondaryAudioLanguage;
+SecondaryAudioLanguage;A hang másodlagos nyelve
 see below;lásd alant
-Select your directory;
+Select your directory;Válassza ki a mappát
 SelectAll;Az összes kijelölése
-Send HeaderFile;Kérem, küdje el a fejléc fájlt ide: http://sourceforge.net/projects/mediainfo/ (Bug section)
+Send HeaderFile;Kérem, küldje el a fejléc fájlt ide: http://sourceforge.net/projects/mediainfo/ (Bug section)
 Separator_Columns;Oszlop elválasztó
 Separator_Lines;Sor elválasztó
-SeriesTitle;
+SeriesTitle;Sorozat címe
 ServiceChannel;Szolgáltatás csatornája
-ServiceKind;
+ServiceKind;Szolgáltatás fajtája
 ServiceName;Szolgáltatás neve
 ServiceProvider;Szolgáltató
 Services;Szolgáltatások
@@ -1295,205 +1352,205 @@ Setup;Beállítások
 Sharpness;Élesség
 Sheet (Complete);Táblázat (teljes)
 Sheet;Táblázat
-Shell extension, folder;
-Shell extension, separate instance;
+Shell extension, folder;Mappákhoz is
+Shell extension, separate instance;Minden elem megnyitása külön példányban
 Shell extension;Rendszerhéj-kiterjesztés (az Intézőben a helyzetérzékeny menüben Media Info menüpont...)
-Shell InfoTip;Rendszerhéj tipp (ha az egérmutató az Intézőben a fájl fölé visszük, adatokat láthatunk)
-ShimName;
-ShimVersion;
+Shell InfoTip;Rendszerhéj tipp (ha az egérmutatót az Intézőben a fájl fölé visszük, adatokat láthatunk)
+ShimName;Shim neve
+ShimVersion;Shim változata
 Show menu;Menü mutatása
 Show toolbar;Eszköztár mutatása
-Show;
+Show;Megjelenítés:
 ShowAll;Összes megjelenítése
-ShowMore;
-SignalGroup;
-SigningPresent;
-SignLanguage;
+ShowMore;Több adat megjelenítése a kimenetben, beleértve az idő és az időtartam különböző formátumait
+SignalGroup;Jelcsoport
+SigningPresent;Van jelnyelvi tolmácsolás
+SignLanguage;Jelnyelv
 Sort;Sorba rendezte
-SoundCategory;
+SoundCategory;Hangkategória
 SoundEngineer;Hangmérnök
-Source;
-Source_Duration;
-Source_FrameCount;
-Source_SamplingCount;
-Source_StreamSize;
-Source_StreamSize_Encoded;
-SpokenSubtitles;
+Source;Forrás
+Source_Duration;Forrás időtartama
+Source_FrameCount;Forrás képkockaszáma
+Source_SamplingCount;Forrás mintaszáma
+Source_StreamSize;Forrás adatfolyamának mérete
+Source_StreamSize_Encoded;Forrás kódolt adatfolyamának mérete
+SpokenSubtitles;Felolvasott feliratok
 Standard;Szabvány
-Stored_Height;
-StoreMethod_InterleavedFields;
-StoreMethod_SeparatedFields;
-StoreMethod_SeparatedFields_1;
-StoreMethod_SeparatedFields_2;
+Stored_Height;Tárolt magasság
+StoreMethod_InterleavedFields;összefésült mezők
+StoreMethod_SeparatedFields;különálló mezők
+StoreMethod_SeparatedFields_1;különálló mezők (blokkonként 1 mező)
+StoreMethod_SeparatedFields_2;különálló mezők (blokkonként 2 mező)
 Stream;Sáv
 Stream_MoreInfo;Több adat a sávról
 StreamCount;A hasonló fajtájú sávok száma
-StreamFormat;
+StreamFormat;Adatfolyam-formátum
 StreamID;Sávazonosító
-streamIdentifier;
+streamIdentifier;Sávazonosító
 StreamKind;Sáv fajtája
 StreamKindID;Sáv fajta azonosító
 StreamKindPos;Sáv fajta sorszáma
-StreamOrder;
-Streams;
+StreamOrder;Sáv sorrendje
+Streams;Sávok
 StreamSize;Adatfolyam mérete
-StreamSize_Demuxed;
-StreamSize_Encoded;
-StreamSize_Proportion;Adatofolyam aránya
+StreamSize_Demuxed;Adatfolyam mérete szétválasztva
+StreamSize_Encoded;Kódolt adatfolyam mérete
+StreamSize_Proportion;Adatfolyam aránya
 Subject;Tárgy
-Subscribe;
-Subscribe_Button;
-Subscribe_Failed;
-Subscribe_Manage;
-Subscribe_Premium;
-Subscribe_Renew;
-Subscribe_Renew_Price;
-Subscribe_Unaviable;
-Subscribe_Waiting;
-Subscription_Active;
-Subscription_Android;
-Subscription_Ended;
-Subscription_Expired;
-Subscription_Lifetime;
-Subscription_Thanks;
-Substream;
+Subscribe;Előfizetés
+Subscribe_Button;Előfizetés (%PRICE% egy évre)
+Subscribe_Failed;A vásárlás megszakadt vagy sikertelen
+Subscribe_Manage;Előfizetés kezelése
+Subscribe_Premium;Előfizetés a prémium funkciókra
+Subscribe_Renew;Megújítja az előfizetést?
+Subscribe_Renew_Price;Előfizetés megújítása (%PRICE% egy évre)
+Subscribe_Unaviable;Az előfizetés adatai nem kérhetők le.
+Subscribe_Waiting;A vásárlás szülői jóváhagyásra vár
+Subscription_Active;Az előfizetés eddig érvényes: %DATE%
+Subscription_Android;3 napos ingyenes próbaidőszak.
+Subscription_Ended;Előfizetése éppen most ért véget.
+Subscription_Expired;Az előfizetés lejárt ekkor: %DATE%
+Subscription_Lifetime;Örökös előfizetés észlelve
+Subscription_Thanks;Előfizetés észlelve. Köszönjük a támogatást!
+Substream;Alfolyam
 SubTrack;Alsáv
-SubtstreamIdChannel;
+SubtstreamIdChannel;Alfolyam kezdőazonosítója és csatornaindexe
 Summary;Kivonat
 Supported formats;Támogatott formátumok
 Supported?;Támogatott?
-SupportUs;
-SupportUs2;
-surmixlev;
-SurroundAttenuationKnown;
-SwitchGroup;
+SupportUs;Támogasson minket. Megkapja a sötét témát és a később érkező további funkciókat.
+SupportUs2;Támogasson minket előfizetéssel, és exkluzív funkciókat kap.
+surmixlev;Térhatású csatornák keverési szintje (surmixlev)
+SurroundAttenuationKnown;Térhatású csatornák csillapítása ismert
+SwitchGroup;Kapcsolócsoport
 Synopsis;Áttekintés
 SystemId;Azonosító
 Tagged_Application;Jelölő alkalmazás
 Tagged_Date;Jelölés dátuma
-TargetDeviceConfig;
+TargetDeviceConfig;Céleszköz-konfiguráció
 Technician;Technikus
 TermsOfUse;Felhasználási feltételek
-TertiaryAudioLanguage;
-TestContinuousFileNames;
+TertiaryAudioLanguage;A hang harmadlagos nyelve
+TestContinuousFileNames;Folytatólagos fájlnevek észlelése
 Text - Custom;Szöveg - egyedi
-Text (HTML);Text (HTML)
+Text (HTML);Szöveg (HTML)
 Text stream(s);Szövegsávok
 Text streams;Szövegsávok
 Text;Szöveg
 Text_Codec_List;Szövegkódekek
-Text_Format_List;
-Text_Format_WithHint_List;
-Text_Language_List;
+Text_Format_List;Szövegformátumok
+Text_Format_WithHint_List;Szövegformátumok (tippekkel)
+Text_Language_List;Szövegsávok nyelvei
 Text_No;Nincs szöveg
 Text1;Első szövegsáv
 Text2;Második szövegsáv
 Text3;Harmadik szövegsáv
 TextCount;Szövegsávok száma
-TextlessElementsExist;
+TextlessElementsExist;Vannak szöveg nélküli (textless) elemek
 ThanksTo;Köszönetnyilvánítás
 Thousands separator;Ezres elválasztó jel
-TimeCode;
-TimeCode_FirstFrame;
-TimeCode_LastFrame;
-TimeCode_MaxFrameNumber;
-TimeCode_MaxFrameNumber_Theory;
-TimeCode_Settings;
-TimeCode_Source;
-TimeCode_Stripped;
-TimeStamp;
-TimeZone;
+TimeCode;Időkód
+TimeCode_FirstFrame;Az első képkocka időkódja
+TimeCode_LastFrame;Az utolsó képkocka időkódja
+TimeCode_MaxFrameNumber;Legnagyobb képkockaszám az időkódokban
+TimeCode_MaxFrameNumber_Theory;Elméleti legnagyobb képkockaszám az időkódokban
+TimeCode_Settings;Időkód beállításai
+TimeCode_Source;Időkód forrása
+TimeCode_Stripped;Időkód, lecsupaszított
+TimeStamp;Időbélyeg
+TimeZone;Időzóna
 Title;Cím
 Title_More;Cím, több adat
-Top4ToTop2;
-TopBackToFront;
-TopBackToSide;
-TopFrontToBack;
-TopFrontToFront;
-TopFrontToSide;
+Top4ToTop2;Négy felső két felsőre
+TopBackToFront;Felső hátsók előre
+TopBackToSide;Felső hátsók oldalra
+TopFrontToBack;Felső elsők hátra
+TopFrontToFront;Felső elsők előre
+TopFrontToSide;Felső elsők oldalra
 Total;Összesen
-TotalNumberOfParts;
-TotalProgrammeDuration;
-TraceLevel0;
-TraceLevel5;
-TraceLevel9;
-TraceLevel10;
+TotalNumberOfParts;Részek teljes száma
+TotalProgrammeDuration;A műsor teljes időtartama
+TraceLevel0;Nyomkövetési szint - 0
+TraceLevel5;Nyomkövetési szint - 5
+TraceLevel9;Nyomkövetési szint - 9
+TraceLevel10;Nyomkövetési szint - 10
 Track;Sáv
 Track_Count;Sávok száma
-TrackFormat;
-TrackIndex;
-TrackUID;
-transfer_characteristics;
-transfer_characteristics_Source;
-Translate_Reports;
+TrackFormat;Sávformátum
+TrackIndex;Sávindex
+TrackUID;Sáv UID
+transfer_characteristics;Átviteli karakterisztika
+transfer_characteristics_Source;Átviteli karakterisztika (forrás)
+Translate_Reports;Jelentések fordítása
 Translator;Fordító
-Transport;
+Transport;Átvitel
 Tree & Text;Fa és szöveg
 Tree;Fa
-Trim_Center;
-Trim_Height;
-Trim_Surround;
-TrimMode;
-TrimMode0i;
-TrimMode1i;
-TrimMode2i;
-TrimMode3i;
-TrimMode4i;
-TrimMode5i;
-TrimMode6i;
-TrimMode7i;
-TrimMode8i;
-TruePeakLevel;
-TruePeakLevel_Album;
-Type;
-Type_Composer;
-Type_Conductor;
-Type_Cover;
-Type_Cover_Back;
-Type_Cover_Media;
-Type_DuringPerformance;
-Type_DuringRecording;
-Type_FileIcon;
-Type_FileIcon_32x32;
-Type_Illustration;
-Type_LeafletPage;
-Type_Lyricist;
-Type_Performer;
-Type_Performer_Lead;
-Type_PerformerLogo;
-Type_Picture;
-Type_PublisherLogo;
-Type_RecordingLocation;
-Type_ScreenCapture;
-Type_Thumbnail;
-TypeDefinition;
-UniqueID;
+Trim_Center;Középső trim
+Trim_Height;Magassági trim
+Trim_Surround;Térhatású trim
+TrimMode;Trim mód
+TrimMode0i;Trim mód 2.0 esetén
+TrimMode1i;Trim mód 5.1 esetén
+TrimMode2i;Trim mód 7.1 esetén
+TrimMode3i;Trim mód 2.1.2 esetén
+TrimMode4i;Trim mód 5.1.2 esetén
+TrimMode5i;Trim mód 7.1.2 esetén
+TrimMode6i;Trim mód 2.1.4 esetén
+TrimMode7i;Trim mód 5.1.4 esetén
+TrimMode8i;Trim mód 7.1.4 esetén
+TruePeakLevel;Valódi csúcsszint
+TruePeakLevel_Album;Valódi csúcsszint (album)
+Type;Típus
+Type_Composer;Zeneszerző
+Type_Conductor;Karmester
+Type_Cover;Borító
+Type_Cover_Back;Borító (hátoldal)
+Type_Cover_Media;Borító (adathordozó)
+Type_DuringPerformance;Előadás közben
+Type_DuringRecording;Felvétel közben
+Type_FileIcon;Fájlikon
+Type_FileIcon_32x32;Fájlikon (32x32)
+Type_Illustration;Illusztráció
+Type_LeafletPage;Kísérőfüzet oldala
+Type_Lyricist;Szövegíró
+Type_Performer;Előadó
+Type_Performer_Lead;Előadó (vezető)
+Type_PerformerLogo;Előadó logója
+Type_Picture;Kép
+Type_PublisherLogo;Kiadó logója
+Type_RecordingLocation;Felvétel helye
+Type_ScreenCapture;Képernyőkép
+Type_Thumbnail;Bélyegkép
+TypeDefinition;Típus meghatározása
+UniqueID;Egyedi azonosító
 UniversalAdID;
-UniversalAdID_Registry;
-UniversalAdID_Value;
+UniversalAdID_Registry;Universal Ad ID nyilvántartás
+UniversalAdID_Value;Universal Ad ID értéke
 Unknown;Ismeretlen
 Url;Url
-Value;
+Value;Érték
 Video stream(s);Képsávok
 Video;Kép
 Video_Codec_List;Képkódekek
 Video_Delay;Videó késleltetés
-Video_Format_List;
-Video_Format_WithHint_List;
-Video_Language_List;
+Video_Format_List;Képformátumok
+Video_Format_WithHint_List;Képformátumok (tippekkel)
+Video_Language_List;Képsávok nyelvei
 Video_No;Nincs kép
 Video0_Delay;Video0 késleltetés
 Video1;Első képsáv
-Video2;
-Video3;
-VideoComments;
+Video2;Második képsáv
+Video3;Harmadik képsáv
+VideoComments;Megjegyzések a képhez
 VideoCount;Képsávok száma
 View;Nézet
 View_Hint;Megtekintési adatok megváltoztatása
-Views;
+Views;Nézetek
 Warning : more streams in the files;Figyelem: ebben a fájlban több sáv van
 Web;Web
-WebSite;
+WebSite;Weblap
 WebSite_Audio;A hangkódek weblapjának meglátogatása
 WebSite_Audio_More;Látogassa meg a hangkódek weblapját (%Url%)
 WebSite_General;A fájl lejátszó weblapjának meglátogatása
@@ -1504,8 +1561,8 @@ WebSite_Url;http://MediaArea.net/MediaInfo
 WebSite_Video;A képkódek weblapjának meglátogatása
 WebSite_Video_More;Látogassa meg a képkódek weblapját (%Url%)
 Width;Szélesség
-Width_CleanAperture;
-Width_Original;
+Width_CleanAperture;Tiszta apertúra szélessége
+Width_Original;Eredeti szélesség
 Window;Ablak
 WriteMe;Írjon
 WriteToTranslator;Írjon a fordítónak
@@ -1514,7 +1571,7 @@ Written_Location;Írás helye
 WrittenBy;Írta
 Yes;igen
 Your system;Rendszer
-Your translation;
+Your translation;Saját fordítás
 Zoom;Nagyítás
 ZZ_Automatic_Percent;57
 ZZ_AutomaticLanguage_Percent;63

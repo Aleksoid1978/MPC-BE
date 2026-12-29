@@ -69,6 +69,7 @@ static const int32u Wvpk_SamplingRate[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Wvpk_id(int8u ID)
 {
     switch (ID)
@@ -104,8 +105,11 @@ static const char* Wvpk_id(int8u ID)
         default:    return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
+extern std::string ExtensibleWave_ChannelMask (int32u ChannelMask); //In Multiple/File_Riff_Elements.cpp
+extern std::string ExtensibleWave_ChannelMask2 (int32u ChannelMask); //In Multiple/File_Riff_Elements.cpp
 extern std::string ExtensibleWave_ChannelMask_ChannelLayout(int32u ChannelMask); //In Multiple/File_Riff_Elements.cpp
                                                                                  
 //***************************************************************************
@@ -118,6 +122,7 @@ File_Wvpk::File_Wvpk()
 {
     //File__Tags_Helper
     Base=this;
+    Tags_AtStart_AreParsed=true;
 
     //Configuration
     MustSynchronize=true;
@@ -164,7 +169,7 @@ void File_Wvpk::Streams_Finish()
         int64u Samples=(int64u)(block_index_LastFrame+block_samples_LastFrame-block_index_FirstFrame); //Don't forget the last frame with block_samples...
         int64u BitDepth=dsf?1:(Wvpk_Resolution[(resolution1?1:0)*2+(resolution0?1:0)]);
         int64u Duration=Samples*1000/SamplingRate;
-        int64u CompressedSize=File_Size-TagsSize;
+        int64u CompressedSize=File_Size-TagsSize-File_BeginPaddingSize;
         int64u UncompressedSize=Duration*(num_channels?num_channels:(mono?1:2))*BitDepth*(static_cast<int64u>(SamplingRate)<<(3*dsf))/8/1000;
         float32 CompressionRatio=((float32)UncompressedSize)/CompressedSize;
         Fill(Stream_Audio, 0, Audio_StreamSize, CompressedSize, 3, true);
@@ -192,6 +197,13 @@ bool File_Wvpk::FileHeader_Begin()
         return false; //Executable with WavPack data are currently not well supported --> It is preferable to set them as executable
     }
 
+    //False positives detection: detect Matroska and PDF files, the synchronization may find WavPack blocks in an attachment
+    if ((!IsSub || IsFormatCandidate) && Buffer_Size>=4 && (CC4(Buffer)==0x1A45DFA3 || CC4(Buffer)==0x25504446))
+    {
+        File__Tags_Helper::Reject("WavPack");
+        return false;
+    }
+
     //All should be OK...
     return true;
 }
@@ -207,9 +219,9 @@ bool File_Wvpk::Synchronize()
     if (FromMKV)
         return true;
 
-    //Tags
+    //Tags and padding
     bool Tag_Found;
-    if (!File__Tags_Helper::Synchronize(Tag_Found))
+    if (!File__Tags_Helper::Synchronize_TagsAndPadding(Tag_Found))
         return false;
     if (Tag_Found)
         return true;
@@ -221,7 +233,14 @@ bool File_Wvpk::Synchronize()
                                              || Buffer[Buffer_Offset+1]!=0x76
                                              || Buffer[Buffer_Offset+2]!=0x70
                                              || Buffer[Buffer_Offset+3]!=0x6B)) //"wvpk"
-            Buffer_Offset++;
+        {
+            //Tags
+            size_t Buffer_Offset_BeforeTags=Buffer_Offset;
+            if (!File__Tags_Helper::Synchronize(Tag_Found))
+                return false;
+            if (Buffer_Offset==Buffer_Offset_BeforeTags)
+                Buffer_Offset++; //Else tags were parsed, the byte after them is not tested yet
+        }
 
         if (Buffer_Offset+4<=Buffer_Size)//Testing if size is coherant
         {
@@ -256,6 +275,7 @@ bool File_Wvpk::Synchronize()
     }
 
     //Synched is OK
+    NotZero_Offset=(int64u)-1;
     return true;
 }
 
@@ -499,92 +519,8 @@ void File_Wvpk::Data_Parse_Fill()
     Fill(Stream_Audio, StreamPos_Last, Audio_Channel_s_, num_channels?num_channels:(mono?1:2));
     if (channel_mask)
     {
-        Ztring Channels_Positions, Channels_Positions2;
-        if (channel_mask&0x00C7)
-        {
-            int8u Count=0;
-            Channels_Positions+=__T("Front:");
-            if (channel_mask&0x0001)
-            {
-                Channels_Positions+=__T(" L");
-                Count++;
-            }
-            if (channel_mask&0x0004)
-            {
-                Channels_Positions+=__T(" C");
-                Count++;
-            }
-            if (channel_mask&0x0040)
-            {
-                Channels_Positions+=__T(" C");
-                Count++;
-            }
-            if (channel_mask&0x0080)
-            {
-                Channels_Positions+=__T(" C");
-                Count++;
-            }
-            if (channel_mask&0x0002)
-            {
-                Channels_Positions+=__T(" R");
-                Count++;
-            }
-            Channels_Positions2+=Ztring::ToZtring(Count);
-        }
-        if (channel_mask&0x0600)
-        {
-            int8u Count=0;
-            if (!Channels_Positions.empty())
-                Channels_Positions+=__T(", ");
-            Channels_Positions+=__T("Side:");
-            if (channel_mask&0x0200)
-            {
-                Channels_Positions+=__T(" L");
-                Count++;
-            }
-            if (channel_mask&0x0400)
-            {
-                Channels_Positions+=__T(" R");
-                Count++;
-            }
-            Channels_Positions2+=__T('.')+Ztring::ToZtring(Count);
-        }
-        else
-            Channels_Positions2+=__T("/0");
-        if (channel_mask&0x0130)
-        {
-            int8u Count=0;
-            if (!Channels_Positions.empty())
-                Channels_Positions+=__T(", ");
-            Channels_Positions+=__T("Back:");
-            if (channel_mask&0x0010)
-            {
-                Channels_Positions+=__T(" L");
-                Count++;
-            }
-            if (channel_mask&0x0100)
-            {
-                Channels_Positions+=__T(" C");
-                Count++;
-            }
-            if (channel_mask&0x0020)
-            {
-                Channels_Positions+=__T(" R");
-                Count++;
-            }
-            Channels_Positions2+=__T('/')+Ztring::ToZtring(Count);
-        }
-        else
-            Channels_Positions2+=__T("/0");
-        if (channel_mask&0x0008)
-        {
-            if (!Channels_Positions.empty())
-                Channels_Positions+=__T(", ");
-            Channels_Positions+=__T("LFE");
-            Channels_Positions2+=__T(".1");
-        }
-        Fill(Stream_Audio, 0, Audio_ChannelPositions, Channels_Positions);
-        Fill(Stream_Audio, 0, Audio_ChannelPositions_String2, Channels_Positions2);
+        Fill(Stream_Audio, 0, Audio_ChannelPositions, ExtensibleWave_ChannelMask(channel_mask));
+        Fill(Stream_Audio, 0, Audio_ChannelPositions_String2, ExtensibleWave_ChannelMask2(channel_mask));
         Fill(Stream_Audio, 0, Audio_ChannelLayout, ExtensibleWave_ChannelMask_ChannelLayout(channel_mask));
     }
 

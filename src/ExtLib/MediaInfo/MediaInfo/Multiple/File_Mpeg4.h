@@ -28,6 +28,12 @@ struct stts_struct
     int32u                      SampleDuration;
 };
 
+struct ctts_struct
+{
+    int32u                      SampleCount;
+    int32s                      SampleOffset;
+};
+
 struct sgpd_prol_struct
 {
     int16s                      roll_distance;
@@ -38,6 +44,9 @@ struct sbgp_struct
     int64u                      FirstSample;
     int64u                      LastSample;
     int32u                      group_description_index;
+    int32u                      PatternLength; //csgp: the run repeats every PatternLength samples until LastSample, 0 if no repetition
+    int32u                      RunLength; //csgp: count of samples of the run in each repetition
+    bool                        IsCompact; //From csgp
 };
 
 //***************************************************************************
@@ -62,6 +71,9 @@ protected :
     void Streams_Finish_CommercialNames ();
 
 public :
+    //In
+    stream_t Jp2_StreamKind; //Kind of the stream of JPEG 2000 content in another file
+
     File_Mpeg4();
     ~File_Mpeg4();
 
@@ -85,20 +97,31 @@ private :
 
     //Elements
     void bloc();
+    void brob();
     void cdat();
+    void Exif();
     void cdt2() {cdat();}
     void free();
     void ftyp();
+    void hrgm();
     void idat();
     void idsc();
+    void jbrd();
+    void jhgm();
     void jp2c();
     void jp2h();
     void jp2h_colr();
     void jp2h_ihdr();
+    void JXL_();
+    void jxlc();
+    void jxll();
+    void jxlp();
     void jp2h_ricc() {jp2h_colr(); }
     void mdat();
     void mdat_xxxx();
+    void mdat_ProbeCaption();
     void mdat_StreamJump();
+    void mdat_FirstPass_Resume_Jump();
     void meta();
     void meta_CreateStream();
     void meta_grpl();
@@ -122,6 +145,7 @@ private :
     void meta_iprp_ipco_imir();
     void meta_iprp_ipco_irot();
     void meta_iprp_ipco_ispe();
+    void meta_iprp_ipco_vvcC();
     void meta_iprp_ipco_lsel();
     void meta_iprp_ipco_mdcv();
     void meta_iprp_ipco_pasp();
@@ -132,6 +156,7 @@ private :
     void meta_iref();
     void meta_iref_xxxx();
     void meta_pitm();
+    void meta_xml() {moov_meta_xml();}
     void mfra();
     void mfra_mfro();
     void mfra_tfra();
@@ -143,10 +168,11 @@ private :
     void moof();
     void moof_mfhd();
     void moof_traf();
+    void moof_traf_csgp() { moov_trak_mdia_minf_stbl_csgp(); }
     void moof_traf_sbgp() { moov_trak_mdia_minf_stbl_sbgp(); }
     void moof_traf_sgpd() { moov_trak_mdia_minf_stbl_sgpd(); }
     void moof_traf_sdtp();
-    void moof_traf_subs() { moov_trak_mdia_minf_stbl_subs(); }
+    void moof_traf_subs() { moov_trak_mdia_minf_stbl_subs_Common(); }
     void moof_traf_tfdt();
     void moof_traf_tfhd();
     void moof_traf_trun();
@@ -170,6 +196,7 @@ private :
     void moov_meta_ilst_xxxx_mean();
     void moov_meta_ilst_xxxx_name();
     void moov_meta_xml();
+    void moov_meta_xml_NonRealTimeMeta(const char* Xml, size_t Xml_Size);
     void moov_mvex();
     void moov_mvex_mehd();
     void moov_mvex_trex();
@@ -213,6 +240,7 @@ private :
     void moov_trak_mdia_minf_stbl();
     void moov_trak_mdia_minf_stbl_cslg();
     void moov_trak_mdia_minf_stbl_co64();
+    void moov_trak_mdia_minf_stbl_csgp();
     void moov_trak_mdia_minf_stbl_ctts();
     void moov_trak_mdia_minf_stbl_sbgp();
     void moov_trak_mdia_minf_stbl_sdtp();
@@ -222,6 +250,7 @@ private :
     void moov_trak_mdia_minf_stbl_stps();
     void moov_trak_mdia_minf_stbl_stsc();
     void moov_trak_mdia_minf_stbl_stsd();
+    bool moov_trak_mdia_minf_stbl_stsd_TimeCode_Mix(bool IsTimeCode);
     void moov_trak_mdia_minf_stbl_stsd_mebx();
     void moov_trak_mdia_minf_stbl_stsd_mebx_keys();
     void moov_trak_mdia_minf_stbl_stsd_mebx_keys_PHDR();
@@ -243,6 +272,7 @@ private :
     void moov_trak_mdia_minf_stbl_stsd_xxxxOthers(const string& CodecIDAddition);
     void moov_trak_mdia_minf_stbl_stsd_xxxx_alac();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_amve();
+    void moov_trak_mdia_minf_stbl_stsd_xxxx_it35();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_AALP();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_ACLR();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_APRG();
@@ -251,6 +281,7 @@ private :
     void moov_trak_mdia_minf_stbl_stsd_xxxx_AORD();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_av1C();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_av2C();
+    void moov_trak_mdia_minf_stbl_stsd_xxxx_au2C();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_avcC();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_avcE();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_bitr();
@@ -294,6 +325,7 @@ private :
     void moov_trak_mdia_minf_stbl_stsd_xxxx_mhaC();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_pasp();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_pcmC();
+    void moov_trak_mdia_minf_stbl_stsd_xxxx_pixi();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_SA3D();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_sinf();
     void moov_trak_mdia_minf_stbl_stsd_xxxx_sinf_frma();
@@ -330,6 +362,7 @@ private :
     void moov_trak_mdia_minf_stbl_stsz();
     void moov_trak_mdia_minf_stbl_stts();
     void moov_trak_mdia_minf_stbl_subs();
+    void moov_trak_mdia_minf_stbl_subs_Common();
     void moov_trak_mdia_minf_stbl_stz2() {moov_trak_mdia_minf_stbl_stsz();}
     void moov_trak_meta() {moov_meta();}
     void moov_trak_meta_hdlr() {moov_meta_hdlr();}
@@ -359,6 +392,7 @@ private :
     void moov_trak_tref_ipir();
     void moov_trak_tref_hint();
     void moov_trak_tref_mpod();
+    void moov_trak_tref_rndr();
     void moov_trak_tref_scpt();
     void moov_trak_tref_ssrc();
     void moov_trak_tref_sync();
@@ -440,6 +474,7 @@ private :
     void uuid();
     void uuid_C2PA();
     void wide();
+    void xml_();
 
     //Helpers
     Ztring Language_Get(int16u Language);
@@ -458,6 +493,10 @@ private :
     void Descriptors();
     void TimeCode_Associate(int32u TrackID);
     void AddCodecConfigurationBoxInfo();
+    bool JpegXL_Codestream_Parse(bool IsLast);
+    void JpegXL_GainMap_Parse();
+    void JpegXL_Finish();
+    int8u PixelInformation(int32u Flags);
 
     //Temp
     int128u                                 Name_UUID;
@@ -469,6 +508,7 @@ private :
     size_t                                  moov_trak_mdia_minf_stbl_stsd_Pos;
     size_t                                  moov_trak_mdia_minf_stbl_stsz_Pos;
     int32u                                  moov_trak_tkhd_TrackID;
+    int64u                                  moov_trak_tkhd_ParsedFirst_Offset;
     float32                                 moov_trak_tkhd_Width;
     float32                                 moov_trak_tkhd_Height;
     float32                                 moov_trak_tkhd_DisplayAspectRatio;
@@ -483,6 +523,13 @@ private :
     int64u                                  FirstMdatPos;
     int64u                                  LastMdatPos; //This is the position of the byte after the last byte of mdat
     int64u                                  FirstMoovPos;
+    int64u                                  TopLevel_Pos; //Last top level element
+    int64u                                  TopLevel_Size;
+    int32u                                  TopLevel_Name;
+    int64u                                  mdat_FirstPass_Resume; //Position where the first pass resumes after the samples parsed before its end
+    bool                                    mdat_SamplesParsedEarly;
+    bool                                    Adpcm_SizesAreFixed; //BookMark_Needed() may be called twice before the second pass
+    bool                                    moov_mvex_IsPresent; //Movie fragments may follow
     int64u                                  moof_base_data_offset;
     int32u                                  FrameCount_MaxPerStream;
     bool                                    data_offset_present;
@@ -490,13 +537,17 @@ private :
     int32u                                  moof_traf_default_sample_duration;
     int32u                                  moof_traf_default_sample_size;
     int32u                                  MajorBrand;
+    bool                                    ftyp_IsBeyondFileEnd;
     bool                                    IsSecondPass;
     bool                                    IsParsing_mdat;
+    bool                                    moov_cmov_cmvd_IsParsed;
     bool                                    IsFragmented;
     size_t                                  StreamOrder;
     int32u                                  meta_pitm_item_ID;
     bool                                    meta_iref_IsParsed;
+    int8u                                   NonRealTimeMeta_DropFrame; //(int8u)-1 if not present
     std::vector<std::vector<int32u> >       meta_iprp_ipma_Entries;
+    std::map<int32u, std::vector<int16u> >  meta_iprp_ipma_Items; //Property indexes of each item, in association order
     std::set<int32u>                        meta_iprp_SkippedItems; //HEIF tiles hidden by their grid, their properties are not needed
     #if MEDIAINFO_TRACE
     int64u                                  meta_iprp_ipco_File_Offset;
@@ -505,6 +556,12 @@ private :
     size_t                                  meta_iprp_ipco_Buffer_Size; //Used as property_index if no buffer
     int16u                                  channelcount;
     int8u                                   Version_Temp; //Used when box version must be provided to nested boxes
+    bool                                    JpegXL_IsPresent{}; //JPEG XL container
+    int8u                                   JpegXL_Level{}; //0 if not present
+    std::unique_ptr<File__Analyze>          JpegXL_Codestream_Parser; //Codestream, possibly split in jxlp boxes
+    std::unique_ptr<File__Analyze>          JpegXL_GainMap; //Gain map image, shown after the main image
+    std::unique_ptr<File__Analyze>          JpegXL_GainMap_Metadata; //ISO 21496-1 gain map metadata
+    std::unique_ptr<File__Analyze>          JpegXL_GainMap_Xmp; //Adobe XMP gain map metadata
 
     struct mdat_Pos_Type
     {
@@ -512,7 +569,7 @@ private :
         int64u Size;
         int32u StreamID;
         int32u Reserved1;
-        int64u Reserved2;
+        int64u SamplePos; //Sample number in the stream, only for the caption probe
         bool operator<(const mdat_Pos_Type& r) const
         {
             return Offset<r.Offset;
@@ -525,6 +582,7 @@ private :
         Ztring                  File_Name;
         std::vector<int32u>     CodecConfigurationBoxInfo;
         std::vector<File__Analyze*> Parsers;
+        tags_format             Tags_Format; //Of the parser of a metadata item
         std::map<string, Ztring> Infos;
         MediaInfo_Internal*     MI;
         struct timecode
@@ -546,6 +604,8 @@ private :
             bool   full_range_flag;
         };
         nclc* Nclc;
+        bool                    Icc_IsPresent;
+        bool                    Icc_Gamma_IsPresent;
         stream_t                StreamKind;
         size_t                  StreamPos;
         int32u                  hdlr_Type;
@@ -554,7 +614,7 @@ private :
         struct edts_struct
         {
             int64u  Duration;
-            int64u  Delay;
+            int64s  Delay;
             int32u  Rate;
         };
         std::vector<edts_struct> edts;
@@ -570,9 +630,27 @@ private :
         std::vector<int64u>     stsz_Total; //TODO: merge with stsz
         int64u                  stsz_StreamSize; //TODO: merge with stsz
         int64u                  stsz_MoreThan2_Count;
-        std::vector<int64u>     stss; //Sync Sample, base=0
+        struct shared //Sub-parsers have pointers to these items, which a copy of the stream shares instead of moving them
+        {
+            std::vector<int64u> stss; //Sync Sample, base=0
+            std::vector<stts_struct> stts;
+            #if MEDIAINFO_CONFORMANCE
+                bool            stss_IsPresent;
+                bool            sbgp_IsPresent;
+                bool            sbgp_roll_IsPresent;
+                std::vector<sgpd_prol_struct> sgpd_prol;
+                std::vector<sbgp_struct> sbgp;
+                size_t          FirstOutputtedDecodedSample;
+            #endif
+        };
+        std::shared_ptr<shared> Shared;
+        std::vector<int64u>&    stss;
         int64u                  FramePos_Offset;
-        std::vector<stts_struct> stts;
+        std::vector<stts_struct>& stts;
+        std::vector<ctts_struct> ctts; //Composition offsets, from ctts or from trun in fragmented files
+        int64u                  ctts_SampleCount;
+        bool                    ctts_HasOffset;
+        int64u                  tfdt_First; //Decoding time of the first sample of a fragmented file
         int64u                  stsz_Sample_Size;
         int64u                  stsz_Sample_Multiplier;
         int64u                  stsz_Sample_Count;
@@ -588,9 +666,11 @@ private :
         int64u                  stts_SampleDuration;
         int64u                  FirstUsedOffset;
         int64u                  LastUsedOffset;
+        int64u                  ParsedEndOffset; //Offset after the last parsed sample
         int32u                  mvex_trex_default_sample_duration;
         int32u                  mvex_trex_default_sample_size;
         int32u                  TimeCode_TrackID;
+        int32u                  vdep_TrackID; //Dolby Vision enhancement layer track, the base layer track
         int32u                  HasAtomStyle;
         bool                    TimeCode_IsVisual;
         bool                    IsPcm;
@@ -598,6 +678,10 @@ private :
         #ifdef MEDIAINFO_DVDIF_ANALYZE_YES
             bool                IsDvDif;
         #endif //MEDIAINFO_DVDIF_ANALYZE_YES
+        bool                    IsHevc; //The first parser is an HEVC one
+        bool                    IsJpeg; //The first parser is a JPEG one
+        bool                    IsAv2; //The first parser is an AV2 one
+        int8u                   pixi_BitDepth; //Bit depth of all the channels of the pixel information box, 0 if none or if they differ
         bool                    IsPriorityStream;
         bool                    IsFilled;
         bool                    IsChapter;
@@ -631,6 +715,8 @@ private :
         float32                 CleanAperture_Width;
         float32                 CleanAperture_Height;
         float32                 CleanAperture_PixelAspectRatio;
+        std::map<size_t, int8u> Transforms; //irot and imir of an item by association order, clockwise quarter turns (bits 0-1) then left and right exchanged (bit 2)
+        bool                    irot_Found;
         #if MEDIAINFO_DEMUX || MEDIAINFO_SEEK
             int8u               Demux_Level;
             int64u              Demux_Offset;
@@ -649,26 +735,45 @@ private :
             int64u          stts_FramePos;
         #endif //MEDIAINFO_DEMUX || MEDIAINFO_SEEK
         void                moov_trak_mdia_minf_stbl_stts_Common(int32u SampleCount, int32u SampleDuration, int32u Pos=0, int32u NumberOfEntries=1);
+        bool                edts_IsWholeTrack(int64u Duration, bool IsFragmented) const {return (IsFragmented && !edts.back().Duration) || (Duration+1>=tkhd_Duration && Duration<=tkhd_Duration+1);} //A last edit of 0 spans the whole media of fragments, durations are rounded in the movie time scale
+        void                ctts_Add(int32u SampleCount, int32s SampleOffset);
+        void                PresentationTimes(int64u File_Size, int64s& First, int64u& Duration_Min, int64u& Duration_Max, int64u& Duplicates) const;
         #if MEDIAINFO_DEMUX
             bool            PtsDtsAreSame;
             bool            Demux_EventWasSent;
+            int32u          ctts_FirstOffset;
             int32u          CodecID;
             void            SplitAudio(File_Mpeg4::stream& Video, int32u moov_mvhd_TimeScale);
         #endif //MEDIAINFO_DEMUX
         #if MEDIAINFO_CONFORMANCE
-            bool                stss_IsPresent;
-            bool                sbgp_IsPresent;
-            std::vector<sgpd_prol_struct> sgpd_prol;
-            std::vector<sbgp_struct> sbgp;
+            bool&               stss_IsPresent;
+            bool&               sbgp_IsPresent;
+            bool&               sbgp_roll_IsPresent;
+            std::vector<sgpd_prol_struct>& sgpd_prol;
+            std::vector<sbgp_struct>& sbgp;
             int8u               default_sample_is_non_sync_sample_PresenceAndValue;
-            size_t              FirstOutputtedDecodedSample;
+            size_t&             FirstOutputtedDecodedSample;
         #endif
 
         stream()
+            : Shared(std::make_shared<shared>())
+            , stss(Shared->stss)
+            , stts(Shared->stts)
+            #if MEDIAINFO_CONFORMANCE
+                , stss_IsPresent(Shared->stss_IsPresent)
+                , sbgp_IsPresent(Shared->sbgp_IsPresent)
+                , sbgp_roll_IsPresent(Shared->sbgp_roll_IsPresent)
+                , sgpd_prol(Shared->sgpd_prol)
+                , sbgp(Shared->sbgp)
+                , FirstOutputtedDecodedSample(Shared->FirstOutputtedDecodedSample)
+            #endif
         {
+            Tags_Format=Tags_Max;
             MI=NULL;
             TimeCode=NULL;
             Nclc=NULL;
+            Icc_IsPresent=false;
+            Icc_Gamma_IsPresent=false;
             StreamKind=Stream_Max;
             StreamPos=(size_t)-1;
             hdlr_Type=0x00000000;
@@ -681,6 +786,9 @@ private :
             stsz_Sample_Multiplier=1;
             stsz_Sample_Count=0;
             tkhd_Duration=0;
+            ctts_SampleCount=0;
+            ctts_HasOffset=false;
+            tfdt_First=0;
             mdhd_TimeScale=0;
             mdhd_Duration=0;
             stts_Min=(int32u)-1;
@@ -692,9 +800,11 @@ private :
             stts_SampleDuration = 0;
             FirstUsedOffset=(int64u)-1;
             LastUsedOffset=(int64u)-1;
+            ParsedEndOffset=0;
             mvex_trex_default_sample_duration=0;
             mvex_trex_default_sample_size=0;
             TimeCode_TrackID=(int32u)-1;
+            vdep_TrackID=(int32u)-1;
             HasAtomStyle=0;
             TimeCode_IsVisual=false;
             IsPcm=false;
@@ -702,6 +812,10 @@ private :
             #ifdef MEDIAINFO_DVDIF_ANALYZE_YES
                 IsDvDif=false;
             #endif //MEDIAINFO_DVDIF_ANALYZE_YES
+            IsHevc=false;
+            IsJpeg=false;
+            IsAv2=false;
+            pixi_BitDepth=0;
             IsPriorityStream=false;
             IsFilled=false;
             IsChapter=false;
@@ -720,6 +834,7 @@ private :
             CleanAperture_Width=0;
             CleanAperture_Height=0;
             CleanAperture_PixelAspectRatio=0;
+            irot_Found=false;
             #if MEDIAINFO_DEMUX
                 Demux_Level=2; //Container
                 Demux_Offset=0;
@@ -729,11 +844,13 @@ private :
             #if MEDIAINFO_DEMUX
                 PtsDtsAreSame=false;
                 Demux_EventWasSent=false;
+                ctts_FirstOffset=0;
                 CodecID=0x00000000;
             #endif //MEDIAINFO_DEMUX
             #if MEDIAINFO_CONFORMANCE
                 stss_IsPresent=false;
                 sbgp_IsPresent=false;
+                sbgp_roll_IsPresent=false;
                 default_sample_is_non_sync_sample_PresenceAndValue=0;
                 FirstOutputtedDecodedSample=0;
             #endif
@@ -752,9 +869,26 @@ private :
         {
             Parsers.clear();
             IsPcm=false;
+            IsPcmMono=false;
             #ifdef MEDIAINFO_DVDIF_ANALYZE_YES
                 IsDvDif=false;
             #endif //MEDIAINFO_DVDIF_ANALYZE_YES
+            IsHevc=false;
+            IsJpeg=false;
+            IsAv2=false;
+        }
+
+        void Parsers_Erase(size_t Pos)
+        {
+            delete Parsers[Pos];
+            Parsers.erase(Parsers.begin()+Pos);
+            IsPcmMono=false;
+            #ifdef MEDIAINFO_DVDIF_ANALYZE_YES
+                IsDvDif=false;
+            #endif //MEDIAINFO_DVDIF_ANALYZE_YES
+            IsHevc=false;
+            IsJpeg=false;
+            IsAv2=false;
         }
     };
     typedef std::map<int32u, stream> streams;
@@ -778,7 +912,7 @@ private :
     mdat_pos mdat_Pos;
     mdat_pos mdat_Pos_Caption;
     mdat_Pos_Type* mdat_Pos_Temp;
-    mdat_Pos_Type* mdat_Pos_Temp_ToJump;
+    int64u mdat_Pos_Offset_ToJump;
     mdat_Pos_Type* mdat_Pos_Max;
     std::vector<int32u> mdat_Pos_ToParseInPriority_StreamIDs;
     std::vector<int32u> mdat_Pos_ToParseInPriority_StreamIDs_ToRemove;
@@ -789,6 +923,7 @@ private :
         int64u          TimeCode_FrameOffset;
         int64u          TimeCode_DtsOffset;
         std::map<int64u, int64u> StreamOffset_Jump; //Key is the current position, value is the jump position
+        std::set<int64u> StreamOffset_Jump_Used; //Keys of StreamOffset_Jump already used since the last seek
     #endif //MEDIAINFO_DEMUX
     #if MEDIAINFO_CONFORMANCE
         bool            IsCmaf;

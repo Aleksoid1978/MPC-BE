@@ -32,11 +32,23 @@ public:
                                                                                   buffer(NULL), 
                                                                                   ptr(NULL), 
                                                                                   ptr_BeforeLastCall(NULL), 
-                                                                                  storage(0) {
+                                                                                  storage(0),
+                                                                                  endbyte_BookMark(0),
+                                                                                  endbit_BookMark(0),
+                                                                                  buffer_BookMark(NULL),
+                                                                                  ptr_BookMark(NULL),
+                                                                                  ptr_BeforeLastCall_BookMark(NULL),
+                                                                                  storage_BookMark(0) {
     };
 
     BitStream_LE (const int8u* Buffer_, size_t Size_)                           : BitStream(Buffer_, Size_),
-                                                                                  ptr_BeforeLastCall(NULL) {
+                                                                                  ptr_BeforeLastCall(NULL),
+                                                                                  endbyte_BookMark(0),
+                                                                                  endbit_BookMark(0),
+                                                                                  buffer_BookMark(NULL),
+                                                                                  ptr_BookMark(NULL),
+                                                                                  ptr_BeforeLastCall_BookMark(NULL),
+                                                                                  storage_BookMark(0) {
         Attach(Buffer_, Size_);
     };
 
@@ -51,8 +63,6 @@ public:
 
     int32u Get (size_t HowMany)
     {
-        ptr_BeforeLastCall=ptr;
-
         long ret;
         static const int32u Mask[33]={
           0x00000000,
@@ -65,6 +75,12 @@ public:
           0x01ffffff, 0x03ffffff, 0x07ffffff, 0x0fffffff,
           0x1fffffff, 0x3fffffff, 0x7fffffff, 0xffffffff,
         };
+
+        if (HowMany==0 || HowMany>32)
+            return 0;
+
+        ptr_BeforeLastCall=ptr;
+
         unsigned long m=Mask[HowMany];
 
         HowMany+=endbit;
@@ -83,9 +99,9 @@ public:
         if(HowMany>16){
           ret|=ptr[2]<<(16-endbit);
           if(HowMany>24){
-        ret|=ptr[3]<<(24-endbit);
+        ret|=(int32u)ptr[3]<<(24-endbit);
         if(HowMany>32 && endbit){
-          ret|=ptr[4]<<(32-endbit);
+          ret|=(int32u)ptr[4]<<(32-endbit);
         }
           }
         }
@@ -103,8 +119,44 @@ public:
 
     void Skip(size_t bits)
     {
+        if (bits==0)
+            return;
+        if (bits>32) //Get is only for <=32 bits
+        {
+            do {
+                Get(32);
+                if (!buffer)
+                    return;
+                bits-=32;
+            } while (bits>32);
+            if (bits)
+                Get(bits);
+            return;
+        }
         Get(bits);
     }
+
+    void BookMarkPos(bool ToSet)
+    {
+        if (ToSet)
+        {
+            endbyte_BookMark=endbyte;
+            endbit_BookMark=endbit;
+            buffer_BookMark=buffer;
+            ptr_BookMark=ptr;
+            ptr_BeforeLastCall_BookMark=ptr_BeforeLastCall;
+            storage_BookMark=storage;
+        }
+        else
+        {
+            endbyte=endbyte_BookMark;
+            endbit=endbit_BookMark;
+            buffer=buffer_BookMark;
+            ptr=ptr_BookMark;
+            ptr_BeforeLastCall=ptr_BeforeLastCall_BookMark;
+            storage=storage_BookMark;
+        }
+    };
 
     int32u Remain () //How many bits remain?
     {
@@ -114,7 +166,7 @@ public:
     void Byte_Align()
     {
         if (endbit)
-            Get(endbit);
+            Get(8-endbit);
     };
 
     size_t Offset_Get()
@@ -140,6 +192,13 @@ private :
     const unsigned char *ptr;
     const unsigned char *ptr_BeforeLastCall;
     long storage;
+
+    long endbyte_BookMark;
+    int  endbit_BookMark;
+    const unsigned char *buffer_BookMark;
+    const unsigned char *ptr_BookMark;
+    const unsigned char *ptr_BeforeLastCall_BookMark;
+    long storage_BookMark;
 };
 
 } //namespace ZenLib

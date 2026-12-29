@@ -29,7 +29,8 @@
 #include "MediaInfo/Audio/File_Dat.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #include "MediaInfo/MediaInfo_Events_Internal.h"
-#include "MediaInfo/TimeCode.h"
+#include "ThirdParty/TimeCode/TimeCode.h"
+#include <cstring>
 using namespace ZenLib;
 using namespace std;
 //---------------------------------------------------------------------------
@@ -53,9 +54,12 @@ static const char* Dat_pack_id[] =
     "International Standard Recording Code",
     "Pro Binary",
 };
+#if MEDIAINFO_TRACE
 const auto Dat_pack_id_size = sizeof(Dat_pack_id) / sizeof(*Dat_pack_id);
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Dat_fmtid[4] =
 {
     "for audio use",
@@ -63,6 +67,7 @@ static const char* Dat_fmtid[4] =
     nullptr,
     nullptr,
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Dat_emphasis[4] =
@@ -110,6 +115,7 @@ static const int8u Dat_quantization[4] =
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Dat_copy[4] =
 {
     "Yes",
@@ -126,6 +132,7 @@ static const char* Dat_sid[4] =
     "Time-of-day Pro DIO",
     nullptr,
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const float Dat_xrate[8] =
@@ -209,7 +216,7 @@ void File_Dat::Streams_Accept()
         }
         Max_Value >>= 2;
         for (size_t i = 0; i < 4; i++) {
-            if (Max_Value < Values[i] && i != Max_Pos) {
+            if (Max_Value < Values[i] && i != (size_t)Max_Pos) {
                 return -1;
             }
         }
@@ -287,15 +294,24 @@ void File_Dat::Streams_Accept()
     Fill(Stream_General, 0, General_Format, "DAT");
     Stream_Prepare(Stream_Audio);
     Fill(Stream_Audio, 0, Audio_Format, "PCM");
-    Fill(Stream_Audio, 0, Audio_BitRate, float32_int64s(1536000 * 441 / 480));
-    if (File_Size != (int64u)-1) {
-        Fill(Stream_Audio, 0, Audio_StreamSize, float32_int64s((((float)File_Size / 5822) * 5760) * 441 / 480), 0);
-    }
     Conditional_Char(Audio_Format_Settings_Emphasis, item_emphasis, Dat_emphasis);
     Conditional_Int16(Audio_SamplingRate, item_samples, Dat_samples);
     Conditional_Int8(Audio_Channel_s_, item_numchans, Dat_numchans);
     Conditional_Int8(Audio_BitDepth, item_quantization, Dat_quantization);
     Conditional_Int8(Audio_FrameRate, item_trackpitch, Dat_samples_mul);
+    auto BitRate = Retrieve_Value(Stream_Audio, 0, Audio_SamplingRate).To_int64u() * Retrieve_Value(Stream_Audio, 0, Audio_Channel_s_).To_int64u() * Retrieve_Value(Stream_Audio, 0, Audio_BitDepth).To_int64u();
+    if (BitRate) {
+        Fill(Stream_Audio, 0, Audio_BitRate, BitRate);
+    }
+    if (File_Size != (int64u)-1) {
+        auto FrameCount = (float64)File_Size / 5822;
+        auto IsLongPlay = Retrieve_Value(Stream_Audio, 0, Audio_BitDepth).To_int64u() == 12 && Retrieve_Value(Stream_Audio, 0, Audio_Channel_s_).To_int64u() == 2;
+        auto FrameDuration = IsLongPlay ? 60 : 30; // 1 frame per 30 ms, 60 ms in LP mode (half drum speed)
+        Fill(Stream_Audio, 0, Audio_Duration, FrameCount * FrameDuration, 0);
+        if (BitRate) {
+            Fill(Stream_Audio, 0, Audio_StreamSize, float64_int64s(FrameCount * FrameDuration * BitRate / 8000));
+        }
+    }
     for (int i = 0; i < 7; i++) {
         Conditional_TimeCode(i);
     }
@@ -378,7 +394,6 @@ void File_Dat::Data_Parse()
     Skip_XX(5760,                                               "audio");
     Element_Begin1("dtsubcode");
         BS_Begin();
-        size_t numpacks_Min = 0;
         auto Frame = Priv ? Priv->Frame_Last : file_dat_frame();
         for (int i = 0; i < 7; i++) {
             auto ParityCheck_Cur = Buffer + (size_t)(Buffer_Offset + Element_Offset + i * 8);
@@ -390,9 +405,6 @@ void File_Dat::Data_Parse()
             Element_Begin1("dtsubcodepack");
             int8u id;
             Get_S1(4, id,                                       "id"); Element_Info1C(id && id <= Dat_pack_id_size, Dat_pack_id[id - 1]);
-            if (id) {
-                numpacks_Min++;
-            }
             if (Parity) {
                 Element_Info1("Parity error");
                 Skip_BS(52,                                     "(Skipped)");
@@ -511,8 +523,8 @@ void File_Dat::Data_Parse()
             }
         }
 
-        int8u MoreData[0x100];
         #if MEDIAINFO_EVENTS
+            int8u MoreData[0x100];
             EVENT_BEGIN(DvDif, Change, 0)
                 Event.StreamOffset = File_Size + Buffer_Offset;
                 Event.FrameNumber = Frame_Count_NotParsedIncluded - 1;
@@ -536,12 +548,14 @@ void File_Dat::Data_Parse()
                 {
                     MoreData[MoreData_Offset++] = 2;
                     MoreData[MoreData_Offset++] = MediaInfo_Event_Change_MoreData_ProgramNumber;
-                    *((uint16_t*)(MoreData + MoreData_Offset)) = Frame.dtsubid_pno;
+                    int16u ProgramNumber = Frame.dtsubid_pno;
+                    memcpy(MoreData + MoreData_Offset, &ProgramNumber, 2); // Not aligned
                     MoreData_Offset += 2;
                 }
                 if (MoreData_Offset > sizeof(size_t))
                 {
-                    *((size_t*)MoreData) = MoreData_Offset - sizeof(size_t);
+                    size_t MoreData_Size = MoreData_Offset - sizeof(size_t);
+                    memcpy(MoreData, &MoreData_Size, sizeof(size_t));
                     Event.MoreData = MoreData;
                 }
             EVENT_END()
@@ -600,9 +614,9 @@ void File_Dat::Data_Parse()
                         }
                         MoreData[MoreData_Offset++] = 9;
                         MoreData[MoreData_Offset++] = MediaInfo_Event_Analysis_Frame_TimeCode;
-                        *((int32u*)(MoreData + MoreData_Offset)) = Value;
+                        memcpy(MoreData + MoreData_Offset, &Value, 4); // Not aligned
                         MoreData_Offset += 4;
-                        *((int32u*)(MoreData + MoreData_Offset)) = 0;
+                        memset(MoreData + MoreData_Offset, 0, 4);
                         MoreData_Offset += 4;
                         MoreData[MoreData_Offset++] = Frame.TC_IDs[i] - 1;
                         break;
@@ -612,7 +626,8 @@ void File_Dat::Data_Parse()
                 }
                 if (MoreData_Offset > sizeof(size_t))
                 {
-                    *((size_t*)MoreData) = MoreData_Offset - sizeof(size_t);
+                    size_t MoreData_Size = MoreData_Offset - sizeof(size_t);
+                    memcpy(MoreData, &MoreData_Size, sizeof(size_t));
                     Event.MoreData = MoreData;
                 }
             EVENT_END()
@@ -665,7 +680,7 @@ void File_Dat::dttimepack(TimeCode& TC)
         auto FramesMax = TC.GetFramesMax();
         auto FrameMax_Theory = pro ? (index <= 2 ? 29 : (((int32u)Dat_xrate[index]) - 1)) : (33 + ((s % 3) == 2));
         if (f > FrameMax_Theory && FramesMax <= FrameMax_Theory) {
-            Fill_Conformance("dttimepack", "dttimepack is indicated as pro time code but contains frame numbers as if it is non pro time code");
+            Fill_Conformance(conformance::Dat_dttimepack_MismatchProTimeCode, {});
             FramesMax = 33 + ((s % 3) == 2);
         }
         else if (FramesMax < FrameMax_Theory) {
@@ -732,6 +747,10 @@ void File_Dat::dtdatepack(string& Date)
 
 void File_Dat::Get_BCD(int8u& Value, const char* Name0, const char* Name1)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name0;
+        (void)Name1;
+    #endif //MEDIAINFO_TRACE
     int8u Value0;
     Get_S1 (4, Value0,                                          Name0);
     Get_S1 (4, Value,                                           Name1);

@@ -80,12 +80,14 @@ protected :
         int64u                      BytesPerFrame;
         int8u                       Format;
         bool                        IsFilled;
+        bool                        IsChannelGrouping;
 
         stream()
         {
             BytesPerFrame=(int64u)-1;
             Format=(int8u)-1;
             IsFilled=false;
+            IsChannelGrouping=false;
         }
     };
     typedef std::vector<stream> streams;

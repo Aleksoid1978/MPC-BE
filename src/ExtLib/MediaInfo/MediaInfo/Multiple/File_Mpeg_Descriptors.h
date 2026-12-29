@@ -206,11 +206,16 @@ struct complete_stream
                 Update_Needed_StreamPos(p.Update_Needed_StreamPos),
                 Update_Needed_Info(p.Update_Needed_Info),
                 DVB_EPG_Blocks_IsUpdated(p.DVB_EPG_Blocks_IsUpdated),
-                Scte35(p.Scte35)
+                Scte35(p.Scte35?new scte35(*p.Scte35):NULL)
             {
                 #if defined(MEDIAINFO_EIA608_YES) || defined(MEDIAINFO_EIA708_YES)
                 Clone_Desc(p.ServiceDescriptors);
                 #endif
+            }
+
+            ~program()
+            {
+                delete Scte35; //Scte35=NULL;
             }
 
             program& operator=(const program& p)
@@ -238,7 +243,9 @@ struct complete_stream
                 Update_Needed_StreamPos=p.Update_Needed_StreamPos;
                 Update_Needed_Info=p.Update_Needed_Info;
                 DVB_EPG_Blocks_IsUpdated=p.DVB_EPG_Blocks_IsUpdated;
-                Scte35=p.Scte35;
+                scte35* Scte35_New=p.Scte35?new scte35(*p.Scte35):NULL;
+                delete Scte35;
+                Scte35=Scte35_New;
 
                 return *this;
             }
@@ -336,7 +343,8 @@ struct complete_stream
         #endif //MEDIAINFO_TRACE
         stream_t                                    StreamKind;
         stream_t                                    StreamKind_FromDescriptor;
-        size_t                                      StreamPos;
+        size_t                                      StreamPos; //First stream from this PID
+        size_t                                      StreamCount; //Count of streams from this PID, of the StreamKind kind
         ts_kind                                     Kind;
         bool                                        IsParsed;
         bool                                        IsPCR;
@@ -392,6 +400,9 @@ struct complete_stream
         size_t                                      Scrambled_Count;
         int16u                                      CA_system_ID;
         int16u                                      SubStream_pid;
+        int16u                                      DolbyVision_dependency_pid; //From the Dolby Vision descriptor of an enhancement layer PID, the base layer PID
+        int16u                                      DolbyVision_BL_pid;         //Enhancement layer PID merged with this base layer PID
+        int16u                                      DolbyVision_EL_pid;         //Base layer PID with this enhancement layer PID merged
         #if MEDIAINFO_IBIUSAGE
             int64u                                  Ibi_SynchronizationOffset_BeginOfFrame;
         #endif //MEDIAINFO_IBIUSAGE
@@ -407,6 +418,7 @@ struct complete_stream
             StreamKind=Stream_Max;
             StreamKind_FromDescriptor=Stream_Max;
             StreamPos=(size_t)-1;
+            StreamCount=0;
             Kind=unknown;
             IsParsed=false;
             IsPCR=false;
@@ -461,6 +473,9 @@ struct complete_stream
             CA_system_ID=0x0000;
             EBP_Marker_Detected=false;
             SubStream_pid=0x0000;
+            DolbyVision_dependency_pid=0x0000;
+            DolbyVision_BL_pid=0x0000;
+            DolbyVision_EL_pid=0x0000;
             #if MEDIAINFO_IBIUSAGE
                 Ibi_SynchronizationOffset_BeginOfFrame=(int64u)-1;
             #endif //MEDIAINFO_IBIUSAGE
@@ -721,7 +736,7 @@ private :
     void Descriptor_1B() {Skip_XX(Element_Size, "Data");};
     void Descriptor_1C();
     void Descriptor_1D();
-    void Descriptor_1E() {Skip_XX(Element_Size, "Data");};
+    void Descriptor_1E();
     void Descriptor_1F();
     void Descriptor_20() {Skip_XX(Element_Size, "Data");};
     void Descriptor_21() {Skip_XX(Element_Size, "Data");};

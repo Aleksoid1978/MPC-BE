@@ -13,10 +13,12 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 #include "MediaInfo/OutputHelpers.h"
 #include "MediaInfo/File__Analyse_Automatic.h"
+#include "ZenLib/FileName.h"
 #include <ctime>
+#include <map>
 
 using namespace std;
 using namespace ZenLib;
@@ -45,15 +47,33 @@ Ztring XML_Encode (const Ztring& Data)
                 if (Pos+1<Data.size() && Data[Pos+1]==__T('\n')) // translate the #xD #xA sequence to a single #xA character
                     Pos++;
             break;
-            default: if (Data[Pos]<0x0 || Data[Pos]>=0x20) Result+=Data[Pos]; // Ignore others control characters
+            default: if ((int32u)Data[Pos]>=0x20) Result+=Data[Pos]; // Ignore others control characters
         }
     }
     return Result;
 }
 
 //---------------------------------------------------------------------------
+#if !defined(UNICODE) && !defined(_UNICODE)
+//UTF-16 surrogate, 3 bytes as in WTF-8 without Unicode (e.g. a byte which is not valid in the encoding of the locale, kept, see
+//ZenLib::Ztring::From_Unicode()): not valid UTF-8, the value is converted as with Unicode by Ztring::To_UTF8() (U+FFFD, a pair as one
+//character)
+static bool HasSurrogate(const string& Data)
+{
+    for (string::size_type Pos=0; Pos+2<Data.size(); Pos++)
+        if ((unsigned char)Data[Pos]==0xED && (unsigned char)Data[Pos+1]>=0xA0)
+            return true;
+    return false;
+}
+#endif //!defined(UNICODE) && !defined(_UNICODE)
+
+//---------------------------------------------------------------------------
 string XML_Encode (const string& Data)
 {
+    #if !defined(UNICODE) && !defined(_UNICODE)
+        if (HasSurrogate(Data))
+            return XML_Encode(Ztring(Data).To_UTF8());
+    #endif //!defined(UNICODE) && !defined(_UNICODE)
     string Result;
     for (string::size_type Pos=0; Pos<Data.size(); Pos++)
     {
@@ -104,8 +124,9 @@ string To_XML (Node& Cur_Node, const int& Level, bool Print_Header, bool Indent)
     }
 
     if (Print_Header)
-    {
         Result+="<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n";
+    if (Print_Header && !MediaInfoLib::Config.Inform_HideEnvironment_Get())
+    {
         Result+="<!-- Generated";
         time_t Time=time(NULL);
         Ztring TimeS; TimeS.Date_From_Seconds_1970((int32u)Time);
@@ -213,6 +234,10 @@ string To_XML (Node& Cur_Node, const int& Level, bool Print_Header, bool Indent)
 //---------------------------------------------------------------------------
 string JSON_Encode (const string& Data)
 {
+    #if !defined(UNICODE) && !defined(_UNICODE)
+        if (HasSurrogate(Data))
+            return JSON_Encode(Ztring(Data).To_UTF8());
+    #endif //!defined(UNICODE) && !defined(_UNICODE)
     string Result;
     for (string::size_type Pos=0; Pos<Data.size(); Pos++)
     {
@@ -256,6 +281,18 @@ string To_JSON_Elements(Node& Cur_Node, const int& Level, bool Indent, bool Carr
 {
     string Result;
 
+    //Elements of the same name are in one array, also when they are not next to each other (the names of a JSON object are unique) or when the first one is not repeated (e.g. a message about all the elements, before them)
+    map<string, vector<size_t> > Names;
+    size_t Remaining=0;
+    for (size_t Pos=0; Pos<Cur_Node.Childs.size(); Pos++)
+    {
+        if (!Cur_Node.Childs[Pos])
+            continue;
+        if (Cur_Node.Childs[Pos]->RawContent.empty())
+            Names[Cur_Node.Childs[Pos]->Name].push_back(Pos);
+        Remaining++;
+    }
+
     for (size_t Pos=0; Pos<Cur_Node.Childs.size(); Pos++)
     {
         if (!Cur_Node.Childs[Pos])
@@ -269,6 +306,7 @@ string To_JSON_Elements(Node& Cur_Node, const int& Level, bool Indent, bool Carr
 
             delete Cur_Node.Childs[Pos];
             Cur_Node.Childs[Pos]=NULL;
+            Remaining--;
 
             continue;
         }
@@ -278,7 +316,8 @@ string To_JSON_Elements(Node& Cur_Node, const int& Level, bool Indent, bool Carr
 
         Result+=(Carriage_Returns?("\n"+(Indent?string(Level, '\t'):string())):string())+"\""+Cur_Node.Childs[Pos]->Name+(Carriage_Returns?"\": ":"\":");
 
-        bool Multiple=Cur_Node.Childs[Pos]->Multiple;
+        const vector<size_t>& Same=Names[Cur_Node.Childs[Pos]->Name];
+        bool Multiple=Cur_Node.Childs[Pos]->Multiple || Same.size()>1;
         if (Multiple)
         {
             Result+='[';
@@ -286,49 +325,46 @@ string To_JSON_Elements(Node& Cur_Node, const int& Level, bool Indent, bool Carr
                 Result+='\n';
         }
 
-        string Name=Cur_Node.Childs[Pos]->Name;
-        for (size_t Pos2=Pos; Pos2<Cur_Node.Childs.size() && Cur_Node.Childs[Pos2]->Name==Name; Pos2++)
+        for (size_t i=0; i<Same.size(); i++)
         {
-            if (!Cur_Node.Childs[Pos2])
-                continue;
-
-            if (Cur_Node.Childs[Pos2]->Attrs.empty() && Cur_Node.Childs[Pos2]->Childs.empty() && !Cur_Node.Childs[Pos2]->Multiple)
+            Node* Child=Cur_Node.Childs[Same[i]];
+            if (Child->Attrs.empty() && Child->Childs.empty() && !Child->Multiple)
             {
-                if (Cur_Node.Childs[Pos2]->Value.empty())
+                if (Child->Value.empty())
                     Result+="null";
                 else
-                    Result+="\""+JSON_Encode(Cur_Node.Childs[Pos2]->Value)+"\"";
+                    Result+="\""+JSON_Encode(Child->Value)+"\"";
             }
             else
             {
                 Result+=(Indent?string(Level+1, '\t'):string())+"{";
-                Result+=To_JSON_Attributes(*Cur_Node.Childs[Pos2], Level+2, Indent, Carriage_Returns);
-                Result+=To_JSON_Elements(*Cur_Node.Childs[Pos2], Level+2, Indent, Carriage_Returns);
+                Result+=To_JSON_Attributes(*Child, Level+2, Indent, Carriage_Returns);
+                Result+=To_JSON_Elements(*Child, Level+2, Indent, Carriage_Returns);
                 if (Carriage_Returns)
                     Result+='\n';
 
-                if(!Cur_Node.Childs[Pos2]->Value.empty())
+                if(!Child->Value.empty())
                 {
-                    Result+=(Indent?string(Level+2, '\t'):string())+(Carriage_Returns?"\"#value\": \"":"\"#value\":\"")+JSON_Encode(Cur_Node.Childs[Pos2]->Value)+'\"';
+                    Result+=(Indent?string(Level+2, '\t'):string())+(Carriage_Returns?"\"#value\": \"":"\"#value\":\"")+JSON_Encode(Child->Value)+'\"';
                     if (Carriage_Returns)
                         Result+='\n';
                 }
                 Result+=(Indent?string(Level+1, '\t'):string())+"}";
             }
-            if (Pos2<Cur_Node.Childs.size()-1 && Cur_Node.Childs[Pos2]->Name==Cur_Node.Childs[Pos2+1]->Name)
+            if (i+1<Same.size())
                 Result+=",";
 
             if (Multiple && Carriage_Returns)
                 Result+='\n';
 
-            delete Cur_Node.Childs[Pos2];
-            Cur_Node.Childs[Pos2]=NULL;
-            Pos=Pos2;
+            delete Child;
+            Cur_Node.Childs[Same[i]]=NULL;
+            Remaining--;
         }
         if (Multiple)
             Result+=(Indent?string(Level, '\t'):string())+"]";
 
-        if (Pos<Cur_Node.Childs.size()-1 || !Cur_Node.Value.empty())
+        if (Remaining || !Cur_Node.Value.empty())
             Result+=",";
     }
     Cur_Node.Childs.clear(); //Free memory
@@ -485,6 +521,67 @@ bool ExternalMetadata(const Ztring& FileName, const Ztring& ExternalMetadata, co
     Parse_XML(Parents, PlaceHolder, Template.RootElement(), Main, &MI_Info, FileName, CSV);
 
     return true;
+}
+
+//---------------------------------------------------------------------------
+//Name filled from the name the file was opened with (or from the main referenced file), also as a parent folder (Blu-ray, directory), whatever the form of the names; a name read in the file (MediaInfo XML) is hidden only if it designates the opened file or a parent folder of it
+static bool FileName_IsEnvironment(MediaInfo_Internal& MI)
+{
+    const Ztring Opened=MI.Config.File_Environment_CompleteName_Get();
+    if (Opened.empty())
+        return false;
+    Ztring Name=MI.Get(Stream_General, 0, General_CompleteName);
+    if (Name.empty() || Name==Opened)
+        return true;
+    const Ztring Opened_Absolute=FileName::Absolute_Get(Opened);
+    const Ztring Name_Absolute=FileName::Absolute_Get(Name);
+    if (Name_Absolute==Opened_Absolute)
+        return true;
+    return Opened_Absolute.size()>Name_Absolute.size() && (Name_Absolute.back()==PathSeparator || Opened_Absolute[Name_Absolute.size()]==PathSeparator) && !Opened_Absolute.compare(0, Name_Absolute.size(), Name_Absolute);
+}
+
+//---------------------------------------------------------------------------
+static bool Field_IsFileName(stream_t StreamKind, size_t Parameter)
+{
+    if (StreamKind!=Stream_General)
+        return false;
+    switch (Parameter)
+    {
+        case General_CompleteName:
+        case General_FolderName:
+        case General_FileNameExtension:
+        case General_FileName:
+        case General_FileExtension:
+        case General_CompleteName_Last:
+        case General_FolderName_Last:
+        case General_FileNameExtension_Last:
+        case General_FileName_Last:
+        case General_FileExtension_Last:
+            return true;
+        default:
+            return false;
+    }
+}
+
+//---------------------------------------------------------------------------
+bool Field_IsEnvironment(MediaInfo_Internal& MI, stream_t StreamKind, size_t Parameter)
+{
+    if (Parameter==General_Count) //Count of fields, changing with the library version
+        return true;
+    if (Field_IsFileName(StreamKind, Parameter))
+        return FileName_IsEnvironment(MI);
+    if (StreamKind!=Stream_General)
+        return false;
+    switch (Parameter)
+    {
+        case General_File_Created_Date:
+        case General_File_Created_Date_Local:
+        case General_File_Modified_Date:
+        case General_File_Modified_Date_Local:
+            return MI.Get(Stream_General, 0, Parameter)==MI.Config.File_Environment_Date_Get(Parameter-General_File_Created_Date);
+        default:
+            return false;
+    }
 }
 
 //---------------------------------------------------------------------------

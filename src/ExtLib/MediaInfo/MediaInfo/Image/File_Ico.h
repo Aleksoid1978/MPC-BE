@@ -17,6 +17,7 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/File__Analyze.h"
+#include <memory>
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -44,8 +45,14 @@ private :
     void Header_Parse ();
     void Data_Parse ();
 
+    //Elements
+    void Directory();
+    void Image();
+    void Image_GoTo();
+
     //Temp
     int64u IcoDataSize;
+    int32u Directory_End;
     int16u Type;
     int16u Count;
     struct stream
@@ -57,6 +64,9 @@ private :
         int8u   Height;
     };
     std::vector<stream> Streams;
+    std::vector<std::unique_ptr<File__Analyze>> Parsers; //Same indexes as Streams
+    std::vector<size_t> Images; //Indexes in Streams of the images with data, in the order of their offset
+    size_t Images_Pos=0;
 };
 
 } //NameSpace

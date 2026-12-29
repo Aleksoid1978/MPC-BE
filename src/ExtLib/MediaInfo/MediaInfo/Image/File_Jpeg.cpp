@@ -29,6 +29,107 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+#if defined(MEDIAINFO_JPEG_YES) || defined(MEDIAINFO_DCP_YES) || defined(MEDIAINFO_MXF_YES)
+//---------------------------------------------------------------------------
+
+//---------------------------------------------------------------------------
+#include "ZenLib/Ztring.h"
+#include <string>
+using namespace ZenLib;
+using namespace std;
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
+//---------------------------------------------------------------------------
+void Jpeg_AddDec(string& Current, int8u Value)
+{
+    if (Value < 10)
+        Current += '0' + Value;
+    else
+    {
+        Current += '1';
+        Current += '0' - 10 + Value;
+    }
+}
+
+//---------------------------------------------------------------------------
+string Jpeg_WithLevel(string Profile, int8u Level, bool HasSubLevel=false)
+{
+    Profile += '@';
+    if (HasSubLevel)
+        Profile += 'M'; // Has Mainlevel
+    Profile += 'L';
+    Jpeg_AddDec(Profile, Level & 0xF);
+    if (HasSubLevel)
+    {
+        Profile += 'S'; // Has Sublevel
+        Profile += 'L';
+        Jpeg_AddDec(Profile, Level >> 4);
+    }
+    return Profile;
+}
+
+//---------------------------------------------------------------------------
+string Jpeg2000_Rsiz(int16u Rsiz)
+{
+    if (Rsiz&(1<<14))
+    {
+        string Result="HTJ2K";
+        Rsiz^=(1<<14);
+        if (Rsiz)
+        {
+            Result+=" / ";
+            Result+=Jpeg2000_Rsiz(Rsiz);
+        }
+        return Result;
+    }
+
+    switch (Rsiz)
+    {
+        case 0x0000: return "No restrictions";
+        case 0x0001: return "Profile-0";
+        case 0x0002: return "Profile-1";
+        case 0x0003: return "D-Cinema 2k";
+        case 0x0004: return "D-Cinema 4k";
+        case 0x0005: return "D-Cinema 2k Scalable";
+        case 0x0006: return "D-Cinema 4k Scalable";
+        case 0x0007: return "Long-term storage";
+        case 0x0306: return "BCMR@L6"; //Broadcast Contribution Multi-tile Reversible
+        case 0x0307: return "BCMR@L7"; //Broadcast Contribution Multi-tile Reversible
+        default:
+            switch ((Rsiz & 0xFFF0))
+            {
+                case 0x0100: return Jpeg_WithLevel("BCS", (int8u)Rsiz); //Broadcast Contribution Single-tile 
+                case 0x0200: return Jpeg_WithLevel("BCM", (int8u)Rsiz); //Broadcast Contribution Multi-tile
+                default:;
+            }
+            switch ((Rsiz & 0xFF00))
+            {
+                case 0x0400: return Jpeg_WithLevel("IMFS2k", (int8u)Rsiz, true); // IMF Single-tile 2k
+                case 0x0500: return Jpeg_WithLevel("IMFS4k", (int8u)Rsiz, true); // IMF Single-tile 4k
+                case 0x0600: return Jpeg_WithLevel("IMFS8k", (int8u)Rsiz, true); // IMF Single-tile 8k
+                case 0x0700: return Jpeg_WithLevel("IMFMR2k", (int8u)Rsiz, true); // IMF Single/Multi-tile 2k
+                case 0x0800: return Jpeg_WithLevel("IMFMR4k", (int8u)Rsiz, true); // IMF Single/Multi-tile 4k
+                case 0x0900: return Jpeg_WithLevel("IMFMR8k", (int8u)Rsiz, true); // IMF Single/Multi-tile 8k
+                default:;
+            }
+            return Ztring::ToZtring(Rsiz, 16).To_UTF8();
+    }
+}
+
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //...
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
 #if defined(MEDIAINFO_JPEG_YES)
 //---------------------------------------------------------------------------
 
@@ -57,6 +158,9 @@
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #include "ThirdParty/fmt/format.h"
 #include "ZenLib/Utils.h"
+#include <algorithm>
+#include <map>
+#include <tuple>
 #include <vector>
 using namespace ZenLib;
 using namespace std;
@@ -191,80 +295,1069 @@ struct Jpeg_samplingfactor
     int8u Vi;
 };
 
-//---------------------------------------------------------------------------
-void Jpeg_AddDec(string& Current, int8u Value)
-{
-    if (Value < 10)
-        Current += '0' + Value;
-    else
-    {
-        Current += '1';
-        Current += '0' - 10 + Value;
-    }
-}
+//***************************************************************************
+// JPEG 2000 coding passes
+//***************************************************************************
 
 //---------------------------------------------------------------------------
-string Jpeg_WithLevel(string Profile, int8u Level, bool HasSubLevel=false)
+// Reversible transformation: is there at least one code-block without all its coding passes?
+// Only the packet headers (ISO/IEC 15444-1 B.10, ISO/IEC 15444-15 for HT) are parsed
+class jp2k_passes
 {
-    Profile += '@';
-    if (HasSubLevel)
-        Profile += 'M'; // Has Mainlevel
-    Profile += 'L';
-    Jpeg_AddDec(Profile, Level & 0xF);
-    if (HasSubLevel)
+public :
+    enum result
     {
-        Profile += 'S'; // Has Sublevel
-        Profile += 'L';
-        Jpeg_AddDec(Profile, Level >> 4);
-    }
-    return Profile;
-}
+        Result_Unknown, //No missing coding pass found, or not supported
+        Result_NeedMoreData,
+        Result_Lossy,
+        Result_Invalid, //Not coherent
+    };
 
-string Jpeg2000_Rsiz(int16u Rsiz)
-{
-    if (Rsiz&(1<<14))
+    //Marker segment of the main header and of the header of the first tile-part
+    void Segment(int16u Code, const int8u* Data, size_t Size);
+
+    //Data after the SOD marker of the first tile-part
+    result Parse(const int8u* Data, size_t Size);
+
+private :
+    //Protection against huge counts of elements in small contents
+    static const size_t Precincts_Max=1<<16; //Per tile
+    static const int64u Work_Max=1<<22;
+
+    struct style
     {
-        string Result="HTJ2K";
-        Rsiz^=(1<<14);
-        if (Rsiz)
+        int8u Levels;
+        int8u Width;
+        int8u Height;
+        int8u Style;
+        int8u Transformation;
+        vector<int8u> Precincts;
+    };
+    struct progression
+    {
+        int8u  Resolution_Begin;
+        int8u  Resolution_End;
+        int16u Component_Begin;
+        int16u Component_End;
+        int16u Layer_End;
+        int8u  Order;
+    };
+    struct params
+    {
+        bool HasCOD=false;
+        int8u Progression=0;
+        int16u Layers=0;
+        style COD;
+        map<int16u, style> COC;
+        vector<int8u> QCD;
+        map<int16u, vector<int8u> > QCC;
+        map<int16u, int8u> RGN;
+        vector<progression> POC;
+    };
+    struct tile : params
+    {
+        vector<pair<const int8u*, size_t> > Data;
+        bool HasPPT=false;
+        bool HasHeaders=false; //Packet headers are in PPM or PPT marker segments
+        vector<int8u> Headers;
+        map<int8u, vector<int8u> > PPT; //Of the current tile-part header
+    };
+    struct component
+    {
+        int8u X;
+        int8u Y;
+    };
+
+    struct bits
+    {
+        const int8u* Data;
+        size_t Size;
+        size_t Pos;
+        int8u Current=0;
+        int8u Remaining=0;
+        bool IsTruncated=false;
+
+        bits(const int8u* Data_, size_t Size_, size_t Pos_)
+            : Data(Data_)
+            , Size(Size_)
+            , Pos(Pos_)
         {
-            Result+=" / ";
-            Result+=Jpeg2000_Rsiz(Rsiz);
         }
+
+        bool Get1()
+        {
+            if (!Remaining)
+            {
+                if (Pos>=Size)
+                {
+                    IsTruncated=true;
+                    return false;
+                }
+                Remaining=Current==0xFF?7:8; //Bit stuffing
+                Current=Data[Pos++];
+            }
+            Remaining--;
+            return (Current>>Remaining)&1;
+        }
+
+        int64u Get(int32u Count)
+        {
+            int64u Value=0;
+            for (; Count; Count--)
+                Value=(Value<<1)|(int64u)Get1();
+            return Value;
+        }
+
+        void Align()
+        {
+            if (Current==0xFF)
+                Pos++;
+        }
+    };
+
+    struct tagtree
+    {
+        struct node
+        {
+            int32u Value=0;
+            bool IsKnown=false;
+        };
+        struct level
+        {
+            size_t Width;
+            size_t Offset;
+        };
+        vector<level> Levels;
+        vector<node> Nodes;
+
+        void Init(size_t Width, size_t Height)
+        {
+            size_t Offset=0;
+            for (;;)
+            {
+                Levels.push_back({Width, Offset});
+                Offset+=Width*Height;
+                if (Width*Height<=1)
+                    break;
+                Width=(Width+1)/2;
+                Height=(Height+1)/2;
+            }
+            Nodes.resize(Offset);
+        }
+
+        //Is the value less than the threshold?
+        bool Parse(bits& BS, size_t X, size_t Y, int32u Threshold)
+        {
+            int32u Low=0;
+            bool IsKnown=false;
+            for (size_t i=Levels.size(); i; i--)
+            {
+                auto& Node=Nodes[Levels[i-1].Offset+(Y>>(i-1))*Levels[i-1].Width+(X>>(i-1))];
+                if (Node.Value<Low)
+                    Node.Value=Low;
+                while (!Node.IsKnown && Node.Value<Threshold)
+                {
+                    if (BS.Get1())
+                        Node.IsKnown=true;
+                    else
+                        Node.Value++;
+                }
+                Low=Node.Value;
+                IsKnown=Node.IsKnown;
+            }
+            return IsKnown && Low<Threshold;
+        }
+    };
+
+    enum kind : int8u
+    {
+        Kind_Part1, //ISO/IEC 15444-1 block coder
+        Kind_HT_Placeholders, //HT, no HT cleanup pass yet
+        Kind_HT,
+    };
+    struct block
+    {
+        int32u Passes=0; //0 if not yet included
+        int32u Cleanup=0; //HT: 1 + index of the last HT cleanup pass with data
+        int16u ZeroPlanes=0;
+        int8u LengthBits=3;
+        kind Kind=Kind_Part1;
+    };
+    struct band
+    {
+        size_t Width;
+        size_t Height;
+        int16u Planes;
+        tagtree Inclusion;
+        tagtree ZeroPlanes;
+        vector<block> Blocks;
+    };
+    struct precinct
+    {
+        int8u Resolution;
+        int16u Component;
+        int64u X;
+        int64u Y;
+        const style* Style;
+        vector<band> Bands;
+    };
+
+    static int64u CeilDiv(int64u Value, int64u Divisor)
+    {
+        return (Value+Divisor-1)/Divisor;
+    }
+    static int32u Log2(int32u Value)
+    {
+        int32u Result=0;
+        while (Value>>=1)
+            Result++;
         return Result;
     }
-
-    switch (Rsiz)
+    bool Invalid()
     {
-        case 0x0000: return "No restrictions";
-        case 0x0001: return "Profile-0";
-        case 0x0002: return "Profile-1";
-        case 0x0003: return "D-Cinema 2k";
-        case 0x0004: return "D-Cinema 4k";
-        case 0x0005: return "D-Cinema 2k Scalable";
-        case 0x0006: return "D-Cinema 4k Scalable";
-        case 0x0007: return "Long-term storage";
-        case 0x0306: return "BCMR@L6"; //Broadcast Contribution Multi-tile Reversible
-        case 0x0307: return "BCMR@L7"; //Broadcast Contribution Multi-tile Reversible
-        default:
-            switch ((Rsiz & 0xFFF0))
-            {
-                case 0x0100: return Jpeg_WithLevel("BCS", (int8u)Rsiz); //Broadcast Contribution Single-tile 
-                case 0x0200: return Jpeg_WithLevel("BCM", (int8u)Rsiz); //Broadcast Contribution Multi-tile
-                default:;
-            }
-            switch ((Rsiz & 0xFF00))
-            {
-                case 0x0400: return Jpeg_WithLevel("IMFS2k", (int8u)Rsiz, true); // IMF Single-tile 2k
-                case 0x0500: return Jpeg_WithLevel("IMFS4k", (int8u)Rsiz, true); // IMF Single-tile 4k
-                case 0x0600: return Jpeg_WithLevel("IMFS8k", (int8u)Rsiz, true); // IMF Single-tile 8k
-                case 0x0700: return Jpeg_WithLevel("IMFMR2k", (int8u)Rsiz, true); // IMF Single/Multi-tile 2k
-                case 0x0800: return Jpeg_WithLevel("IMFMR4k", (int8u)Rsiz, true); // IMF Single/Multi-tile 4k
-                case 0x0900: return Jpeg_WithLevel("IMFMR8k", (int8u)Rsiz, true); // IMF Single/Multi-tile 8k
-                default:;
-            }
-            return Ztring::ToZtring(Rsiz, 16).To_UTF8();
+        IsInvalid=true;
+        return false;
     }
+
+    void Segment_SIZ(const int8u* Data, size_t Size);
+    bool Segment_Style(const int8u* Data, size_t Size, bool HasPrecincts, style& Style);
+    void Segment_POC(const int8u* Data, size_t Size, vector<progression>& POC);
+    void Segment_Params(int16u Code, const int8u* Data, size_t Size, params& Params);
+    void Segment_Tile(int16u Code, const int8u* Data, size_t Size, tile& Tile);
+    void Segment_Tile_End(tile& Tile);
+    result Parse_Tile(int16u Number, const tile& Tile);
+    bool Parse_Tile_Precincts(int16u Number, const tile& Tile, size_t Count_Max, vector<precinct>& Precincts, bool& IsIrreversible);
+    bool Parse_Packet(precinct& Precinct, int16u Layer, bits& BS, int64u& Length);
+
+    bool IsSupported=true;
+    bool IsInvalid=false;
+    int64u Work=0;
+    int64u X0=0, Y0=0, X1=0, Y1=0; //Image
+    int64u TileX0=0, TileY0=0, TileWidth=0, TileHeight=0;
+    vector<component> Components;
+    params Main;
+    map<int8u, vector<int8u> > PPM;
+    map<int16u, tile> Tiles;
+    bool TilePart_First=false;
+    int16u TilePart_First_Tile=0;
+    int32u TilePart_First_Size=0;
+    size_t TilePart_First_HeaderSize=0;
+};
+
+//---------------------------------------------------------------------------
+void jp2k_passes::Segment(int16u Code, const int8u* Data, size_t Size)
+{
+    switch (Code)
+    {
+        case Elements::SIZ :
+                            Segment_SIZ(Data, Size);
+                            break;
+        case Elements::SOT :
+                            if (Size!=8)
+                            {
+                                Invalid();
+                                break;
+                            }
+                            TilePart_First=true;
+                            TilePart_First_HeaderSize=12;
+                            TilePart_First_Tile=BigEndian2int16u(Data);
+                            TilePart_First_Size=BigEndian2int32u(Data+2);
+                            break;
+        default            :
+                            if (TilePart_First)
+                            {
+                                TilePart_First_HeaderSize+=4+Size;
+                                Segment_Tile(Code, Data, Size, Tiles[TilePart_First_Tile]);
+                            }
+                            else if (Code==Elements::PPM)
+                            {
+                                if (!Size || PPM.find(Data[0])!=PPM.end())
+                                {
+                                    Invalid();
+                                    break;
+                                }
+                                PPM[Data[0]].assign(Data+1, Data+Size);
+                            }
+                            else
+                                Segment_Params(Code, Data, Size, Main);
+    }
+}
+
+//---------------------------------------------------------------------------
+void jp2k_passes::Segment_SIZ(const int8u* Data, size_t Size)
+{
+    if (Size<36)
+    {
+        Invalid();
+        return;
+    }
+    size_t Count=BigEndian2int16u(Data+34);
+    X1=BigEndian2int32u(Data+2);
+    Y1=BigEndian2int32u(Data+6);
+    X0=BigEndian2int32u(Data+10);
+    Y0=BigEndian2int32u(Data+14);
+    TileWidth=BigEndian2int32u(Data+18);
+    TileHeight=BigEndian2int32u(Data+22);
+    TileX0=BigEndian2int32u(Data+26);
+    TileY0=BigEndian2int32u(Data+30);
+    if (Data[0]&0x80) //Extensions of ISO/IEC 15444-2
+    {
+        IsSupported=false;
+        return;
+    }
+    if (!Count || Size<36+3*Count
+     || X0>=X1 || Y0>=Y1
+     || TileX0>X0 || TileY0>Y0
+     || TileX0+TileWidth<=X0 || TileY0+TileHeight<=Y0)
+    {
+        Invalid();
+        return;
+    }
+    for (size_t i=0; i<Count; i++)
+    {
+        component Component;
+        Component.X=Data[36+3*i+1];
+        Component.Y=Data[36+3*i+2];
+        if (!Component.X || !Component.Y)
+        {
+            Invalid();
+            return;
+        }
+        Components.push_back(Component);
+    }
+}
+
+//---------------------------------------------------------------------------
+bool jp2k_passes::Segment_Style(const int8u* Data, size_t Size, bool HasPrecincts, style& Style)
+{
+    if (Size<5)
+        return Invalid();
+    Style.Levels=Data[0];
+    Style.Width=(Data[1]&0xF)+2;
+    Style.Height=(Data[2]&0xF)+2;
+    Style.Style=Data[3];
+    Style.Transformation=Data[4];
+    if (Style.Transformation>1) //Wavelet transformations of ISO/IEC 15444-2
+    {
+        IsSupported=false;
+        return false;
+    }
+    if (Style.Levels>32
+     || Style.Width+Style.Height>12
+     || (Style.Style&0xC0)==0x80) //Mixed without HT
+        return Invalid();
+    Style.Precincts.clear();
+    if (HasPrecincts)
+    {
+        if (Size<(size_t)6+Style.Levels)
+            return Invalid();
+        Style.Precincts.assign(Data+5, Data+6+Style.Levels);
+    }
+    return true;
+}
+
+//---------------------------------------------------------------------------
+void jp2k_passes::Segment_POC(const int8u* Data, size_t Size, vector<progression>& POC)
+{
+    size_t Component_Size=Components.size()<257?1:2;
+    size_t Entry_Size=5+2*Component_Size;
+    if (!Size || Size%Entry_Size)
+    {
+        Invalid();
+        return;
+    }
+    for (; Size; Data+=Entry_Size, Size-=Entry_Size)
+    {
+        progression Progression;
+        Progression.Resolution_Begin=Data[0];
+        Progression.Component_Begin=Component_Size==1?Data[1]:BigEndian2int16u(Data+1);
+        Progression.Layer_End=BigEndian2int16u(Data+1+Component_Size);
+        Progression.Resolution_End=Data[3+Component_Size];
+        Progression.Component_End=Component_Size==1?Data[4+Component_Size]:BigEndian2int16u(Data+4+Component_Size);
+        Progression.Order=Data[4+2*Component_Size];
+        if (!Progression.Component_End)
+            Progression.Component_End=Component_Size==1?256:16384;
+        if (Progression.Resolution_Begin>=Progression.Resolution_End || Progression.Resolution_End>33
+         || Progression.Component_Begin>=Progression.Component_End
+         || !Progression.Layer_End
+         || Progression.Order>4)
+        {
+            Invalid();
+            return;
+        }
+        POC.push_back(Progression);
+    }
+}
+
+//---------------------------------------------------------------------------
+void jp2k_passes::Segment_Params(int16u Code, const int8u* Data, size_t Size, params& Params)
+{
+    int16u Component=0;
+    if (Code==Elements::COC || Code==Elements::QCC || Code==Elements::RGN)
+    {
+        size_t Component_Size=Components.size()<257?1:2;
+        if (Size<=Component_Size)
+        {
+            Invalid();
+            return;
+        }
+        Component=Component_Size==1?*Data:BigEndian2int16u(Data);
+        if (Component>=Components.size())
+        {
+            Invalid();
+            return;
+        }
+        Data+=Component_Size;
+        Size-=Component_Size;
+    }
+    switch (Code)
+    {
+        case Elements::COD :
+                            if (Size<5 || !Segment_Style(Data+5, Size-5, Data[0]&1, Params.COD))
+                            {
+                                if (Size<5)
+                                    Invalid();
+                                break;
+                            }
+                            Params.HasCOD=true;
+                            Params.Progression=Data[1];
+                            Params.Layers=BigEndian2int16u(Data+2);
+                            if (Params.Progression>4 || !Params.Layers)
+                                Invalid();
+                            break;
+        case Elements::COC :
+                            Segment_Style(Data+1, Size-1, Data[0]&1, Params.COC[Component]);
+                            break;
+        case Elements::QCD :
+                            Params.QCD.assign(Data, Data+Size);
+                            break;
+        case Elements::QCC :
+                            Params.QCC[Component].assign(Data, Data+Size);
+                            break;
+        case Elements::RGN :
+                            if (Size!=2 || Data[0]) //Only the implicit ROI (maximum shift) is defined
+                            {
+                                Invalid();
+                                break;
+                            }
+                            Params.RGN[Component]=Data[1]; //Bit-planes are shifted
+                            break;
+        case Elements::POC :
+                            Segment_POC(Data, Size, Params.POC);
+                            break;
+        case Elements::PPM : //Is only in the main header
+        case Elements::PPT : //Is not in the main header
+                            Invalid();
+                            break;
+        default            : ;
+    }
+}
+
+//---------------------------------------------------------------------------
+void jp2k_passes::Segment_Tile(int16u Code, const int8u* Data, size_t Size, tile& Tile)
+{
+    if (Code==Elements::PPT)
+    {
+        if (!Size)
+        {
+            Invalid();
+            return;
+        }
+        if (Tile.PPT.find(Data[0])!=Tile.PPT.end())
+        {
+            Invalid();
+            return;
+        }
+        Tile.HasPPT=true;
+        Tile.HasHeaders=true;
+        Tile.PPT[Data[0]].assign(Data+1, Data+Size);
+    }
+    else
+        Segment_Params(Code, Data, Size, Tile);
+}
+
+//---------------------------------------------------------------------------
+void jp2k_passes::Segment_Tile_End(tile& Tile)
+{
+    //Packet headers of the tile-part, in the order of the PPT marker segments
+    for (const auto& Item : Tile.PPT)
+        Tile.Headers.insert(Tile.Headers.end(), Item.second.begin(), Item.second.end());
+    Tile.PPT.clear();
+}
+
+//---------------------------------------------------------------------------
+jp2k_passes::result jp2k_passes::Parse(const int8u* Data, size_t Size)
+{
+    if (IsInvalid)
+        return Result_Invalid;
+    if (!IsSupported || !TilePart_First)
+        return Result_Unknown;
+    if (Components.empty())
+        return Result_Invalid;
+
+    //List of tile-parts
+    struct tilepart
+    {
+        int16u Tile;
+        size_t Offset;
+        size_t End;
+    };
+    vector<tilepart> TileParts;
+    tilepart TilePart={TilePart_First_Tile, 0, 0};
+    size_t TilePart_Size=TilePart_First_Size;
+    bool TilePart_IsUpToEnd=!TilePart_Size;
+    if (TilePart_Size)
+    {
+        auto HeaderSize=TilePart_First_HeaderSize+2; //With the SOD marker
+        if (TilePart_Size<HeaderSize)
+            return Result_Invalid;
+        TilePart_Size-=HeaderSize;
+    }
+    for (;;)
+    {
+        if (TilePart_IsUpToEnd)
+        {
+            //Up to the EOC marker (same value as EOI), which can not be in packets
+            while (TilePart.Offset+TilePart_Size+2<=Size && BigEndian2int16u(Data+TilePart.Offset+TilePart_Size)!=Elements::EOI)
+                TilePart_Size++;
+        }
+        if (Size<2 || TilePart_Size>Size-2-TilePart.Offset)
+            return Result_NeedMoreData;
+        TilePart.End=TilePart.Offset+TilePart_Size;
+        TileParts.push_back(TilePart);
+        auto Code=BigEndian2int16u(Data+TilePart.End);
+        if (Code==Elements::EOI)
+            break;
+        if (Code!=Elements::SOT)
+            return Result_Invalid;
+        if (Size-TilePart.End<14)
+            return Result_NeedMoreData;
+        TilePart.Offset=TilePart.End;
+        TilePart.Tile=BigEndian2int16u(Data+TilePart.Offset+4);
+        TilePart_Size=BigEndian2int32u(Data+TilePart.Offset+6);
+        TilePart_IsUpToEnd=!TilePart_Size;
+        if (BigEndian2int16u(Data+TilePart.Offset+2)!=10)
+            return Result_Invalid;
+        if (TilePart_Size<14)
+        {
+            if (TilePart_Size)
+                return Result_Invalid;
+            TilePart_Size=12;
+        }
+    }
+
+    //Headers of tile-parts
+    for (size_t i=0; i<TileParts.size(); i++)
+    {
+        auto& Tile=Tiles[TileParts[i].Tile];
+        auto Offset=TileParts[i].Offset;
+        auto End=TileParts[i].End;
+        if (i)
+        {
+            Offset+=12;
+            for (;;)
+            {
+                if (End-Offset<2)
+                    return Result_Invalid;
+                auto Code=BigEndian2int16u(Data+Offset);
+                Offset+=2;
+                if (Code==Elements::SOD)
+                    break;
+                if (End-Offset<2)
+                    return Result_Invalid;
+                size_t Segment_Size=BigEndian2int16u(Data+Offset);
+                if (Segment_Size<2 || Segment_Size>End-Offset)
+                    return Result_Invalid;
+                Segment_Tile(Code, Data+Offset+2, Segment_Size-2, Tile);
+                Offset+=Segment_Size;
+            }
+        }
+        Segment_Tile_End(Tile);
+        Tile.Data.push_back(make_pair(Data+Offset, End-Offset));
+    }
+    if (IsInvalid)
+        return Result_Invalid;
+    if (!IsSupported)
+        return Result_Unknown;
+
+    //Packet headers in the main header, for each tile-part in the order of the codestream
+    if (!PPM.empty())
+    {
+        vector<int8u> Headers;
+        for (const auto& Item : PPM)
+            Headers.insert(Headers.end(), Item.second.begin(), Item.second.end());
+        size_t Pos=0;
+        for (const auto& Item : TileParts)
+        {
+            auto& Tile=Tiles[Item.Tile];
+            if (Headers.size()-Pos<4 || Tile.HasPPT)
+                return Result_Invalid;
+            size_t Count=BigEndian2int32u(Headers.data()+Pos);
+            Pos+=4;
+            if (Count>Headers.size()-Pos)
+                return Result_Invalid;
+            Tile.HasHeaders=true;
+            Tile.Headers.insert(Tile.Headers.end(), Headers.begin()+Pos, Headers.begin()+Pos+Count);
+            Pos+=Count;
+        }
+        if (Pos!=Headers.size())
+            return Result_Invalid;
+    }
+
+    //Tiles
+    auto Result=Result_Unknown;
+    for (const auto& Tile : Tiles)
+    {
+        switch (Parse_Tile(Tile.first, Tile.second))
+        {
+            case Result_Invalid : return Result_Invalid;
+            case Result_Lossy   : Result=Result_Lossy; break;
+            default             : ;
+        }
+        if (Work>Work_Max)
+            break;
+    }
+    return Result;
+}
+
+//---------------------------------------------------------------------------
+jp2k_passes::result jp2k_passes::Parse_Tile(int16u Number, const tile& Tile)
+{
+    //Data
+    const params& Params=Tile.HasCOD?(const params&)Tile:Main;
+    if (!Params.HasCOD)
+        return Result_Invalid;
+    vector<int8u> Data_Merged;
+    auto Data=Tile.Data[0].first;
+    auto Size=Tile.Data[0].second;
+    if (Tile.Data.size()>1)
+    {
+        for (const auto& Part : Tile.Data)
+            Data_Merged.insert(Data_Merged.end(), Part.first, Part.first+Part.second);
+        Data=Data_Merged.data();
+        Size=Data_Merged.size();
+    }
+    auto Headers=Tile.HasHeaders?Tile.Headers.data():Data;
+    auto Headers_Size=Tile.HasHeaders?Tile.Headers.size():Size;
+
+    //Precincts
+    vector<precinct> Precincts;
+    bool IsIrreversible=false;
+    if (!Parse_Tile_Precincts(Number, Tile, min(Headers_Size/Params.Layers, (size_t)Precincts_Max), Precincts, IsIrreversible)) //Each packet has at least 1 byte of header
+        return IsInvalid?Result_Invalid:(IsIrreversible?Result_Lossy:Result_Unknown);
+
+    //Progression volumes, from the POC marker segments else from the COD marker segment
+    const auto& POC=Tile.POC.empty()?Main.POC:Tile.POC;
+    vector<progression> Volumes(POC);
+    if (Volumes.empty())
+        Volumes.push_back({0, 33, 0, 16384, Params.Layers, Params.Progression});
+
+    //Packets
+    vector<int16u> Layer_Next(Precincts.size());
+    vector<size_t> Order;
+    size_t Pos=0, Headers_Pos=0;
+    for (const auto& Volume : Volumes)
+    {
+        //Precincts in the volume, in the order of the packets
+        Order.clear();
+        for (size_t i=0; i<Precincts.size(); i++)
+        {
+            const auto& Precinct=Precincts[i];
+            if (Precinct.Resolution>=Volume.Resolution_Begin && Precinct.Resolution<Volume.Resolution_End
+             && Precinct.Component>=Volume.Component_Begin && Precinct.Component<Volume.Component_End)
+                Order.push_back(i);
+        }
+        auto Layer_End=min(Volume.Layer_End, Params.Layers);
+        Work+=Precincts.size()+(int64u)Order.size()*Layer_End;
+        if (Work>Work_Max)
+            return Result_Unknown;
+        auto Progression=Volume.Order;
+        stable_sort(Order.begin(), Order.end(), [&](size_t A_Index, size_t B_Index)
+        {
+            const auto& A=Precincts[A_Index];
+            const auto& B=Precincts[B_Index];
+            switch (Progression)
+            {
+                case 0 : //LRCP
+                case 1 : //RLCP
+                        return tie(A.Resolution, A.Component)<tie(B.Resolution, B.Component);
+                case 2 : //RPCL
+                        return tie(A.Resolution, A.Y, A.X, A.Component)<tie(B.Resolution, B.Y, B.X, B.Component);
+                case 3 : //PCRL
+                        return tie(A.Y, A.X, A.Component, A.Resolution)<tie(B.Y, B.X, B.Component, B.Resolution);
+                default: //CPRL
+                        return tie(A.Component, A.Y, A.X, A.Resolution)<tie(B.Component, B.Y, B.X, B.Resolution);
+            }
+        });
+
+        for (size_t First=0; First<Order.size();)
+        {
+            //Precincts sharing the loop on layers
+            auto Last=First+1;
+            if (Progression<=1)
+                while (Last<Order.size() && (!Progression || Precincts[Order[Last]].Resolution==Precincts[Order[First]].Resolution))
+                    Last++;
+
+            for (int16u Layer=0; Layer<Layer_End; Layer++)
+                for (auto j=First; j<Last; j++)
+                {
+                    auto i=Order[j];
+                    if (Layer_Next[i]!=Layer)
+                        continue; //Packets already included are not included again
+                    if (!POC.empty() && Pos==Size && (!Tile.HasHeaders || Headers_Pos==Headers_Size))
+                        goto Packets_End; //The last progression volume may be incomplete
+                    if (Size-Pos>=6 && BigEndian2int16u(Data+Pos)==Elements::SOP)
+                        Pos+=6;
+                    if (!Tile.HasHeaders)
+                        Headers_Pos=Pos;
+                    bits BS(Headers, Headers_Size, Headers_Pos);
+                    int64u Length=0;
+                    if (!Parse_Packet(Precincts[i], Layer, BS, Length))
+                        return IsInvalid?Result_Invalid:Result_Unknown;
+                    BS.Align();
+                    Headers_Pos=BS.Pos;
+                    if (BS.IsTruncated || Headers_Pos>Headers_Size)
+                        return Result_Invalid;
+                    if (Headers_Size-Headers_Pos>=2 && BigEndian2int16u(Headers+Headers_Pos)==Elements::EPH)
+                        Headers_Pos+=2;
+                    if (!Tile.HasHeaders)
+                        Pos=Headers_Pos;
+                    if (Length>Size-Pos)
+                        return Result_Invalid;
+                    Pos+=(size_t)Length;
+                    Layer_Next[i]++;
+                }
+            First=Last;
+        }
+    }
+    Packets_End:
+    if (Pos!=Size || (Tile.HasHeaders && Headers_Pos!=Headers_Size))
+        return Result_Invalid;
+
+    //Coding passes
+    auto Result=Result_Unknown;
+    for (const auto& Precinct : Precincts)
+        for (const auto& Band : Precinct.Bands)
+            for (const auto& Block : Band.Blocks)
+            {
+                if (!Block.Passes || Block.Kind==Kind_HT_Placeholders)
+                    continue; //Nothing coded, it is not possible to know if all bits are 0
+                if (Block.ZeroPlanes>=Band.Planes)
+                    continue; //No bit-plane, all bits are 0
+                auto Passes=3*(int32u)(Band.Planes-Block.ZeroPlanes)-2; //Up to the cleanup pass of the last bit-plane
+                if (Block.Kind==Kind_HT)
+                {
+                    //HT, the last HT set with data is decoded, it is complete if its HT cleanup pass is for the last bit-plane
+                    if (Block.Passes>Passes+2)
+                        return Result_Invalid;
+                    if (Block.Cleanup<Passes)
+                        Result=Result_Lossy;
+                }
+                else
+                {
+                    if (Block.Passes>Passes)
+                        return Result_Invalid;
+                    if (Block.Passes<Passes)
+                        Result=Result_Lossy;
+                }
+            }
+    return Result;
+}
+
+//---------------------------------------------------------------------------
+bool jp2k_passes::Parse_Tile_Precincts(int16u Number, const tile& Tile, size_t Count_Max, vector<precinct>& Precincts, bool& IsIrreversible)
+{
+    //Tile
+    auto Tiles_X=CeilDiv(X1-TileX0, TileWidth);
+    auto Tiles_Y=CeilDiv(Y1-TileY0, TileHeight);
+    auto Tile_X=Number%Tiles_X;
+    auto Tile_Y=Number/Tiles_X;
+    if (Tile_Y>=Tiles_Y)
+        return Invalid();
+    auto Tile_X0=max(TileX0+Tile_X*TileWidth, X0);
+    auto Tile_Y0=max(TileY0+Tile_Y*TileHeight, Y0);
+    auto Tile_X1=min(TileX0+(Tile_X+1)*TileWidth, X1);
+    auto Tile_Y1=min(TileY0+(Tile_Y+1)*TileHeight, Y1);
+
+    for (size_t c=0; c<Components.size(); c++)
+    {
+        //Parameters
+        auto Component=(int16u)c;
+        const style* Style=&Main.COD;
+        auto Tile_COC=Tile.COC.find(Component);
+        auto Main_COC=Main.COC.find(Component);
+        if (Tile_COC!=Tile.COC.end())
+            Style=&Tile_COC->second;
+        else if (Tile.HasCOD)
+            Style=&Tile.COD;
+        else if (Main_COC!=Main.COC.end())
+            Style=&Main_COC->second;
+        if (!Style->Transformation)
+        {
+            IsIrreversible=true;
+            return false;
+        }
+        const vector<int8u>* Quantization=&Main.QCD;
+        auto Tile_QCC=Tile.QCC.find(Component);
+        auto Main_QCC=Main.QCC.find(Component);
+        if (Tile_QCC!=Tile.QCC.end())
+            Quantization=&Tile_QCC->second;
+        else if (!Tile.QCD.empty())
+            Quantization=&Tile.QCD;
+        else if (Main_QCC!=Main.QCC.end())
+            Quantization=&Main_QCC->second;
+        if (Quantization->empty() || (Quantization->front()&0x1F)) //Reversible transformation is without quantization
+        {
+            if (Quantization->empty())
+                Invalid();
+            return false;
+        }
+        if (Quantization->size()<(size_t)2+3*Style->Levels)
+            return Invalid();
+        int8u GuardBits=Quantization->front()>>5;
+        int8u Shift_ROI=0;
+        auto Tile_RGN=Tile.RGN.find(Component);
+        auto Main_RGN=Main.RGN.find(Component);
+        if (Tile_RGN!=Tile.RGN.end())
+            Shift_ROI=Tile_RGN->second;
+        else if (Main_RGN!=Main.RGN.end())
+            Shift_ROI=Main_RGN->second;
+
+        //Tile-component
+        int64u X=Components[c].X;
+        int64u Y=Components[c].Y;
+        auto C_X0=CeilDiv(Tile_X0, X);
+        auto C_Y0=CeilDiv(Tile_Y0, Y);
+        auto C_X1=CeilDiv(Tile_X1, X);
+        auto C_Y1=CeilDiv(Tile_Y1, Y);
+
+        for (int8u r=0; r<=Style->Levels; r++)
+        {
+            Work++;
+            if (Work>Work_Max)
+                return false;
+
+            //Resolution
+            auto Scale=((int64u)1)<<(Style->Levels-r);
+            auto R_X0=CeilDiv(C_X0, Scale);
+            auto R_Y0=CeilDiv(C_Y0, Scale);
+            auto R_X1=CeilDiv(C_X1, Scale);
+            auto R_Y1=CeilDiv(C_Y1, Scale);
+            if (R_X0>=R_X1 || R_Y0>=R_Y1)
+                continue;
+            int8u P_Width=15, P_Height=15;
+            if (!Style->Precincts.empty())
+            {
+                P_Width=Style->Precincts[r]&0xF;
+                P_Height=Style->Precincts[r]>>4;
+            }
+            int8u Shift=r?1:0;
+            if (P_Width<Shift || P_Height<Shift)
+                return Invalid();
+            auto P_X0=R_X0>>P_Width;
+            auto P_Y0=R_Y0>>P_Height;
+            auto P_X1=CeilDiv(R_X1, ((int64u)1)<<P_Width);
+            auto P_Y1=CeilDiv(R_Y1, ((int64u)1)<<P_Height);
+            if (P_X1-P_X0>Count_Max || P_Y1-P_Y0>Count_Max || (P_X1-P_X0)*(P_Y1-P_Y0)>Count_Max-Precincts.size())
+                return false;
+
+            //Precincts
+            for (auto p_y=P_Y0; p_y<P_Y1; p_y++)
+                for (auto p_x=P_X0; p_x<P_X1; p_x++)
+                {
+                    Work++;
+                    Precincts.emplace_back();
+                    auto& Precinct=Precincts.back();
+                    Precinct.Resolution=r;
+                    Precinct.Component=Component;
+                    Precinct.X=max(Tile_X0, (p_x<<P_Width)*Scale*X);
+                    Precinct.Y=max(Tile_Y0, (p_y<<P_Height)*Scale*Y);
+                    Precinct.Style=Style;
+
+                    //Sub-bands
+                    for (int8u b=Shift; b<(r?4:1); b++)
+                    {
+                        auto B_X=[&](int64u Value)
+                        {
+                            auto Offset=(b&1)?Scale:0;
+                            return Value>Offset?CeilDiv(Value-Offset, Scale<<Shift):0;
+                        };
+                        auto B_Y=[&](int64u Value)
+                        {
+                            auto Offset=(b>>1)?Scale:0;
+                            return Value>Offset?CeilDiv(Value-Offset, Scale<<Shift):0;
+                        };
+                        auto B_X0=max(B_X(C_X0), (p_x<<P_Width)>>Shift);
+                        auto B_Y0=max(B_Y(C_Y0), (p_y<<P_Height)>>Shift);
+                        auto B_X1=min(B_X(C_X1), ((p_x+1)<<P_Width)>>Shift);
+                        auto B_Y1=min(B_Y(C_Y1), ((p_y+1)<<P_Height)>>Shift);
+                        if (B_X0>=B_X1 || B_Y0>=B_Y1)
+                            continue;
+                        auto Width=min(Style->Width, (int8u)(P_Width-Shift));
+                        auto Height=min(Style->Height, (int8u)(P_Height-Shift));
+                        auto Planes=GuardBits+((*Quantization)[1+(r?3*(r-1)+b:0)]>>3);
+                        Precinct.Bands.emplace_back();
+                        auto& Band=Precinct.Bands.back();
+                        Band.Width=(size_t)(CeilDiv(B_X1, ((int64u)1)<<Width)-(B_X0>>Width));
+                        Band.Height=(size_t)(CeilDiv(B_Y1, ((int64u)1)<<Height)-(B_Y0>>Height));
+                        Band.Planes=(int16u)((Planes?Planes-1:0)+Shift_ROI); //ROI coefficients are above the other ones
+                    }
+                }
+        }
+    }
+    return true;
+}
+
+//---------------------------------------------------------------------------
+bool jp2k_passes::Parse_Packet(precinct& Precinct, int16u Layer, bits& BS, int64u& Length)
+{
+    if (!BS.Get1())
+        return true; //Empty packet
+    auto Style=Precinct.Style->Style;
+    bool IsMixed=(Style&0xC0)==0xC0;
+    for (auto& Band : Precinct.Bands)
+    {
+        Work+=(int64u)Band.Width*Band.Height;
+        if (Work>Work_Max)
+            return false;
+        if (Band.Blocks.empty())
+        {
+            Band.Inclusion.Init(Band.Width, Band.Height);
+            Band.ZeroPlanes.Init(Band.Width, Band.Height);
+            Band.Blocks.resize(Band.Width*Band.Height);
+        }
+        for (size_t i=0; i<Band.Blocks.size(); i++)
+        {
+            auto& Block=Band.Blocks[i];
+
+            //Inclusion
+            if (Block.Passes)
+            {
+                if (!BS.Get1())
+                    continue;
+            }
+            else
+            {
+                auto X=i%Band.Width;
+                auto Y=i/Band.Width;
+                if (!Band.Inclusion.Parse(BS, X, Y, (int32u)Layer+1))
+                    continue;
+                while (!Band.ZeroPlanes.Parse(BS, X, Y, (int32u)Block.ZeroPlanes+1))
+                {
+                    Block.ZeroPlanes++;
+                    if (Block.ZeroPlanes>Band.Planes)
+                        return Invalid();
+                }
+                if (Style&0x40)
+                    Block.Kind=Kind_HT_Placeholders;
+            }
+
+            //Count of coding passes
+            int32u Passes=1;
+            if (BS.Get1())
+            {
+                Passes++;
+                if (BS.Get1())
+                {
+                    auto Value=(int32u)BS.Get(2);
+                    Passes=3+Value;
+                    if (Value==3)
+                    {
+                        Value=(int32u)BS.Get(5);
+                        Passes=6+Value;
+                        if (Value==31)
+                            Passes=37+(int32u)BS.Get(7);
+                    }
+                }
+            }
+
+            //Length
+            while (BS.Get1())
+            {
+                Block.LengthBits++;
+                if (Block.LengthBits>=24)
+                    return Invalid();
+            }
+            if (Block.Kind==Kind_HT_Placeholders)
+            {
+                //Placeholder passes then the first HT cleanup pass, or only placeholder passes (no data), or a block coded with ISO/IEC 15444-1 if mixed
+                //The first HT cleanup pass is the last one with an index multiple of 3, with a length not starting with 0 if mixed
+                auto Cleanup_Passes=Passes-(Block.Passes+Passes-1)%3;
+                int32u Bits=0;
+                int64u Value=0;
+                if (Cleanup_Passes && Cleanup_Passes<=Passes)
+                {
+                    Bits=Block.LengthBits+Log2(Cleanup_Passes);
+                    Value=BS.Get(Bits);
+                }
+                if (Value && (!IsMixed || (Block.LengthBits>3 && Value>1 && !(Value>>(Bits-1)))))
+                {
+                    if (Value<2)
+                        return Invalid();
+                    Length+=Value;
+                    Block.Passes+=Cleanup_Passes;
+                    Block.Cleanup=Block.Passes;
+                    Block.Kind=Kind_HT;
+                    Passes-=Cleanup_Passes;
+                }
+                else
+                {
+                    //All passes in 1 codeword segment
+                    auto Bits_Total=Block.LengthBits+Log2(Passes);
+                    Value=(Value<<(Bits_Total-Bits))|BS.Get(Bits_Total-Bits);
+                    if (Value)
+                    {
+                        if (!IsMixed)
+                            return Invalid(); //Placeholder passes have no data
+                        Length+=Value;
+                        Block.Kind=Kind_Part1;
+                    }
+                    Block.Passes+=Passes;
+                    continue;
+                }
+            }
+            if (Block.Kind==Kind_HT)
+            {
+                //HT sets: HT cleanup pass in a codeword segment, then HT SigProp and HT MagRef passes in another one
+                while (Passes)
+                {
+                    auto Index=Block.Passes%3;
+                    auto Count=Index?min(3-Index, Passes):1;
+                    auto Value=BS.Get(Block.LengthBits+Log2(Count));
+                    if (!Index && Value)
+                    {
+                        if (Value<2)
+                            return Invalid();
+                        Block.Cleanup=Block.Passes+1;
+                    }
+                    Length+=Value;
+                    Block.Passes+=Count;
+                    Passes-=Count;
+                }
+                continue;
+            }
+            if (IsMixed)
+                Style&=~0x05; //Neither selective arithmetic coding bypass nor termination on each coding pass with mixed
+            while (Passes)
+            {
+                auto Count=Passes; //In the same codeword segment
+                if (Style&0x04) //Termination on each coding pass
+                    Count=1;
+                else if (Style&0x01) //Selective arithmetic coding bypass
+                {
+                    if (Block.Passes<10)
+                        Count=10-Block.Passes;
+                    else
+                        Count=(Block.Passes-10)%3?1:2;
+                    Count=min(Count, Passes);
+                }
+                Length+=BS.Get(Block.LengthBits+Log2(Count));
+                Block.Passes+=Count;
+                Passes-=Count;
+            }
+        }
+    }
+    return true;
 }
 
 //***************************************************************************
@@ -292,6 +1385,11 @@ File_Jpeg::File_Jpeg()
     #if MEDIAINFO_DEMUX
     FrameRate=0;
     #endif //MEDIAINFO_DEMUX
+}
+
+//---------------------------------------------------------------------------
+File_Jpeg::~File_Jpeg()
+{
 }
 
 //***************************************************************************
@@ -345,7 +1443,7 @@ void File_Jpeg::Streams_Accept_PerImage(const seek_item& Item)
         {
             if (Format == "mp4") {
                 Format.clear();
-                MuxingMode = "MPEG-4";
+                MuxingMode = "MP4";
             }
             if (Format == "quicktime") {
                 Format.clear();
@@ -363,6 +1461,109 @@ void File_Jpeg::Streams_Accept_PerImage(const seek_item& Item)
     Fill(StreamKind_Last, StreamPos_Last, "MuxingMode", Item.MuxingMode[0]);
     Fill(StreamKind_Last, StreamPos_Last, "MuxingMode", Item.MuxingMode[1]);
     Fill(StreamKind_Last, StreamPos_Last, "MuxingMode", MuxingMode);
+}
+
+//---------------------------------------------------------------------------
+void File_Jpeg::GainMap_Merge(size_t StreamPos)
+{
+    // Sources in order of precedence: ISO 21496-1, Adobe XMP, Apple XMP
+    vector<pair<File__Analyze*, size_t>> Sources;
+    if (GainMap_Parser) {
+        for (size_t i = 0; i < GainMap_Parser->Count_Get(StreamKind); i++)
+            Sources.emplace_back(GainMap_Parser.get(), i);
+    }
+    if (GainMap_Xmp_Parser) {
+        for (size_t i = 0; i < GainMap_Xmp_Parser->Count_Get(StreamKind); i++)
+            Sources.emplace_back(GainMap_Xmp_Parser.get(), i);
+    }
+    if (Sources.empty()) {
+        GainMap_Parser.reset();
+        GainMap_Xmp_Parser.reset();
+        return;
+    }
+
+    // Values from the first source having values, the other ones must have the same values
+    static const char* const Fields[] = {
+        "GainMap_BaseHeadroom",
+        "GainMap_AlternateHeadroom",
+        "GainMap_Min",
+        "GainMap_Max",
+        "GainMap_Gamma",
+        "GainMap_BaseOffset",
+        "GainMap_AlternateOffset",
+        "GainMap_UseBaseColorSpace",
+    };
+    auto HasValues = [&](const pair<File__Analyze*, size_t>& Source) {
+        for (const auto Field : Fields)
+            if (!Source.first->Retrieve_IsEmpty(StreamKind, Source.second, Field))
+                return true;
+        return false;
+    };
+    auto ToValues = [](const Ztring& Value) {
+        ZtringList List;
+        List.Separator_Set(0, __T(" / "));
+        List.Write(Value);
+        vector<float64> Values;
+        for (const auto& Item : List)
+            Values.push_back(Item.To_float64());
+        return Values;
+    };
+    auto IsSame = [&](const Ztring& Value1, const Ztring& Value2) {
+        if (Value1 == Value2)
+            return true;
+        auto Values1 = ToValues(Value1);
+        auto Values2 = ToValues(Value2);
+        if (Values1.size() == 1 && Values2.size() > 1)
+            Values1.resize(Values2.size(), Values1[0]);
+        if (Values2.size() == 1 && Values1.size() > 1)
+            Values2.resize(Values1.size(), Values2[0]);
+        if (Values1.size() != Values2.size())
+            return false;
+        for (size_t i = 0; i < Values1.size(); i++) {
+            const auto Difference = fabs(Values1[i] - Values2[i]);
+            const auto Tolerance = max(0.0001, 0.001 * max(fabs(Values1[i]), fabs(Values2[i]))); // Rounding of decimal and rational values
+            if (Difference > Tolerance)
+                return false;
+        }
+        return true;
+    };
+
+    size_t Reference = (size_t)-1;
+    for (size_t i = 0; i < Sources.size(); i++) {
+        if (HasValues(Sources[i])) {
+            Reference = i;
+            break;
+        }
+    }
+    if (Reference != (size_t)-1) {
+        const auto& Source = Sources[Reference];
+        Merge(*Source.first, StreamKind, Source.second, StreamPos);
+        const auto& Reference_Format = Source.first->Retrieve(StreamKind, Source.second, "GainMap_Format");
+        for (size_t i = 0; i < Sources.size(); i++) {
+            if (i == Reference)
+                continue;
+            const auto& Other = Sources[i];
+            const auto& Other_Format = Other.first->Retrieve(StreamKind, Other.second, "GainMap_Format");
+            for (const auto Field : Fields) {
+                const auto& Value = Retrieve(StreamKind, StreamPos, Field);
+                const auto& Other_Value = Other.first->Retrieve(StreamKind, Other.second, Field);
+                if (Value.empty() || Other_Value.empty() || IsSame(Value, Other_Value))
+                    continue;
+                const auto Name = string(Field + 8); // Without "GainMap_"
+                Fill_Conformance(conformance::Jpeg_GainMap_Mismatch, {{"name", Name}, {"actual_format", Other_Format}, {"expected_format", Reference_Format}, {"actual", Other_Value}, {"expected", Value}}, {}, StreamKind, StreamPos);
+            }
+        }
+    }
+
+    // List of formats
+    bool IsFirst = true;
+    for (const auto& Source : Sources) {
+        Fill(StreamKind, StreamPos, "GainMap_Format", Source.first->Retrieve(StreamKind, Source.second, "GainMap_Format"), IsFirst);
+        IsFirst = false;
+    }
+
+    GainMap_Parser.reset();
+    GainMap_Xmp_Parser.reset();
 }
 
 //---------------------------------------------------------------------------
@@ -397,7 +1598,7 @@ void File_Jpeg::Streams_Finish_PerImage()
     #if defined(MEDIAINFO_EXIF_YES)
     if (Exif_Parser) {
         if (CurrentMainStream == 0)
-            Merge(*Exif_Parser, Stream_General, 0, 0, false);
+            Merge_Tags(*Exif_Parser, Tags_Exif);
         Merge(*Exif_Parser, StreamKind, 0, CurrentMainStream);
         size_t Count = Exif_Parser->Count_Get(StreamKind);
         for (size_t i = 1; i < Count; ++i) {
@@ -412,7 +1613,7 @@ void File_Jpeg::Streams_Finish_PerImage()
     #if defined(MEDIAINFO_PSD_YES)
     if (PSD_Parser) {
         if (CurrentMainStream == 0)
-            Merge(*PSD_Parser, Stream_General, 0, 0, false);
+            Merge_Tags(*PSD_Parser, Tags_Photoshop);
         Merge(*PSD_Parser, StreamKind, 0, CurrentMainStream);
         size_t Count = PSD_Parser->Count_Get(StreamKind);
         for (size_t i = 1; i < Count; ++i) {
@@ -427,17 +1628,13 @@ void File_Jpeg::Streams_Finish_PerImage()
         ICC_Parser.reset();
     }
     #endif
-    if (GainMap_Parser) {
-        if (GainMap_Parser->Count_Get(StreamKind)) // Only version in the primary image
-            Merge(*GainMap_Parser, StreamKind, 0, CurrentMainStream);
-        GainMap_Parser.reset();
-    }
+    GainMap_Merge(CurrentMainStream);
     for (const auto& Item : XmpExt_List)
     {
         if (Item.second.Parser) {
             Item.second.Parser->Finish();
             if (CurrentMainStream == 0) {
-                Merge(*Item.second.Parser, Stream_General, 0, 0);
+                Merge_Tags(*Item.second.Parser, Tags_Xmp);
                 Merge(*Item.second.Parser, false);
             }
         }
@@ -446,7 +1643,7 @@ void File_Jpeg::Streams_Finish_PerImage()
     for (const auto& Item : JpegXtExt_List)
     {
         if (Item.second.Parser) {
-            Item.second.Parser->Finish();
+            Open_Buffer_Finalize(Item.second.Parser.get());
             if (CurrentMainStream == 0) {
                 Merge(*Item.second.Parser, Stream_General, 0, 0);
                 Merge(*Item.second.Parser, false);
@@ -644,7 +1841,7 @@ void File_Jpeg::Read_Buffer_Unsynched()
 //---------------------------------------------------------------------------
 void File_Jpeg::Read_Buffer_Continue()
 {
-    if (Config->ParseSpeed>=1.0 && IsSub && Status[IsFilled])
+    if (Config->ParseSpeed>=1.0 && IsSub && Status[IsFilled] && Buffer_Size && (FrameIsAlwaysComplete || MxfContentKind==(int8u)-1)) //In MXF, a frame may be parsed in parts
     {
         #if MEDIAINFO_DEMUX
             if (Buffer_TotalBytes<Demux_TotalBytes)
@@ -815,8 +2012,8 @@ void File_Jpeg::Data_Parse()
         Open_Buffer_Continue(MI);
         Open_Buffer_Finalize(MI);
         stream_t StreamKind_First = Stream_General;
-        size_t StreamPos_First;
-        const auto& MuxingMode = MI->Retrieve_Const(Stream_General, 0, General_Format);
+        size_t StreamPos_First = 0;
+        const auto& MuxingMode = MI->Retrieve(Stream_General, 0, General_Format);
         for (size_t StreamKind = Stream_General + 1; StreamKind < Stream_Max; StreamKind++) {
             const auto StreamCount = MI->Count_Get((stream_t)StreamKind);
             for (size_t Pos = 0; Pos < StreamCount; Pos++) {
@@ -871,6 +2068,9 @@ void File_Jpeg::Data_Parse()
         SOS_SOD_Parsed=false;
         return;
     }
+    #if MEDIAINFO_CONFORMANCE
+        Jp2k_MainHeader_Parse();
+    #endif //MEDIAINFO_CONFORMANCE
     switch (Element_Code)
     {
         CASE_INFO(TEM ,                                         "TEM");
@@ -985,6 +2185,9 @@ void File_Jpeg::Data_Parse()
                   Skip_XX(Element_Size,                         "Data");
                   Data_Size = (int64u)-1;
     }
+
+    if (Jp2k_Passes && Element_Code!=Elements::SOD)
+        Jp2k_Passes->Segment((int16u)Element_Code, Buffer+Buffer_Offset, (size_t)Element_Size);
 }
 
 //***************************************************************************
@@ -1011,14 +2214,13 @@ void File_Jpeg::CAP()
             case 15:
                 {
                 int8u MAGB;
-                bool HTIRV;
                 BS_Begin();
                 Skip_S1(2,                                      "HTONLY HTDECLARED MIXED");
                 Skip_SB(                                        "MULTIHT");
                 Skip_SB(                                        "RGN");
                 Skip_SB(                                        "HETEROGENEOUS");
                 Skip_S1(5,                                      "Reserved");
-                Get_SB (   HTIRV,                               "HTIRV");
+                Skip_SB(                                        "HTIRV");
                 Get_S1 (5, MAGB,                                "MAGB");
                 if (!MAGB)
                     MAGB = 8;
@@ -1029,7 +2231,6 @@ void File_Jpeg::CAP()
                 else
                     MAGB = 74;
                 Param_Info1(MAGB);
-                Fill(StreamKind_Last, StreamPos_Last, "Compression_Mode", HTIRV?"Lossy":"Lossless", Unlimited, true, true); // TODO: "Lossy" not sure, spec says "can be used with irreversible transforms"
                 BS_End();
                 }
                 break;
@@ -1040,6 +2241,114 @@ void File_Jpeg::CAP()
 
     Data_Common();
 }
+
+//---------------------------------------------------------------------------
+#if MEDIAINFO_CONFORMANCE
+void File_Jpeg::Jp2k_MainHeader_Parse()
+{
+    //Markers of the first tile-part header of the first codestream
+    if (!Jp2k_MainHeader_IsCurrent && Jp2k_SOT_Offset!=(int64u)-1 && Element_Code!=Elements::SOT && Element_Code!=Elements::SOD) //Between the first SOT and the first SOD
+        Jp2k_TilePartHeader_Markers.insert((int16u)Element_Code);
+
+    switch (Element_Code)
+    {
+        case Elements::SOC :
+                            Jp2k_MainHeader_Current.clear();
+                            Jp2k_MainHeader_IsCurrent=true;
+                            Jp2k_Codestream_Count++;
+                            break;
+        case Elements::SOT : //End of the main header
+                            if (!Jp2k_MainHeader_IsCurrent)
+                                break;
+                            Jp2k_MainHeader_IsCurrent=false;
+                            if (Jp2k_Codestream_Count==1 && Element_Size>=6 && Buffer_Offset>=4)
+                            {
+                                Jp2k_SOT_Offset=File_Offset+Buffer_Offset-4; //Marker and Lsot
+                                Jp2k_SOT_Psot=BigEndian2int32u(Buffer+Buffer_Offset+2);
+                            }
+                            if (Jp2k_MainHeader.empty())
+                                Jp2k_MainHeader=std::move(Jp2k_MainHeader_Current);
+                            else
+                            {
+                                for (const auto& Segment : Jp2k_MainHeader_Current)
+                                {
+                                    const auto First=Jp2k_MainHeader.find(Segment.first);
+                                    if (First==Jp2k_MainHeader.end() || First->second!=Segment.second)
+                                        Jp2k_MainHeader_Differences.insert(Segment.first);
+                                }
+                                for (const auto& Segment : Jp2k_MainHeader)
+                                    if (Jp2k_MainHeader_Current.find(Segment.first)==Jp2k_MainHeader_Current.end())
+                                        Jp2k_MainHeader_Differences.insert(Segment.first);
+                            }
+                            break;
+        case Elements::CAP :
+        case Elements::SIZ :
+        case Elements::COD :
+        case Elements::QCD : //Only one is permitted in the main header
+                            if (Jp2k_MainHeader_IsCurrent && Element_Size<=0x10000)
+                            {
+                                auto& Segment=Jp2k_MainHeader_Current[(int16u)Element_Code];
+                                if (Segment.empty())
+                                    Segment.assign((const char*)Buffer+Buffer_Offset, (size_t)Element_Size);
+                            }
+                            break;
+        case Elements::TLM :
+        case Elements::RGN :
+        case Elements::POC :
+        case Elements::PPM : //Only the presence is needed
+                            if (Jp2k_MainHeader_IsCurrent)
+                                Jp2k_MainHeader_Current[(int16u)Element_Code];
+                            break;
+        case Elements::COC : //Several ones are permitted in the main header
+                            if (Jp2k_MainHeader_IsCurrent && Jp2k_Codestream_Count==1 && Element_Size<=0x10000)
+                                Jp2k_MainHeader_COCs.emplace_back((const char*)Buffer+Buffer_Offset, (size_t)Element_Size);
+                            break;
+        case Elements::QCC : //Several ones are permitted in the main header
+                            if (Jp2k_MainHeader_IsCurrent && Jp2k_Codestream_Count==1 && Element_Size<=0x10000)
+                                Jp2k_MainHeader_QCCs.emplace_back((const char*)Buffer+Buffer_Offset, (size_t)Element_Size);
+                            break;
+        default             : ;
+    }
+}
+
+//---------------------------------------------------------------------------
+// Next tile-parts of the first codestream, from the length of each tile-part, in the bytes available after the first SOD marker
+void File_Jpeg::Jp2k_TileParts_Parse()
+{
+    const auto Data=Buffer+Buffer_Offset+(size_t)Element_Size;
+    const auto Begin=File_Offset+Buffer_Offset+Element_Size;
+    const auto End=File_Offset+Buffer_Size;
+    auto Offset=Jp2k_SOT_Offset;
+    auto Psot=Jp2k_SOT_Psot;
+    Jp2k_SOT_Offset=(int64u)-1;
+    size_t Count=1;
+    while (Psot) //0 for the last tile-part up to the EOC marker
+    {
+        Offset+=Psot;
+        if (Offset<Begin || Offset+2>End)
+            return; //Not available
+        const auto SOT=Data+(size_t)(Offset-Begin);
+        if (BigEndian2int16u(SOT)==Elements::EOI)
+            break;
+        if (Offset+12>End)
+            return; //Not available
+        if (BigEndian2int16u(SOT)!=Elements::SOT || BigEndian2int16u(SOT+2)!=10)
+            return; //Not found
+        Psot=BigEndian2int32u(SOT+6);
+        Count++;
+        for (auto Pos=Offset+12; Pos+4<=End;)
+        {
+            const auto Marker_Pointer=Data+(size_t)(Pos-Begin);
+            const auto Marker=BigEndian2int16u(Marker_Pointer);
+            if (Marker==Elements::SOD || Marker<0xFF00)
+                break;
+            Jp2k_TilePartHeader_Markers.insert(Marker);
+            Pos+=2+BigEndian2int16u(Marker_Pointer+2);
+        }
+    }
+    Jp2k_TileParts_Count=Count;
+}
+#endif //MEDIAINFO_CONFORMANCE
 
 //---------------------------------------------------------------------------
 void File_Jpeg::SIZ()
@@ -1060,6 +2369,13 @@ void File_Jpeg::SIZ()
     Skip_B4(                                                    "XTOsiz - Upper-left tile offset X");
     Skip_B4(                                                    "YTOsiz - Upper-left tile offset Y");
     Get_B2 (Count,                                              "Components and initialize related arrays");
+    Jp2k_Components_Count=Count;
+    Jp2k_COC_Count=0;
+    Jp2k_COC_IsIrreversible=false;
+    Jp2k_COD_Transformation=(int8u)-1;
+    Jp2k_SOT_Parsed=false;
+    if (Frame_Count==0 && Field_Count==0)
+        Jp2k_Passes.reset(new jp2k_passes);
     for (int16u Pos=0; Pos<Count; Pos++)
     {
         Element_Begin1("Initialize related array");
@@ -1161,17 +2477,67 @@ void File_Jpeg::SIZ()
 void File_Jpeg::COD()
 {
     //Parsing
-    int8u Style, Style2, Levels, MultipleComponentTransform;
+    int8u Style, Transformation;
     bool PrecinctUsed;
     Get_B1 (Style,                                              "Scod - Style");
         Get_Flags (Style, 0, PrecinctUsed,                      "Precinct used");
         Skip_Flags(Style, 1,                                    "Use SOP (start of packet)");
         Skip_Flags(Style, 2,                                    "Use EPH (end of packet header)");
-    Get_B1 (Levels,                                             "Number of decomposition levels");
     Skip_B1(                                                    "Progression order");
     Skip_B2(                                                    "Number of layers");
-    Info_B1(DimX,                                               "Code-blocks dimensions X (2^(n+2))"); Param_Info2(1<<(DimX+2), " pixels");
-    Info_B1(DimY,                                               "Code-blocks dimensions Y (2^(n+2))"); Param_Info2(1<<(DimY+2), " pixels");
+    Skip_B1(                                                    "Multiple component transform");
+    Jp2k_SPcod(PrecinctUsed, Transformation);
+
+    FILLING_BEGIN();
+        if (Frame_Count==0 && Field_Count==0)
+        {
+            if (!Jp2k_SOT_Parsed)
+                Jp2k_COD_Transformation=Transformation;
+            else if (!Transformation)
+                Jp2k_COC_IsIrreversible=true;
+            Jp2k_Compression_Mode();
+        }
+    FILLING_END();
+
+    Data_Common();
+}
+
+//---------------------------------------------------------------------------
+void File_Jpeg::COC()
+{
+    //Parsing
+    int8u Style, Transformation;
+    bool PrecinctUsed;
+    if (Jp2k_Components_Count<257)
+        Skip_B1(                                                "Ccoc - Component index");
+    else
+        Skip_B2(                                                "Ccoc - Component index");
+    Get_B1 (Style,                                              "Scoc - Style");
+        Get_Flags (Style, 0, PrecinctUsed,                      "Precinct used");
+    Jp2k_SPcod(PrecinctUsed, Transformation);
+
+    FILLING_BEGIN();
+        if (Frame_Count==0 && Field_Count==0)
+        {
+            if (!Jp2k_SOT_Parsed)
+                Jp2k_COC_Count++;
+            if (!Transformation)
+                Jp2k_COC_IsIrreversible=true;
+            Jp2k_Compression_Mode();
+        }
+    FILLING_END();
+
+    Data_Common();
+}
+
+//---------------------------------------------------------------------------
+void File_Jpeg::Jp2k_SPcod(bool PrecinctUsed, int8u& Transformation)
+{
+    //Parsing
+    int8u Style2, Levels, DimX, DimY;
+    Get_B1 (Levels,                                             "Number of decomposition levels");
+    Get_B1 (DimX,                                               "Code-blocks dimensions X (2^(n+2))"); Param_Info2(1<<((DimX&0xF)+2), " pixels");
+    Get_B1 (DimY,                                               "Code-blocks dimensions Y (2^(n+2))"); Param_Info2(1<<((DimY&0xF)+2), " pixels");
     Get_B1 (Style2,                                             "Style of the code-block coding passes");
         Skip_Flags(Style2, 0,                                   "Selective arithmetic coding bypass");
         Skip_Flags(Style2, 1,                                   "MQ states for all contexts");
@@ -1179,38 +2545,76 @@ void File_Jpeg::COD()
         Skip_Flags(Style2, 3,                                   "Vertically stripe-causal context formation");
         Skip_Flags(Style2, 4,                                   "Error resilience info is embedded on MQ termination");
         Skip_Flags(Style2, 5,                                   "Segmentation marker is to be inserted at the end of each normalization coding pass");
-    Skip_B1(                                                    "Transform");
-    Get_B1(MultipleComponentTransform,                          "Multiple component transform");
+    Get_B1 (Transformation,                                     "Transformation");
+    if ((DimX&0xF)+(DimY&0xF)>8) //Exponents (the 4 LSBs + 2) are up to 10 and their sum is up to 12
+    {
+        Trusted_IsNot("Invalid code-blocks dimensions");
+        return;
+    }
     if (PrecinctUsed)
     {
         BS_Begin();
-        Skip_S1(4,                                              "LL sub-band width");
         Skip_S1(4,                                              "LL sub-band height");
+        Skip_S1(4,                                              "LL sub-band width");
         BS_End();
         for (int16u Pos=0; Pos<Levels; Pos++)
         {
             Element_Begin1("Decomposition level");
             BS_Begin();
-            Skip_S1(4,                                          "decomposition level width");
             Skip_S1(4,                                          "decomposition level height");
+            Skip_S1(4,                                          "decomposition level width");
             BS_End();
             Element_End0();
         }
     }
+}
 
-    FILLING_BEGIN();
-        if (Frame_Count==0 && Field_Count==0)
-        {
-            switch (MultipleComponentTransform)
+//---------------------------------------------------------------------------
+void File_Jpeg::Jp2k_Compression_Mode()
+{
+    auto Transformation=Jp2k_COC_Count && Jp2k_COC_Count>=Jp2k_Components_Count?(int8u)1:Jp2k_COD_Transformation; //The COD is not used if all components have a COC
+    if (Jp2k_COC_IsIrreversible)
+        Transformation=0;
+    switch (Transformation)
+    {
+        case 0x00 : Fill(StreamKind_Last, StreamPos_Last, "Compression_Mode", "Lossy", Unlimited, true, true); break; //9-7 irreversible
+        case 0x01 : Fill(StreamKind_Last, StreamPos_Last, "Compression_Mode", "Lossless", Unlimited, true, true); break; //5-3 reversible
+        default   : ;
+    }
+}
+
+//---------------------------------------------------------------------------
+// Reversible transformation is not enough for being lossless, the last coding passes may be removed
+// Return false if more data is needed
+bool File_Jpeg::Jp2k_Passes_Parse()
+{
+    if (Frame_Count || Field_Count || Retrieve(StreamKind_Last, StreamPos_Last, "Compression_Mode")!=__T("Lossless"))
+        return true;
+
+    const size_t Size_Max=64*1024*1024; //Arbitrary
+    auto Size=Buffer_Size-(Buffer_Offset+(size_t)Element_Size);
+    switch (Jp2k_Passes->Parse(Buffer+Buffer_Offset+(size_t)Element_Size, Size))
+    {
+        case jp2k_passes::Result_Lossy :
+            Fill(StreamKind_Last, StreamPos_Last, "Compression_Mode", "Lossy", Unlimited, true, true);
+            break;
+        case jp2k_passes::Result_Invalid :
+            Clear(StreamKind_Last, StreamPos_Last, "Compression_Mode");
+            break;
+        case jp2k_passes::Result_NeedMoreData :
+            if (!IsSub && File_Size!=(int64u)-1 && Size<Size_Max) //If in a container, the frame is expected to be in the buffer
             {
-                case 0x01 : Fill(StreamKind_Last, StreamPos_Last, "Compression_Mode", "Lossless", Unlimited, true, true); break;
-                case 0x02 : Fill(StreamKind_Last, StreamPos_Last, "Compression_Mode", "Lossy", Unlimited, true, true); break;
-                default   : ;
+                auto End=Config->File_Sizes.empty()?File_Size:Config->File_Sizes[0];
+                if (File_Offset+Buffer_Size<End)
+                {
+                    Buffer_MaximumSize=2*Size_Max;
+                    return false;
+                }
             }
-        }
-    FILLING_END();
-
-    Data_Common();
+            break;
+        default:;
+    }
+    return true;
 }
 
 //---------------------------------------------------------------------------
@@ -1247,7 +2651,7 @@ void File_Jpeg::CME()
     case 0x0001: {
         string Comment;
         Get_String(Element_Size - Element_Offset, Comment,      "Comment");
-        Fill(IsSub ? StreamKind_Last : Stream_General, IsSub ? StreamPos_Last : 0, "Comment", Comment, true, Comment.rfind(Retrieve_Const(IsSub ? StreamKind_Last : Stream_General, IsSub ? StreamPos_Last : 0, "Comment").To_UTF8(), 0) == 0);
+        Fill(IsSub ? StreamKind_Last : Stream_General, IsSub ? StreamPos_Last : 0, "Comment", Comment, true, Comment.rfind(Retrieve(IsSub ? StreamKind_Last : Stream_General, IsSub ? StreamPos_Last : 0, "Comment").To_UTF8(), 0) == 0);
         break;
     }
     default: {
@@ -1263,7 +2667,21 @@ void File_Jpeg::CME()
 //---------------------------------------------------------------------------
 void File_Jpeg::SOD()
 {
+    if (Jp2k_Passes)
+    {
+        if (!Jp2k_Passes_Parse())
+        {
+            Element_WaitForMoreData();
+            return;
+        }
+        Jp2k_Passes.reset();
+    }
+
     SOS_SOD_Parsed=true;
+    #if MEDIAINFO_CONFORMANCE
+        if (Jp2k_SOT_Offset!=(int64u)-1)
+            Jp2k_TileParts_Parse();
+    #endif //MEDIAINFO_CONFORMANCE
     if (Data_Size != (int64u)-1) {
         Data_Size += IsSub ? (Buffer_Size - (Buffer_Offset + Element_Size)) : (File_Size - (File_Offset + Buffer_Offset + Element_Size));
     }
@@ -1319,7 +2737,7 @@ void File_Jpeg::SOF_(int8u Encoding)
             Accept("JPEG");
             Fill("JPEG");
 
-            if (Retrieve_Const(Stream_General, 0, General_Format).empty()) {
+            if (Retrieve_IsEmpty(Stream_General, 0, General_Format)) {
                 Fill(Stream_General, 0, General_Format, "JPEG");
             }
             if (Count_Get(StreamKind_Last)==0)
@@ -1339,7 +2757,7 @@ void File_Jpeg::SOF_(int8u Encoding)
             case 0x7:
             case 0xB:
             case 0xF:
-                Fill(StreamKind_Last, StreamPos_Last, Image_Compression_Mode, "Lossless", Unlimited, true, true);
+                Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Compression_Mode), "Lossless", Unlimited, true, true);
                 break;
             default:
                 break;
@@ -1347,7 +2765,7 @@ void File_Jpeg::SOF_(int8u Encoding)
 
             //ColorSpace from http://docs.oracle.com/javase/1.4.2/docs/api/javax/imageio/metadata/doc-files/jpeg_metadata.html
             //TODO: if APPE_Adobe0_transform is present, indicate that K is inverted, see http://halicery.com/Image/jpeg/JPEGCMYK.html
-            if (Retrieve_Const(StreamKind_Last, StreamPos_Last, "ColorSpace").empty())
+            if (Retrieve_IsEmpty(StreamKind_Last, StreamPos_Last, "ColorSpace"))
             {
             switch (APPE_Adobe0_transform)
             {
@@ -1567,7 +2985,7 @@ void File_Jpeg::APP0()
     {
         case 0x41564931 : APP0_AVI1(); break; //"AVI1"
         case 0x4A464946 : APP0_JFIF(); break; //"JFIF"
-        case 0x4A464646 : APP0_JFFF(); break; //"JFFF"
+        case 0x4A465858 : APP0_JFFF(); break; //"JFXX"
         default         : Skip_XX(Element_Size-Element_Offset,  "Unknown");
     }
 }
@@ -1646,7 +3064,7 @@ void File_Jpeg::APP0_JFIF()
 //---------------------------------------------------------------------------
 void File_Jpeg::APP0_JFFF()
 {
-    Element_Info1("JFFF");
+    Element_Info1("JFXX");
 
     Skip_B1(                                                    "Zero");
     Skip_B1(                                                    "extension_code"); //0x10 Thumbnail coded using JPEG, 0x11 Thumbnail stored using 1 byte/pixel, 0x13 Thumbnail stored using 3 bytes/pixel
@@ -1724,6 +3142,16 @@ void File_Jpeg::APP1_EXIF()
     Open_Buffer_Init(MI);
     Open_Buffer_Continue(MI);
     Open_Buffer_Finalize(MI);
+    if (MI->Apple_HDR_Present && !GainMap_Apple_Exif_Present) {
+        // Headroom in stops from Apple maker notes (https://developer.apple.com/documentation/appkit/applying-apple-hdr-effect-to-your-photos)
+        const auto Headroom = MI->Apple_HDRHeadroom;
+        const auto Gain = MI->Apple_HDRGain;
+        if (Headroom < 1)
+            GainMap_Apple_Exif_Headroom = Gain <= 0.01 ? (-20 * Gain + 1.8) : (-0.101 * Gain + 1.601);
+        else
+            GainMap_Apple_Exif_Headroom = Gain <= 0.01 ? (-70 * Gain + 3) : (-0.303 * Gain + 2.303);
+        GainMap_Apple_Exif_Present = true;
+    }
     Exif_Parser.reset(MI);
     #else
     Skip_UTF8(Element_Size - Element_Offset,                    "EXIF Tags");
@@ -1739,14 +3167,17 @@ void File_Jpeg::APP1_XMP()
 
     //Parsing
     #if defined(MEDIAINFO_XMP_YES)
-    File_Xmp MI;
+    std::unique_ptr<File_Xmp> MI_Pointer(new File_Xmp);
+    auto& MI = *MI_Pointer;
     gc_items GContainerItems;
     MI.GContainerItems = &GContainerItems;
-    GainMap_metadata_Adobe.reset(new gm_data());
-    MI.GainMapData = static_cast<gm_data*>(GainMap_metadata_Adobe.get());
+    MI.GainMap_StreamKind = StreamKind;
+    MI.GainMap_Apple_Exif_Present = GainMap_Apple_Exif_Present;
+    MI.GainMap_Apple_Exif_Headroom = GainMap_Apple_Exif_Headroom;
     Open_Buffer_Init(&MI);
     Open_Buffer_Continue(&MI);
     Open_Buffer_Finalize(&MI);
+    MI.GContainerItems = nullptr;
     if (!GContainerItems.empty()) {
         int64u ImgOffset = 0;
         bool IsNotFirst = false;
@@ -1766,7 +3197,9 @@ void File_Jpeg::APP1_XMP()
             ImgOffset += Entry.Padding;
         }
     }
-    Merge(MI, Stream_General, 0, 0, false);
+    Merge_Tags(MI, Tags_Xmp);
+    if (MI.Count_Get(StreamKind))
+        GainMap_Xmp_Parser.reset(MI_Pointer.release()); // Gain map metadata, merged in the image when it is finished
     #else
         Skip_UTF8(Element_Size - Element_Offset,                "XMP metadata");
     #endif
@@ -1845,7 +3278,7 @@ void File_Jpeg::APP2()
     while (Middle < End && *Middle) {
         ++Middle;
     }
-    auto Size = Middle - Begin;
+    auto Size = (size_t)(Middle - Begin);
     if (Size != Element_Size) {
         Size++;
         Skip_Local(Size,                                        "Signature");
@@ -1917,8 +3350,6 @@ void File_Jpeg::APP2_ISO21496_1()
     //Parsing
     auto MI = new File_GainMap;
     GainMap_Parser.reset(MI);
-    GainMap_metadata_ISO.reset(new GainMap_metadata());
-    MI->output = static_cast<GainMap_metadata*>(GainMap_metadata_ISO.get());
     MI->StreamKind = StreamKind;
     Open_Buffer_Init(MI);
     Open_Buffer_Continue(MI);

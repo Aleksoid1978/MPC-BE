@@ -22,6 +22,9 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Video/File_Av2.h"
+#if defined(MEDIAINFO_T35_YES)
+    #include "MediaInfo/Multiple/File_T35.h"
+#endif //defined(MEDIAINFO_T35_YES)
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #if defined(MEDIAINFO_ICC_YES)
     #include "MediaInfo/Tag/File_Icc.h"
@@ -38,6 +41,7 @@ namespace MediaInfoLib
 //---------------------------------------------------------------------------
 extern const char* Mpegv_colour_primaries(int8u colour_primaries);
 extern const char* Mpegv_transfer_characteristics(int8u transfer_characteristics);
+extern std::string Mpegv_colour_description(const char* Name, int64u Value);
 extern const char* Mpegv_matrix_coefficients(int8u matrix_coefficients);
 extern const char* Mpegv_matrix_coefficients_ColorSpace(int8u matrix_coefficients);
 extern const char* Avc_video_full_range[];
@@ -110,7 +114,7 @@ static const char* Av2_obu_type(int8u obu_type)
 }
 
 //---------------------------------------------------------------------------
-static const char* Av2_seq_profile_idc(int8u seq_profile_idc)
+const char* Av2_seq_profile_idc(int8u seq_profile_idc)
 {
     switch (seq_profile_idc)
     {
@@ -119,13 +123,85 @@ static const char* Av2_seq_profile_idc(int8u seq_profile_idc)
     case 2: return "Main_420_10_IP2";
     case 3: return "Main_422_10_IP1";
     case 4: return "Main_444_10_IP1";
+    case 5: return "Main_444C_12_IP2";
     case 31: return "Configurable";
     default: return "";
     }
 }
 
+#if MEDIAINFO_TRACE
 //---------------------------------------------------------------------------
-static const char* Av2_seq_level_idx(int8u seq_level_idx)
+static const char* Av2_lcr_global_purpose_id(int8u lcr_global_purpose_id)
+{
+    switch (lcr_global_purpose_id)
+    {
+    case 0: return "Unspecified multiview";
+    case 1: return "Stereoscopic viewports";
+    case 2: return "Immersive multiple viewports";
+    case 3: return "Immersive multiple viewports with alpha";
+    case 4: return "Immersive multiple viewports with depth";
+    case 5: return "Immersive multiple viewports with alpha and depth";
+    case 6: return "Multiview playback";
+    case 7: return "Subregion playback";
+    default: return "";
+    }
+}
+
+//---------------------------------------------------------------------------
+static const char* Av2_lcr_layer_type(int8u lcr_layer_type)
+{
+    switch (lcr_layer_type)
+    {
+    case 0: return "Texture";
+    case 1: return "Auxiliary";
+    case 2: return "Stereo";
+    case 3: return "Dependent";
+    default: return "";
+    }
+}
+
+//---------------------------------------------------------------------------
+static const char* Av2_lcr_view_type(int8u lcr_view_type)
+{
+    switch (lcr_view_type)
+    {
+    case 0: return "Unspecified";
+    case 1: return "Center";
+    case 2: return "Left";
+    case 3: return "Right";
+    case 4: return "Explicit";
+    default: return "";
+    }
+}
+#endif //MEDIAINFO_TRACE
+
+//---------------------------------------------------------------------------
+static const char* Av2_lcr_auxiliary_type(int8u lcr_auxiliary_type)
+{
+    switch (lcr_auxiliary_type)
+    {
+    case 0: return "Alpha";
+    case 1: return "Depth";
+    case 2: return "Segmentation";
+    case 3: return "Gain map";
+    default: return "";
+    }
+}
+
+//---------------------------------------------------------------------------
+static const char* Av2_bit_depth_idc(int32u bit_depth_idc)
+{
+    switch (bit_depth_idc)
+    {
+    case 0: return "10";
+    case 1: return "8";
+    case 2: return "12";
+    default: return "";
+    }
+}
+
+//---------------------------------------------------------------------------
+const char* Av2_seq_level_idx(int8u seq_level_idx)
 {
     switch (seq_level_idx)
     {
@@ -157,6 +233,7 @@ static const char* Av2_seq_level_idx(int8u seq_level_idx)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Av2_scan_type_idc(int8u scan_type_idc)
 {
     switch (scan_type_idc)
@@ -200,6 +277,25 @@ static const char* Av2_metadata_type(int8u metadata_type)
     default: return "";
     }
 }
+#endif //MEDIAINFO_TRACE
+
+//---------------------------------------------------------------------------
+//Position of an OBU in a temporal unit up to the first sequence header (spec 7.3.7 then 7.3.6 for the extended layer), 0 if it can not be there
+static int8u Av2_TemporalUnit_Rank(int8u obu_type, bool IsGlobal)
+{
+    switch (obu_type) {
+    case  1: return IsGlobal ? 0 : 10; // OBU_SEQUENCE_HEADER
+    case  2: return IsGlobal ? 1 :  0; // OBU_TEMPORAL_DELIMITER
+    case  8:
+    case  9: return IsGlobal ? 6 :  0; // OBU_METADATA_SHORT, OBU_METADATA_GROUP
+    case 16: return IsGlobal ? 3 :  7; // OBU_LAYER_CONFIGURATION_RECORD
+    case 17: return IsGlobal ? 5 :  9; // OBU_ATLAS_SEGMENT
+    case 18: return IsGlobal ? 4 :  8; // OBU_OPERATING_POINT_SET
+    case 20: return IsGlobal ? 2 :  0; // OBU_MSDO
+    case 25: return IsGlobal ? 6 :  7; // OBU_PADDING
+    default: return 0;
+    }
+}
 
 //***************************************************************************
 // Math utils
@@ -236,6 +332,9 @@ File_Av2::File_Av2()
 //---------------------------------------------------------------------------
 File_Av2::~File_Av2()
 {
+    #if defined(MEDIAINFO_T35_YES)
+        delete T35_Parser;
+    #endif //defined(MEDIAINFO_T35_YES)
 }
 
 //***************************************************************************
@@ -247,25 +346,92 @@ void File_Av2::Streams_Accept()
 {
     Fill(Stream_General, 0, General_Format, "AV2");
 
-    Stream_Prepare(Stream_Video);
+    if (!Count_Get(Stream_Video))
+        Stream_Prepare(Stream_Video); //Already there if ITU-T T.35 metadata (e.g. AFD) was parsed before
     Fill(Stream_Video, 0, Video_Format, "AV2");
 }
 
 //---------------------------------------------------------------------------
 void File_Av2::Streams_Fill()
 {
-    string ColorSpace = chroma_format_idc == 1 ? "Y" : (ColorPrimaries == 1 && TransferCharacteristics == 13 && MatrixCoefficients == 0) ? "RGB" : "YUV";
-    Fill(Stream_Video, 0, Video_ColorSpace, ColorSpace);
+    xlayer First;
+    auto First_Item = XLayers.find(FirstXLayer);
+    if (First_Item != XLayers.end())
+        First = First_Item->second;
+    else
+        First.chroma_format_idc = chroma_format_idc;
+    First.ColorDescriptionPresent = ColorDescriptionPresent;
+    First.ColorPrimaries = ColorPrimaries;
+    First.TransferCharacteristics = TransferCharacteristics;
+    First.MatrixCoefficients = MatrixCoefficients;
+    First.FullRange = FullRange;
+    Fill_Color(0, First);
+    if (First.EmbeddedLayer_Count > 1)
+        Fill(Stream_Video, 0, "EmbeddedLayer_Count", First.EmbeddedLayer_Count);
+
+    //Other extended layers: views of the picture of the first stream, or other pictures (auxiliary, subpicture...)
+    if (First_Item == XLayers.end() || Count_Get(Stream_Video) != 1)
+        return;
+    auto IsView = [](const xlayer& XLayer) { return XLayer.lcr_layer_type == 2 || (XLayer.lcr_layer_type == 0 && (XLayer.lcr_view_type == 2 || XLayer.lcr_view_type == 3)); }; //Stereo layer, or texture layer of a left or right view
+    auto Type = [](const xlayer& XLayer) -> const char* { return XLayer.lcr_layer_type == 1 ? Av2_lcr_auxiliary_type(XLayer.lcr_auxiliary_type) : XLayer.lcr_atlas ? "Subpicture" : ""; };
+    size_t MultiView_Count = 1;
+    int8u Second_View_Type = (int8u)-1;
+    bool HasOtherPictures = false;
+    for (const auto& Item : XLayers) {
+        const auto& XLayer = Item.second;
+        if (Item.first == FirstXLayer || !XLayer.sequence_header_Parsed)
+            continue;
+        if (IsView(First) && IsView(XLayer)) {
+            if (MultiView_Count == 1)
+                Second_View_Type = XLayer.lcr_view_type;
+            MultiView_Count++;
+            continue;
+        }
+        HasOtherPictures = true;
+        Stream_Prepare(Stream_Video);
+        Fill(Stream_Video, StreamPos_Last, General_ID, Item.first);
+        Fill(Stream_Video, StreamPos_Last, Video_Format, "AV2");
+        Fill(Stream_Video, StreamPos_Last, "Type", Type(XLayer));
+        Fill(Stream_Video, StreamPos_Last, Video_Format_Profile, XLayer.Format_Profile);
+        Fill(Stream_Video, StreamPos_Last, Video_Width, XLayer.Width);
+        Fill(Stream_Video, StreamPos_Last, Video_Height, XLayer.Height);
+        Fill(Stream_Video, StreamPos_Last, Video_BitDepth, XLayer.BitDepth);
+        if (XLayer.FilmGrain)
+            Fill(Stream_Video, StreamPos_Last, Video_Format_Settings, "Film Grain Synthesis");
+        if (XLayer.Scalable)
+            Fill(Stream_Video, StreamPos_Last, Video_Format_Settings, "Scalable Video Coding");
+        Fill_Color(StreamPos_Last, XLayer);
+        if (XLayer.EmbeddedLayer_Count > 1)
+            Fill(Stream_Video, StreamPos_Last, "EmbeddedLayer_Count", XLayer.EmbeddedLayer_Count);
+    }
+    if (HasOtherPictures) {
+        Fill(Stream_Video, 0, General_ID, FirstXLayer);
+        Fill(Stream_Video, 0, "Type", Type(First));
+    }
+    if (MultiView_Count > 1) {
+        Fill(Stream_Video, 0, Video_MultiView_Count, MultiView_Count);
+        if (MultiView_Count == 2 && First.lcr_view_type == 2 && Second_View_Type == 3)
+            Fill(Stream_Video, 0, Video_MultiView_Layout, "Separate layers (left eye first)");
+        if (MultiView_Count == 2 && First.lcr_view_type == 3 && Second_View_Type == 2)
+            Fill(Stream_Video, 0, Video_MultiView_Layout, "Separate layers (right eye first)");
+    }
+}
+
+//---------------------------------------------------------------------------
+void File_Av2::Fill_Color(size_t StreamPos, const xlayer& XLayer)
+{
+    string ColorSpace = XLayer.chroma_format_idc == 1 ? "Y" : (XLayer.ColorPrimaries == 1 && XLayer.TransferCharacteristics == 13 && XLayer.MatrixCoefficients == 0) ? "RGB" : "YUV";
+    Fill(Stream_Video, StreamPos, Video_ColorSpace, ColorSpace);
     if (ColorSpace == "YUV")
     {
-        Fill(Stream_Video, 0, Video_ChromaSubsampling, chroma_format_idc == 0 ? "4:2:0" : chroma_format_idc == 2 ? "4:4:4" : chroma_format_idc == 3 ? "4:2:2" : "");
+        Fill(Stream_Video, StreamPos, Video_ChromaSubsampling, XLayer.chroma_format_idc == 0 ? "4:2:0" : XLayer.chroma_format_idc == 2 ? "4:4:4" : XLayer.chroma_format_idc == 3 ? "4:2:2" : "");
     }
-    if (ColorDescriptionPresent) {
-        Fill(Stream_Video, 0, Video_colour_description_present, "Yes");
-        Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_primaries(ColorPrimaries));
-        Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_transfer_characteristics(TransferCharacteristics));
-        Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_matrix_coefficients(MatrixCoefficients));
-        Fill(Stream_Video, 0, Video_colour_range, Avc_video_full_range[FullRange]);
+    if (XLayer.ColorDescriptionPresent) {
+        Fill(Stream_Video, StreamPos, Video_colour_description_present, "Yes");
+        Fill(Stream_Video, StreamPos, Video_colour_primaries, Mpegv_colour_description(Mpegv_colour_primaries(XLayer.ColorPrimaries), XLayer.ColorPrimaries).c_str());
+        Fill(Stream_Video, StreamPos, Video_transfer_characteristics, Mpegv_colour_description(Mpegv_transfer_characteristics(XLayer.TransferCharacteristics), XLayer.TransferCharacteristics).c_str());
+        Fill(Stream_Video, StreamPos, Video_matrix_coefficients, Mpegv_colour_description(Mpegv_matrix_coefficients(XLayer.MatrixCoefficients), XLayer.MatrixCoefficients).c_str());
+        Fill(Stream_Video, StreamPos, Video_colour_range, Avc_video_full_range[XLayer.FullRange]);
     }
 }
 
@@ -273,61 +439,123 @@ void File_Av2::Streams_Fill()
 void File_Av2::Streams_Finish()
 {
     //Merge info about different HDR formats
-    auto HDR_Format = HDR.find(Video_HDR_Format);
-    if (HDR_Format != HDR.end())
-    {
-        std::bitset<HdrFormat_Max> HDR_Present;
-        size_t HDR_FirstFormatPos = (size_t)-1;
-        for (size_t i = 0; i < HdrFormat_Max; ++i)
-            if (!HDR_Format->second[i].empty())
-            {
-                if (HDR_FirstFormatPos == (size_t)-1)
-                    HDR_FirstFormatPos = i;
-                HDR_Present[i] = true;
-            }
-        bool LegacyStreamDisplay = MediaInfoLib::Config.LegacyStreamDisplay_Get();
-        for (const auto& HDR_Item : HDR)
+    Fill_HDR(HDR);
+    #if defined(MEDIAINFO_T35_YES)
+        if (T35_Parser)
         {
-            size_t i = HDR_FirstFormatPos;
-            size_t HDR_FirstFieldNonEmpty = (size_t)-1;
-            if (HDR_Item.first > Video_HDR_Format_Compatibility)
-            {
-                for (; i < HdrFormat_Max; ++i)
-                {
-                    if (!HDR_Present[i])
-                        continue;
-                    if (HDR_FirstFieldNonEmpty == (size_t)-1 && !HDR_Item.second[i].empty())
-                        HDR_FirstFieldNonEmpty = i;
-                    if (!HDR_Item.second[i].empty() && HDR_FirstFieldNonEmpty < HdrFormat_Max && HDR_Item.second[i] != HDR_Item.second[HDR_FirstFieldNonEmpty])
-                        break;
-                }
-            }
-            if (i == HdrFormat_Max && HDR_FirstFieldNonEmpty != (size_t)-1)
-                Fill(Stream_Video, 0, HDR_Item.first, HDR_Item.second[HDR_FirstFieldNonEmpty]);
-            else
-            {
-                ZtringList Value;
-                Value.Separator_Set(0, __T(" / "));
-                if (i != HdrFormat_Max)
-                    for (i = HDR_FirstFormatPos; i < HdrFormat_Max; ++i)
-                    {
-                        if (!LegacyStreamDisplay && HDR_FirstFormatPos != HdrFormat_SmpteSt2086 && i >= HdrFormat_SmpteSt2086)
-                            break;
-                        if (!HDR_Present[i])
-                            continue;
-                        Value.push_back(HDR_Item.second[i]);
-                    }
-                auto Value_Flat = Value.Read();
-                if (!Value.empty() && Value_Flat.size() > (Value.size() - 1) * 3)
-                    Fill(Stream_Video, 0, HDR_Item.first, Value.Read());
-            }
+            T35_Parser->SmpteSt209450_Fill(this, Stream_Video, 0);
+            T35_Parser->GA94_03_Streams_Finish(this, "ITU-T T.35");
         }
-    }
+    #endif //defined(MEDIAINFO_T35_YES)
 
     if (!maximum_content_light_level.empty())
         Fill(Stream_Video, 0, Video_MaxCLL, maximum_content_light_level);
     if (!maximum_frame_average_light_level.empty())
         Fill(Stream_Video, 0, Video_MaxFALL, maximum_frame_average_light_level);
+
+    #if defined(MEDIAINFO_T35_YES)
+        DolbyVision_Streams_Fill(DV_RPU_data, DV_Source_AV2);
+    #endif //defined(MEDIAINFO_T35_YES)
+}
+
+//***************************************************************************
+// Buffer - File header
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+//Size (leb128) read before the parsing of the elements: 1 if read, 0 if the data ends before its end, -1 if it is longer than 8 bytes
+static int Av2_leb128(const int8u* Buffer, size_t Buffer_Size, size_t& Offset, int64u& Value)
+{
+    Value = 0;
+    for (int8u i = 0; i < 8; i++) {
+        if (Offset >= Buffer_Size)
+            return 0;
+        auto leb128_byte = Buffer[Offset++];
+        Value |= static_cast<int64u>(leb128_byte & 0x7F) << (i * 7);
+        if (!(leb128_byte & 0x80))
+            return 1;
+    }
+    return -1;
+}
+
+//---------------------------------------------------------------------------
+bool File_Av2::FileHeader_Begin()
+{
+    if ((IsSub && !IsFormatCandidate) || !IsAnnexB)
+        return true; //Elements given by the container
+
+    //A stream starts with a temporal delimiter (a temporal unit starts with it), then come the OBU types permitted before a sequence header in their order,
+    //with layer identifiers equal to 0, no data in the temporal delimiter except trailing bits, and prefix metadata: tested up to the sequence header before
+    //parsing the elements, else the parser waits for an element of a size read in the data of a file in another format
+    size_t Offset = 0;
+    int8u TemporalUnit_Rank = 0;
+    for (;;) {
+        //num_bytes_in_obu
+        auto Begin = Offset;
+        int64u num_bytes_in_obu;
+        auto Result = Av2_leb128(Buffer, Buffer_Size, Offset, num_bytes_in_obu);
+        if (!Result)
+            return false; //Must wait for more data
+        if (Result < 0) {
+            Reject();
+            return false;
+        }
+        auto obu_size = Offset - Begin + num_bytes_in_obu;
+
+        //obu_header
+        if (Offset >= Buffer_Size)
+            return false; //Must wait for more data
+        auto obu_header_extension_flag = Buffer[Offset] >> 7;
+        auto obu_type = (int8u)((Buffer[Offset] >> 2) & 0x1F);
+        auto tlayer_id = (int8u)(Buffer[Offset] & 0x03);
+        int8u mlayer_id = 0;
+        int8u xlayer_id = (obu_type == 20 || obu_type == 2) ? GLOBAL_XLAYER_ID : 0;
+        Offset++;
+        if (obu_header_extension_flag) {
+            if (Offset >= Buffer_Size)
+                return false; //Must wait for more data
+            mlayer_id = Buffer[Offset] >> 5;
+            xlayer_id = Buffer[Offset] & 0x1F;
+            Offset++;
+        }
+        auto Header_Size = Offset - Begin;
+
+        //Testing
+        auto IsGlobal = xlayer_id == GLOBAL_XLAYER_ID;
+        auto Rank = Av2_TemporalUnit_Rank(obu_type, IsGlobal);
+        bool IsOK;
+        switch (obu_type) {
+        case  2: IsOK = !TemporalUnit_Rank; break; // First
+        case 20: IsOK = TemporalUnit_Rank == 1; break; // Zero or one, after the temporal delimiter
+        case 25: IsOK = TemporalUnit_Rank && TemporalUnit_Rank <= (IsGlobal ? 6 : 9); break; // Any position, global only outside the extended layer part
+        default: IsOK = TemporalUnit_Rank && Rank >= TemporalUnit_Rank; // Zero or more, in order
+        }
+        IsOK = IsOK && Rank && !tlayer_id && !mlayer_id
+            && obu_size >= Header_Size && (File_Size == (int64u)-1 || File_Offset + Begin + obu_size <= File_Size);
+        if (IsOK && obu_type != 1) {
+            if (Begin + obu_size > Buffer_Size)
+                return false; //Must wait for more data
+            auto End = (size_t)(Begin + obu_size);
+            switch (obu_type) {
+            case  2: // trailing_bits
+                for (auto i = Offset; i < End; i++)
+                    if (Buffer[i] != (i == Offset ? 0x80 : 0x00))
+                        IsOK = false;
+                break;
+            case  8:
+            case  9: IsOK = Offset < End && !(Buffer[Offset] & 0x80); break; // metadata_is_suffix
+            }
+            if (obu_type != 25 || !IsGlobal) //Global padding does not change the position
+                TemporalUnit_Rank = std::max(TemporalUnit_Rank, Rank);
+            Offset = End;
+        }
+        if (!IsOK) {
+            Reject();
+            return false;
+        }
+        if (obu_type == 1)
+            return true; //Sequence header
+    }
 }
 
 //***************************************************************************
@@ -338,22 +566,30 @@ void File_Av2::Streams_Finish()
 void File_Av2::Read_Buffer_OutOfBand()
 {
     //Parsing
-    bool initial_presentation_delay_present;
-    BS_Begin();
-    Mark_1 ();
-    Skip_S1(7,                                                  "version");
-    Skip_S1(3,                                                  "seq_profile");
-    Skip_S1(5,                                                  "seq_level_idx_0");
-    Skip_SB(                                                    "seq_tier_0");
-    Skip_S1(2,                                                  "bitdepth_idx");
-    Skip_SB(                                                    "monochrome");
-    Skip_SB(                                                    "chroma_subsampling_x");
-    Skip_SB(                                                    "chroma_subsampling_y");
-    Skip_S1(3,                                                  "chroma_sample_position");
-    Skip_S1(2,                                                  "reserved");
-    Get_SB (   initial_presentation_delay_present,              "initial_presentation_delay_present");
-    Skip_S1(4,                                                  initial_presentation_delay_present?"initial_presentation_delay_minus_one":"reserved");
-    BS_End();
+    if (Element_Offset<Element_Size && !(Buffer[Buffer_Offset+(size_t)Element_Offset]&0x80)) //Without marker bit, OutOfBandAV2CodecConfigurationBox from the AV2 ISOBMFF binding
+    {
+        Skip_B1(                                                "reserved1");
+        Skip_B1(                                                "config_obus_count_minus1");
+    }
+    else
+    {
+        bool initial_presentation_delay_present;
+        BS_Begin();
+        Mark_1 ();
+        Skip_S1(7,                                              "version");
+        Skip_S1(3,                                              "seq_profile");
+        Skip_S1(5,                                              "seq_level_idx_0");
+        Skip_SB(                                                "seq_tier_0");
+        Skip_S1(2,                                              "bitdepth_idx");
+        Skip_SB(                                                "monochrome");
+        Skip_SB(                                                "chroma_subsampling_x");
+        Skip_SB(                                                "chroma_subsampling_y");
+        Skip_S1(3,                                              "chroma_sample_position");
+        Skip_S1(2,                                              "reserved");
+        Get_SB (   initial_presentation_delay_present,          "initial_presentation_delay_present");
+        Skip_S1(4,                                              initial_presentation_delay_present?"initial_presentation_delay_minus_one":"reserved");
+        BS_End();
+    }
 
     Open_Buffer_Continue(Buffer, Buffer_Size);
 }
@@ -398,7 +634,7 @@ void File_Av2::Header_Parse()
     }
     else {
         obu_mlayer_id = 0;
-        obu_xlayer_id = (obu_type == 20) ? GLOBAL_XLAYER_ID : 0;
+        obu_xlayer_id = (obu_type == 20 || obu_type == 2) ? GLOBAL_XLAYER_ID : 0;
     }
     BS_End();
 
@@ -411,14 +647,6 @@ void File_Av2::Header_Parse()
 //---------------------------------------------------------------------------
 void File_Av2::Data_Parse()
 {
-    //Probing mode in case of raw stream //TODO: better reject of bad files
-    if (!IsSub && !Status[IsAccepted]
-        && !sequence_header_Parsed && Element_Code != 1 && Element_Code != 2)
-    {
-        Reject();
-        return;
-    }
-
     //Parsing
     switch (Element_Code)
     {
@@ -439,9 +667,19 @@ void File_Av2::Data_Parse()
     case  5:
     case 10:
     case 21: tile_group_obu(); break;
-    case 16: layer_config_record_obu(); break;
+    case 16:
+    case 18: {
+             auto Trusted_Before = Trusted;
+             Trusted++; //Not needed for decoding, an error in it is not an error of the stream
+             if (Element_Code == 16)
+                 layer_config_record_obu();
+             else
+                 operating_point_set_obu();
+             if (Trusted > Trusted_Before)
+                 Trusted = Trusted_Before;
+             }
+             break;
     case 17: atlas_segment_info_obu(); break;
-    case 18: operating_point_set_obu(); break;
     case 15: buffer_removal_timing_obu(); break;
     case 22: quantizer_matrix_obu(); break;
     case 23: film_grain_obu(); break;
@@ -519,8 +757,10 @@ void File_Av2::sequence_header_obu()
     }
     int32u bit_depth_idc;
     Get_uvlc(chroma_format_idc,                                 "chroma_format_idc"); Param_Info1(chroma_format_idc == 0 ? "4:2:0" : chroma_format_idc == 2 ? "4:4:4" : chroma_format_idc == 3 ? "4:2:2" : "");
-    Get_uvlc(bit_depth_idc,                                     "bit_depth_idc"); Param_Info2(bit_depth_idc == 0 ? "10" : (bit_depth_idc == 1 ? "8" : ""), " bits");
+    Monochrome = chroma_format_idc == 1;
+    Get_uvlc(bit_depth_idc,                                     "bit_depth_idc"); Param_Info2(Av2_bit_depth_idc(bit_depth_idc), " bits");
     int8u max_tlayer_id, max_mlayer_id;
+    int32u seq_max_mlayer_cnt_minus_1 = 0;
     if (single_picture_header_flag) {
         // seq_lcr_id = 0
         // still_picture = 1
@@ -536,7 +776,7 @@ void File_Av2::sequence_header_obu()
         Get_S1(3, max_mlayer_id,                                "max_mlayer_id");
         if (max_mlayer_id > 0) {
             auto n = CeilLog2(max_mlayer_id + 1);
-            Skip_S4(n,                                          "seq_max_mlayer_cnt_minus_1");
+            Get_S4 (n, seq_max_mlayer_cnt_minus_1,              "seq_max_mlayer_cnt_minus_1");
             // SeqMaxMlayerCnt = seq_max_mlayer_cnt_minus_1 + 1
         }
         else {
@@ -609,22 +849,46 @@ void File_Av2::sequence_header_obu()
 
     //Filling
     FILLING_BEGIN_PRECISE();
+    auto& XLayer = XLayers[obu_xlayer_id];
+    if (!XLayer.sequence_header_Parsed)
+    {
+        XLayer.Format_Profile = Av2_seq_profile_idc(seq_profile_idc);
+        XLayer.Format_Profile += '@';
+        XLayer.Format_Profile += Av2_seq_level_idx(seq_level_idx);
+        XLayer.Width = max_frame_width_minus_1 + 1;
+        XLayer.Height = max_frame_height_minus_1 + 1;
+        XLayer.BitDepth = Av2_bit_depth_idc(bit_depth_idc);
+        XLayer.chroma_format_idc = chroma_format_idc;
+        XLayer.EmbeddedLayer_Count = max_mlayer_id > 0 ? seq_max_mlayer_cnt_minus_1 + 1 : 1;
+        XLayer.FilmGrain = film_grain_params_present;
+        XLayer.Scalable = max_mlayer_id > 0 || max_tlayer_id > 0;
+        XLayer.sequence_header_Parsed = true;
+    }
     if (!sequence_header_Parsed)
     {
-        std::string Video_Format_Profile_string = Av2_seq_profile_idc(seq_profile_idc);
-        Video_Format_Profile_string += '@';
-        Video_Format_Profile_string += Av2_seq_level_idx(seq_level_idx);
-        Fill(Stream_Video, 0, Video_Format_Profile, Video_Format_Profile_string);
-        Fill(Stream_Video, 0, Video_Width, max_frame_width_minus_1 + 1);
-        Fill(Stream_Video, 0, Video_Height, max_frame_height_minus_1 + 1);
-        Fill(Stream_Video, 0, Video_BitDepth, bit_depth_idc == 0 ? "10" : (bit_depth_idc == 1 ? "8" : ""));
-        if (film_grain_params_present)
+        FirstXLayer = obu_xlayer_id;
+        Fill(Stream_Video, 0, Video_Format_Profile, XLayer.Format_Profile);
+        Fill(Stream_Video, 0, Video_Width, XLayer.Width);
+        Fill(Stream_Video, 0, Video_Height, XLayer.Height);
+        Fill(Stream_Video, 0, Video_BitDepth, XLayer.BitDepth);
+        if (XLayer.FilmGrain)
             Fill(Stream_Video, 0, Video_Format_Settings, "Film Grain Synthesis");
-        if (max_mlayer_id > 0 || max_tlayer_id > 0)
+        if (XLayer.Scalable)
             Fill(Stream_Video, 0, Video_Format_Settings, "Scalable Video Coding");
 
         sequence_header_Parsed = true;
     }
+    #if MEDIAINFO_CONFORMANCE
+        //Crosscheck with the in-band configuration of the container: maximum profile, level and tier of the stream
+        if (InBand_max_profile_idc != (int8u)-1) {
+            if (seq_profile_idc > InBand_max_profile_idc)
+                Fill_Conformance(conformance::Av2_max_profile_idc_LessThanSeqProfileIdc, {{"actual", InBand_max_profile_idc}, {"expected", seq_profile_idc}});
+            if (seq_level_idx > InBand_max_level_idx)
+                Fill_Conformance(conformance::Av2_max_level_idx_LessThanSeqLevelIdx, {{"actual", InBand_max_level_idx}, {"expected", seq_level_idx}});
+            if (seq_tier && !InBand_max_tier)
+                Fill_Conformance(conformance::Av2_max_tier_LessThanSeqTier, {{"actual", InBand_max_tier?1:0}, {"expected", seq_tier?1:0}});
+        }
+    #endif //MEDIAINFO_CONFORMANCE
     FILLING_END();
 }
 
@@ -957,6 +1221,12 @@ void File_Av2::temporal_delimiter_obu()
     SeenFrameHeader = false;
     Element_End0();
 
+    if (Element_Size - Element_Offset) {
+        BS_Begin();
+        obu_end();
+        BS_End();
+    }
+
     FILLING_BEGIN_PRECISE();
     FILLING_END();
 }
@@ -1011,9 +1281,221 @@ void File_Av2::multi_frame_header_obu()
 //---------------------------------------------------------------------------
 void File_Av2::layer_config_record_obu()
 {
+    //Parsing
+    BS_Begin();
     Element_Begin1("layer_config_record_obu");
-    Skip_XX(Element_Size,                                       "Data");
+    if (obu_xlayer_id == GLOBAL_XLAYER_ID) {
+        int32u lcr_xlayer_map;
+        int8u lcr_global_purpose_id;
+        bool lcr_aggregate_info_present_flag, lcr_seq_profile_tier_level_info_present_flag, lcr_global_payload_present_flag, lcr_dependent_xlayers_flag, lcr_global_atlas_id_present_flag;
+        Skip_S1( 3,                                             "lcr_global_config_record_id");
+        Get_S4 (31, lcr_xlayer_map,                             "lcr_xlayer_map");
+        Get_SB (    lcr_aggregate_info_present_flag,            "lcr_aggregate_info_present_flag");
+        Get_SB (    lcr_seq_profile_tier_level_info_present_flag, "lcr_seq_profile_tier_level_info_present_flag");
+        Get_SB (    lcr_global_payload_present_flag,            "lcr_global_payload_present_flag");
+        Get_SB (    lcr_dependent_xlayers_flag,                 "lcr_dependent_xlayers_flag");
+        Get_SB (    lcr_global_atlas_id_present_flag,           "lcr_global_atlas_id_present_flag");
+        Get_S1 ( 7, lcr_global_purpose_id,                      "lcr_global_purpose_id"); Param_Info1(Av2_lcr_global_purpose_id(lcr_global_purpose_id));
+        Skip_SB(                                                "lcr_doh_constraint_flag");
+        Skip_SB(                                                "lcr_enforce_tile_alignment_flag");
+        if (lcr_global_atlas_id_present_flag) {
+            Skip_S1(3,                                          "lcr_global_atlas_id");
+        }
+        else {
+            Skip_S1(3,                                          "lcr_reserved_zero_3bits");
+        }
+        Skip_S1(5,                                              "lcr_reserved_zero_5bits");
+        if (lcr_aggregate_info_present_flag) {
+            Element_Begin1("lcr_aggregate_info");
+            Skip_S1(6,                                          "lcr_config_idc");
+            Skip_S1(5,                                          "lcr_aggregate_level_idx");
+            Skip_SB(                                            "lcr_max_tier_flag");
+            Skip_S1(4,                                          "lcr_max_interop");
+            Element_End0();
+        }
+        if (lcr_seq_profile_tier_level_info_present_flag) {
+            for (int8u i = 0; i < 31; i++) {
+                if (lcr_xlayer_map & (1 << i)) {
+                    lcr_seq_profile_tier_level_info();
+                }
+            }
+        }
+        if (lcr_global_payload_present_flag) {
+            BS_End(); //56 bits, 16 bits of aggregate information and 16 bits of profile, tier and level information per extended layer before
+            for (int8u i = 0; i < 31 && Element_IsOK(); i++) {
+                if (lcr_xlayer_map & (1 << i)) {
+                    Element_Begin1("lcr_global_payload");
+                    Element_Info1(i);
+                    int64u lcr_data_size;
+                    Get_leb128(lcr_data_size,                   "lcr_data_size");
+                    if (lcr_data_size > Element_Size - Element_Offset) {
+                        Trusted_IsNot("lcr_data_size is too big");
+                        Element_End0();
+                        break;
+                    }
+                    auto End = (Element_Size - Element_Offset - lcr_data_size) * 8;
+                    BS_Begin();
+                    if (lcr_dependent_xlayers_flag && i) {
+                        Skip_S4(i,                              "lcr_num_dependent_xlayer_map");
+                    }
+                    lcr_xlayer_info(i, true, lcr_global_atlas_id_present_flag);
+                    if (Data_BS_Remain() > End) {
+                        Skip_BS(Data_BS_Remain() - End,         "lcr_remaining_payload_bits");
+                    }
+                    else if (Data_BS_Remain() < End) {
+                        Trusted_IsNot("lcr_data_size is too small");
+                    }
+                    BS_End();
+                    Element_End0();
+                }
+            }
+            BS_Begin();
+        }
+    }
+    else {
+        bool lcr_profile_tier_level_info_present_flag, lcr_local_atlas_id_present_flag;
+        Skip_S1(3,                                              "lcr_global_id");
+        Skip_S1(3,                                              "lcr_local_id");
+        Get_SB (   lcr_profile_tier_level_info_present_flag,    "lcr_profile_tier_level_info_present_flag");
+        Get_SB (   lcr_local_atlas_id_present_flag,             "lcr_local_atlas_id_present_flag");
+        if (lcr_profile_tier_level_info_present_flag) {
+            lcr_seq_profile_tier_level_info();
+        }
+        if (lcr_local_atlas_id_present_flag) {
+            Skip_S1(3,                                          "lcr_local_atlas_id");
+        }
+        else {
+            Skip_S1(3,                                          "lcr_reserved_zero_3bits");
+        }
+        Skip_S1(5,                                              "lcr_reserved_zero_5bits");
+        lcr_xlayer_info(obu_xlayer_id, false, lcr_local_atlas_id_present_flag);
+    }
     Element_End0();
+
+    if (Element_IsOK()) {
+        obu_end();
+    }
+    BS_End();
+}
+
+//---------------------------------------------------------------------------
+void File_Av2::lcr_seq_profile_tier_level_info()
+{
+    Element_Begin1("lcr_seq_profile_tier_level_info");
+    int8u lcr_seq_profile_idc, lcr_max_level_idx;
+    Get_S1(5, lcr_seq_profile_idc,                              "lcr_seq_profile_idc"); Param_Info1(Av2_seq_profile_idc(lcr_seq_profile_idc));
+    Get_S1(5, lcr_max_level_idx,                                "lcr_max_level_idx"); Param_Info1(Av2_seq_level_idx(lcr_max_level_idx));
+    Skip_SB(                                                    "lcr_tier_flag");
+    Skip_S1(3,                                                  "lcr_max_mlayer_count");
+    Skip_S1(2,                                                  "lcr_reserved_2bits");
+    Element_End0();
+}
+
+//---------------------------------------------------------------------------
+void File_Av2::lcr_xlayer_info(int8u xlayer_id, bool is_global, bool atlas_id_present)
+{
+    Element_Begin1("lcr_xlayer_info");
+    Element_Info1(xlayer_id);
+    bool lcr_rep_info_present_flag, lcr_xlayer_purpose_present_flag, lcr_xlayer_color_info_present_flag, lcr_embedded_layer_info_present_flag;
+    Get_SB (lcr_rep_info_present_flag,                          "lcr_rep_info_present_flag");
+    Get_SB (lcr_xlayer_purpose_present_flag,                    "lcr_xlayer_purpose_present_flag");
+    Get_SB (lcr_xlayer_color_info_present_flag,                 "lcr_xlayer_color_info_present_flag");
+    Get_SB (lcr_embedded_layer_info_present_flag,               "lcr_embedded_layer_info_present_flag");
+    if (lcr_rep_info_present_flag) {
+        Element_Begin1("lcr_rep_info");
+        bool lcr_format_info_present_flag, crop_window_present_flag;
+        Skip_uvlc(                                              "lcr_max_pic_width");
+        Skip_uvlc(                                              "lcr_max_pic_height");
+        Get_SB (lcr_format_info_present_flag,                   "lcr_format_info_present_flag");
+        Get_SB (crop_window_present_flag,                       "crop_window_present_flag");
+        if (lcr_format_info_present_flag) {
+            Skip_uvlc(                                          "lcr_bit_depth_idc");
+            Skip_uvlc(                                          "lcr_chroma_format_idc");
+        }
+        if (crop_window_present_flag) {
+            Skip_uvlc(                                          "crop_win_left_offset");
+            Skip_uvlc(                                          "crop_win_right_offset");
+            Skip_uvlc(                                          "crop_win_top_offset");
+            Skip_uvlc(                                          "crop_win_bottom_offset");
+        }
+        Element_End0();
+    }
+    if (lcr_xlayer_purpose_present_flag) {
+        Skip_S1(7,                                              "lcr_xlayer_purpose_id");
+    }
+    if (lcr_xlayer_color_info_present_flag) {
+        Element_Begin1("lcr_xlayer_color_info");
+        int64u layer_color_description_idc;
+        Get_rg (2, layer_color_description_idc,                 "layer_color_description_idc");
+        if (layer_color_description_idc == 0) { // Explicitly signaled
+            Skip_S1(8,                                          "layer_color_primaries");
+            Skip_S1(8,                                          "layer_transfer_characteristics");
+            Skip_S1(8,                                          "layer_matrix_coefficients");
+        }
+        Skip_SB(                                                "layer_full_range_flag");
+        Element_End0();
+    }
+    byte_alignment();
+    if (lcr_embedded_layer_info_present_flag) {
+        Element_Begin1("lcr_embedded_layer_info");
+        int8u lcr_mlayer_map;
+        Get_S1 (8, lcr_mlayer_map,                              "lcr_mlayer_map");
+        bool IsFirst = true;
+        for (int8u i = 0; i < 8; i++) {
+            if (lcr_mlayer_map & (1 << i)) {
+                Element_Begin1("mlayer");
+                Element_Info1(i);
+                int8u lcr_layer_type, lcr_auxiliary_type = (int8u)-1, lcr_view_type;
+                bool lcr_same_sh_max_resolution_flag;
+                Skip_S1(4,                                      "lcr_tlayer_map");
+                if (atlas_id_present) {
+                    Skip_S1(8,                                  "lcr_layer_atlas_segment_id");
+                    Skip_S1(8,                                  "lcr_priority_order");
+                    Skip_S1(8,                                  "lcr_rendering_method");
+                }
+                Get_S1 (8, lcr_layer_type,                      "lcr_layer_type"); Param_Info1(Av2_lcr_layer_type(lcr_layer_type));
+                if (lcr_layer_type == 1) { // Auxiliary
+                    Get_S1 (8, lcr_auxiliary_type,              "lcr_auxiliary_type"); Param_Info1(Av2_lcr_auxiliary_type(lcr_auxiliary_type));
+                }
+                Get_S1 (8, lcr_view_type,                       "lcr_view_type"); Param_Info1(Av2_lcr_view_type(lcr_view_type));
+                if (lcr_view_type == 4) { // Explicit
+                    Skip_S1(8,                                  "lcr_view_id");
+                }
+                if (i) {
+                    Skip_S1(i,                                  "lcr_dependent_layer_map");
+                }
+                Get_SB (lcr_same_sh_max_resolution_flag,        "lcr_same_sh_max_resolution_flag");
+                if (!lcr_same_sh_max_resolution_flag) {
+                    Skip_uvlc(                                  "lcr_max_expected_width");
+                    Skip_uvlc(                                  "lcr_max_expected_height");
+                }
+                byte_alignment();
+                Element_End0();
+
+                FILLING_BEGIN();
+                    auto& XLayer = XLayers[xlayer_id];
+                    if (IsFirst && XLayer.lcr_layer_type == (int8u)-1) { //The first embedded layer gives the role of the extended layer
+                        XLayer.lcr_layer_type = lcr_layer_type;
+                        XLayer.lcr_auxiliary_type = lcr_auxiliary_type;
+                        XLayer.lcr_view_type = lcr_view_type;
+                    }
+                    IsFirst = false;
+                FILLING_END();
+            }
+        }
+        Element_End0();
+    }
+    else if (is_global && atlas_id_present) {
+        Skip_S1(8,                                              "lcr_xlayer_atlas_segment_id");
+        Skip_S1(8,                                              "lcr_xlayer_priority_order");
+        Skip_S1(8,                                              "lcr_xlayer_rendering_method");
+    }
+    Element_End0();
+
+    FILLING_BEGIN();
+        if (atlas_id_present)
+            XLayers[xlayer_id].lcr_atlas = true;
+    FILLING_END();
 }
 
 //---------------------------------------------------------------------------
@@ -1027,9 +1509,59 @@ void File_Av2::atlas_segment_info_obu()
 //---------------------------------------------------------------------------
 void File_Av2::operating_point_set_obu()
 {
+    //Parsing
+    BS_Begin();
     Element_Begin1("operating_point_set_obu");
-    Skip_XX(Element_Size,                                       "Data");
+    int8u ops_cnt;
+    Skip_SB(                                                    "ops_reset_flag");
+    Skip_S1(4,                                                  "ops_id");
+    Get_S1 (3, ops_cnt,                                         "ops_cnt");
+    if (ops_cnt) {
+        bool ops_intent_present_flag;
+        Skip_S1(4,                                              "ops_priority");
+        Skip_S1(7,                                              "ops_intent");
+        Get_SB (   ops_intent_present_flag,                     "ops_intent_present_flag");
+        Skip_SB(                                                "ops_ptl_present_flag");
+        Skip_SB(                                                "ops_color_info_present_flag");
+        if (obu_xlayer_id == GLOBAL_XLAYER_ID) {
+            Skip_S1(2,                                          "ops_mlayer_info_idc");
+        }
+        else {
+            Skip_S1(2,                                          "ops_reserved_2bits");
+        }
+        BS_End(); //24 bits before
+        for (int8u i = 0; i < ops_cnt && Element_IsOK(); i++) {
+            Element_Begin1("operating_point");
+            Element_Info1(i);
+            int64u ops_data_size;
+            Get_leb128(ops_data_size,                           "ops_data_size");
+            if (ops_data_size > Element_Size - Element_Offset) {
+                Trusted_IsNot("ops_data_size is too big");
+                Element_End0();
+                break;
+            }
+            auto End = (Element_Size - Element_Offset - ops_data_size) * 8;
+            BS_Begin();
+            if (ops_intent_present_flag) {
+                Skip_S1(7,                                      "ops_intent_op");
+            }
+            if (Data_BS_Remain() > End) {
+                Skip_BS(Data_BS_Remain() - End,                 "(Not parsed)");
+            }
+            else if (Data_BS_Remain() < End) {
+                Trusted_IsNot("ops_data_size is too small");
+            }
+            BS_End();
+            Element_End0();
+        }
+        BS_Begin();
+    }
     Element_End0();
+
+    if (Element_IsOK()) {
+        obu_end();
+    }
+    BS_End();
 }
 
 //---------------------------------------------------------------------------
@@ -1135,6 +1667,17 @@ void File_Av2::content_interpretation_obu()
 
     //Filling
     FILLING_BEGIN_PRECISE();
+    if (ci_color_description_present_flag)
+    {
+        auto& XLayer = XLayers[obu_xlayer_id];
+        XLayer.ColorDescriptionPresent = ci_color_description_present_flag;
+        XLayer.ColorPrimaries = ci_color_primaries;
+        XLayer.TransferCharacteristics = ci_transfer_characteristics;
+        XLayer.MatrixCoefficients = ci_matrix_coefficients;
+        XLayer.FullRange = ci_full_range_flag;
+    }
+    if (FirstXLayer != (int8u)-1 && obu_xlayer_id != FirstXLayer) //Not the extended layer of the first video stream
+        return;
     if (ci_color_description_present_flag)
     {
         ColorDescriptionPresent = ci_color_description_present_flag;
@@ -1299,9 +1842,33 @@ void File_Av2::metadata_itu_t_t35()
 {
     Element_Begin1("metadata_itu_t_t35");
 
-    // TODO: Use ITUT T35 parser
-    Skip_XX(Element_Size,                                       "Data");
-    
+    #if defined(MEDIAINFO_T35_YES)
+        //Parsing
+        if (!T35_Parser)
+        {
+            T35_Parser=new File_T35(this, &HDR, nullptr, &DV_RPU_data);
+            Open_Buffer_Init(T35_Parser);
+        }
+        if (!T35_Parser->AspectRatio)
+        {
+            const auto Height=Retrieve_Value(Stream_Video, 0, Video_Height).To_float64();
+            if (Height)
+                T35_Parser->AspectRatio=Retrieve_Value(Stream_Video, 0, Video_Width).To_float64()/Height;
+        }
+        T35_Parser->FrameInfo.PCR=FrameInfo.PCR;
+        T35_Parser->FrameInfo.PTS=FrameInfo.PTS;
+        T35_Parser->FrameInfo.DTS=FrameInfo.DTS;
+        Open_Buffer_Continue(T35_Parser);
+        Merge_Conformance(*T35_Parser);
+        if (T35_Parser->GA94_03_IsPresent)
+        {
+            MustExtendParsingDuration=true;
+            Buffer_TotalBytes_Fill_Max=(int64u)-1; //Disabling this feature for this format, this is done in the parser
+        }
+    #else //defined(MEDIAINFO_T35_YES)
+        Skip_XX(Element_Size-Element_Offset,                    "Data");
+    #endif //defined(MEDIAINFO_T35_YES)
+
     Element_End0();
 }
 
@@ -1328,7 +1895,7 @@ void File_Av2::metadata_hdr_mdcv()
         HDR_Format = __T("SMPTE ST 2086");
         HDR[Video_HDR_Format_Compatibility][HdrFormat_SmpteSt2086] = "HDR10";
     }
-    Get_MasteringDisplayColorVolume(HDR[Video_MasteringDisplay_ColorPrimaries][HdrFormat_SmpteSt2086], HDR[Video_MasteringDisplay_Luminance][HdrFormat_SmpteSt2086], true);
+    Get_MasteringDisplayColorVolume(HDR[Video_MasteringDisplay_ColorPrimaries][HdrFormat_SmpteSt2086], HDR[Video_MasteringDisplay_Luminance][HdrFormat_SmpteSt2086], MdcvFormat_Av2);
     
     Element_End0();
 }
@@ -1418,7 +1985,7 @@ void File_Av2::metadata_banding_hints()
         BS_End();
     } else
 #endif //MEDIAINFO_TRACE
-        Skip_XX(Element_Size,                                   "Data");
+        Skip_XX(Element_Size-Element_Offset,                    "Data");
 }
 
 //---------------------------------------------------------------------------
@@ -1434,7 +2001,7 @@ void File_Av2::metadata_icc_profile()
     Open_Buffer_Finalize(&ICC_Parser);
     Merge(ICC_Parser, Stream_Video, 0, 0);
 #else
-    Skip_XX(Element_Size,                                       "icc_profile_data_payload_bytes");
+    Skip_XX(Element_Size-Element_Offset,                        "icc_profile_data_payload_bytes");
 #endif
     Element_End0();
 }
@@ -1513,7 +2080,7 @@ void File_Av2::frame_header(bool isFirst)
                 Accept();
             }
         }
-        if (!Status[IsFilled] && Frame_Count >= (Frame_Count_Valid << 2)) {
+        if (!Status[IsFilled] && Frame_Count >= (Frame_Count_Valid << 2) && !(MustExtendParsingDuration && Config->ParseSpeed >= 0.3 && Frame_Count < 512)) { //Caption services may start later, same count of frames as for AVC
             Fill();
             if (Config->ParseSpeed <= 1.0) {
                 Finish();
@@ -1524,7 +2091,7 @@ void File_Av2::frame_header(bool isFirst)
 }
 
 //---------------------------------------------------------------------------
-void File_Av2::tile_params(int16u frameWidth, int16u frameHeight, int8u uniformSbSize, int8u sbSize, bool isBridge)
+void File_Av2::tile_params(int16u frameWidth, int16u frameHeight, int8u /*uniformSbSize*/, int8u sbSize, bool isBridge)
 {
     const int8u Num_4x4_Blocks_Wide[BLOCK_SIZES] = {
         1, 1, 2, 2, 2, 4, 4, 4, 8, 8, 8,
@@ -1580,7 +2147,7 @@ void File_Av2::tile_params(int16u frameWidth, int16u frameHeight, int8u uniformS
     auto sbCols = (miCols + sb4x4 - 1) >> sbShift;
     auto sbRows = (miRows + sb4x4 - 1) >> sbShift;
     int maxTileWidthSb{}, maxTileAreaSb{};
-    if (seq_level_idx != 31) {
+    if (seq_level_idx != 31 && Tile_Area_Scaling_Factor[seq_tier][seq_level_idx] != (int8u)-1) { //Level 31 (no level) or reserved level: no constraint
         maxTileWidthSb = (Tile_Width_Scaling_Factor[seq_tier][seq_level_idx] * MAX_TILE_WIDTH) >> (sbShift + 4);
         maxTileAreaSb = (Tile_Area_Scaling_Factor[seq_tier][seq_level_idx] * MAX_TILE_AREA) >> (2 * (sbShift + 2) + 2);
     }
@@ -1625,7 +2192,7 @@ void File_Av2::tile_params(int16u frameWidth, int16u frameHeight, int8u uniformS
     else {
         auto widestTileSb = 1;
         auto startSb = 0;
-        for (int i = 0; startSb < sbCols; ++i) {
+        while (startSb < sbCols) {
             auto maxWidth = std::min(sbCols - startSb, maxTileWidthSb);
             int64u width_in_sbs_minus_1;
             Get_ns(maxWidth, width_in_sbs_minus_1,              "width_in_sbs_minus_1");
@@ -1634,7 +2201,7 @@ void File_Av2::tile_params(int16u frameWidth, int16u frameHeight, int8u uniformS
             startSb += sizeSb;
         }
         startSb = 0;
-        for (int i = 0; startSb < sbRows; ++i) {
+        while (startSb < sbRows) {
             auto maxTileHeightSb = std::max(maxTileAreaSb / widestTileSb, 1);
             auto maxHeight = std::min(sbRows - startSb, maxTileHeightSb);
             int64u height_in_sbs_minus_1;
@@ -1737,6 +2304,9 @@ void File_Av2::obu_end()
 //---------------------------------------------------------------------------
 void File_Av2::Get_leb128(int64u& Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info = 0;
     for (int8u i = 0; i < 8; i++)
     {
@@ -1772,8 +2342,13 @@ if (!(TOVALIDATE)) \
 
 void File_Av2::Get_uvlc(int32u& Info, const char* Name)
 {
+    Info = 0;
     int64u Info64 = 0;
-    auto remain_begin = BS->Remain();
+    #if MEDIAINFO_TRACE
+        auto remain_begin = BS->Remain();
+    #else //MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     int64u leadingZeros = 0;
     while (true) {
         INTEGRITY(BS->Remain() >= 1, "Size is wrong", BS->Offset_Get())
@@ -1809,7 +2384,11 @@ void File_Av2::Skip_uvlc(const char* Name)
 void File_Av2::Get_su(int8u n, int64s& Info, const char* Name)
 {
     Info = 0;
-    auto remain_begin = BS->Remain();
+    #if MEDIAINFO_TRACE
+        auto remain_begin = BS->Remain();
+    #else //MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     INTEGRITY(BS->Remain() >= n, "Size is wrong", BS->Offset_Get())
     Info = BS->Get4(n);
     auto signMask = 1ULL << (n - 1);
@@ -1834,7 +2413,11 @@ void File_Av2::Skip_su(int8u n, const char* Name)
 void File_Av2::Get_ns(int8u n, int64u& Info, const char* Name)
 {
     Info = 0;
-    auto remain_begin = BS->Remain();
+    #if MEDIAINFO_TRACE
+        auto remain_begin = BS->Remain();
+    #else //MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     auto w = FloorLog2(n) + 1U;
     auto m = (1U << w) - n;
     INTEGRITY(BS->Remain() >= w - 1, "Size is wrong", BS->Offset_Get())
@@ -1865,7 +2448,11 @@ void File_Av2::Skip_ns(int8u n, const char* Name)
 void File_Av2::Get_rg(int8u n, int64u& Info, const char* Name)
 {
     Info = 0;
-    auto remain_begin = BS->Remain();
+    #if MEDIAINFO_TRACE
+        auto remain_begin = BS->Remain();
+    #else //MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     for (int8u q = 0; q < 32; ++q) {
         INTEGRITY(BS->Remain() >= 1, "Size is wrong", BS->Offset_Get())
         auto rg_bit = BS->GetB();

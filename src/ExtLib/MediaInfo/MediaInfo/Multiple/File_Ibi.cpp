@@ -67,7 +67,7 @@ File_Ibi::~File_Ibi()
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_IBIUSAGE
-const Ztring &File_Ibi::Get (stream_t /*StreamKind*/, size_t /*StreamNumber*/, const Ztring &Parameter, info_t /*KindOfInfo*/, info_t /*KindOfSearch*/)
+Ztring File_Ibi::Get (stream_t /*StreamKind*/, size_t /*StreamNumber*/, const Ztring &Parameter, info_t /*KindOfInfo*/, info_t /*KindOfSearch*/)
 {
     ibi::streams::iterator IbiStream_Temp=Ibi->Streams.begin(); //TODO: management of multiple streams
     if (IbiStream_Temp!=Ibi->Streams.end() && !IbiStream_Temp->second->Infos.empty())
@@ -269,6 +269,7 @@ void File_Ibi::Data_Parse()
             ATOM(SourceInfo_SourceSize)
         ATOM_END_MK
     ATOM(InformData)
+    ATOM(Void)
     DATA_END_DEFAULT
 }
 

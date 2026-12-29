@@ -485,7 +485,7 @@ void File_Ptx::Read_Buffer_Continue()
                 {
                     sequence* Sequence=new sequence;
                     Sequence->StreamKind=Stream_Audio;
-                    Sequence->AddFileName(Directory+PathSeparator+FileNames[Pos]);
+                    Sequence->AddFileName(Directory+__T('/')+FileNames[Pos]);
                     ReferenceFiles->AddSequence(Sequence);
                 }
                 else if (!ReferenceFiles->Sequences_Size())
@@ -515,7 +515,7 @@ void File_Ptx::Read_Buffer_Continue()
                     {
                         sequence* Sequence=new sequence;
                         Sequence->StreamKind=Stream_Audio;
-                        Sequence->AddFileName(Directory+PathSeparator+FileNames[Pos]);
+                        Sequence->AddFileName(Directory+__T('/')+FileNames[Pos]);
                         ReferenceFiles->AddSequence(Sequence);
                     }
                     else if (!ReferenceFiles->Sequences_Size())
@@ -543,7 +543,7 @@ void File_Ptx::Read_Buffer_Continue()
                         {
                             sequence* Sequence=new sequence;
                             Sequence->StreamKind=Stream_Audio;
-                            Sequence->AddFileName(Directory+PathSeparator+FileNames[Pos]);
+                            Sequence->AddFileName(Directory+__T('/')+FileNames[Pos]);
                             ReferenceFiles->AddSequence(Sequence);
                             break;
                         }
@@ -562,7 +562,7 @@ void File_Ptx::Read_Buffer_Continue()
                 {
                     sequence* Sequence=new sequence;
                     Sequence->StreamKind=Stream_Audio;
-                    Sequence->AddFileName(Directory+PathSeparator+FileNames[Pos]);
+                    Sequence->AddFileName(Directory+__T('/')+FileNames[Pos]);
                     ReferenceFiles->AddSequence(Sequence);
                 }
             }
@@ -578,7 +578,7 @@ void File_Ptx::Read_Buffer_Continue()
                 {
                     sequence* Sequence=new sequence;
                     Sequence->StreamKind=Stream_Audio;
-                    Sequence->AddFileName(Directory+PathSeparator+FileNames[Pos]);
+                    Sequence->AddFileName(Directory+__T('/')+FileNames[Pos]);
                     ReferenceFiles->AddSequence(Sequence);
                 }
             }

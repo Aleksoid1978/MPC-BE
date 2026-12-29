@@ -24,9 +24,16 @@
 
 //---------------------------------------------------------------------------
 #include "ZenLib/Utils.h"
+#include <algorithm>
+#include <cstring>
+#include <map>
 #if defined(MEDIAINFO_EBUCORE_YES)
     #include "MediaInfo/Export/Export_EbuCore.h"
+    #include "MediaInfo/Export/Export_EbuCorePlus.h"
 #endif //defined(MEDIAINFO_EBUCORE_YES)
+#if defined(MEDIAINFO_EBUQC_YES)
+    #include "MediaInfo/Export/Export_EbuQc.h"
+#endif //defined(MEDIAINFO_EBUQC_YES)
 #if defined(MEDIAINFO_FIMS_YES)
     #include "MediaInfo/Export/Export_Fims.h"
 #endif //defined(MEDIAINFO_EBUCORE_YES)
@@ -51,13 +58,12 @@
 #include "MediaInfo/File__Analyze.h"
 #include "ThirdParty/base64/base64.h"
 #include "MediaInfo/OutputHelpers.h"
+#if defined(MEDIAINFO_JSON_YES) && MEDIAINFO_COMPRESS
+    #include "zlib.h"
+#endif //defined(MEDIAINFO_JSON_YES) && MEDIAINFO_COMPRESS
 
 //---------------------------------------------------------------------------
 #include <ctime>
-#if !defined(UNICODE) && !defined(_UNICODE)
-#include <codecvt>
-#include <locale>
-#endif
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -99,7 +105,7 @@ Ztring Xml_Name_Escape_0_7_78 (const Ztring &Name)
 }
 
 //---------------------------------------------------------------------------
-std::wstring ToFullWidth(const std::wstring& input)
+static std::wstring ToFullWidth(const std::wstring& input)
 {
     std::wstring result;
     for (wchar_t ch : input) {
@@ -116,9 +122,90 @@ std::wstring ToFullWidth(const std::wstring& input)
 }
 
 //---------------------------------------------------------------------------
+// Count of columns used by a character in a terminal: 2 for East Asian Wide and Fullwidth characters
+static size_t DisplayWidth(wchar_t c)
+{
+    auto ch = (unsigned long)c;
+    if (ch < 0x1100)
+        return 1;
+    if ((ch >= 0x1100 && ch <= 0x115F)    // Hangul Jamo initial consonants
+     || (ch >= 0x2E80 && ch <= 0x303E)    // CJK Radicals Supplement to CJK Symbols and Punctuation
+     || (ch >= 0x3041 && ch <= 0x33FF)    // Hiragana to CJK Compatibility
+     || (ch >= 0x3400 && ch <= 0x4DBF)    // CJK Unified Ideographs Extension A
+     || (ch >= 0x4E00 && ch <= 0x9FFF)    // CJK Unified Ideographs
+     || (ch >= 0xA000 && ch <= 0xA4CF)    // Yi
+     || (ch >= 0xAC00 && ch <= 0xD7A3)    // Hangul Syllables
+     || (ch >= 0xD800 && ch <= 0xDBFF)    // UTF-16 high surrogate: supplementary ideographs and emojis are wide
+     || (ch >= 0xF900 && ch <= 0xFAFF)    // CJK Compatibility Ideographs
+     || (ch >= 0xFE30 && ch <= 0xFE4F)    // CJK Compatibility Forms
+     || (ch >= 0xFF00 && ch <= 0xFF60)    // Fullwidth Forms
+     || (ch >= 0xFFE0 && ch <= 0xFFE6)    // Fullwidth signs
+     || (ch >= 0x1F300 && ch <= 0x1F64F)  // Emojis
+     || (ch >= 0x1F900 && ch <= 0x1F9FF)  // Emojis
+     || (ch >= 0x20000 && ch <= 0x3FFFD)) // CJK Unified Ideographs Extension B and next ones
+        return 2;
+    if (ch >= 0xDC00 && ch <= 0xDFFF)     // UTF-16 low surrogate: counted with the high surrogate
+        return 0;
+    return 1;
+}
+
+//---------------------------------------------------------------------------
+// Padding with spaces up to Size columns, characters using 2 columns are counted as 2
+static void ResizeToDisplayWidth(std::wstring& Name, size_t Size)
+{
+    size_t Width = 0;
+    size_t Pos = 0;
+    for (; Pos < Name.size(); Pos++) {
+        auto CharWidth = DisplayWidth(Name[Pos]);
+        if (Width + CharWidth > Size)
+            break;
+        Width += CharWidth;
+    }
+    Name.resize(Pos);
+    Name.append(Size - Width, L' ');
+}
+
+//---------------------------------------------------------------------------
 std::string URL_Encoded_Encode(const std::string& URL);
 extern MediaInfo_Config Config;
 extern const Char* MediaInfo_Version;
+//---------------------------------------------------------------------------
+
+//---------------------------------------------------------------------------
+// Report for the MoreInfo page: raw deflate (RFC 1951) then base64url (RFC 4648) without padding
+// Empty if the compression failed
+#if defined(MEDIAINFO_JSON_YES) && MEDIAINFO_COMPRESS
+static std::string MoreInfo_Compress(const std::string& Report)
+{
+    z_stream Stream;
+    memset(&Stream, 0, sizeof(Stream));
+    if (deflateInit2(&Stream, Z_BEST_COMPRESSION, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY)!=Z_OK)
+        return {};
+    uLong Compressed_Size=deflateBound(&Stream, (uLong)Report.size());
+    std::string Compressed(Compressed_Size, '\0');
+    Stream.next_in=(Bytef*)Report.data();
+    Stream.avail_in=(uInt)Report.size();
+    Stream.next_out=(Bytef*)&Compressed[0];
+    Stream.avail_out=(uInt)Compressed_Size;
+    int Result=deflate(&Stream, Z_FINISH);
+    Compressed.resize(Stream.total_out);
+    deflateEnd(&Stream);
+    if (Result!=Z_STREAM_END)
+        return {};
+
+    std::string ToReturn=Base64::encode(Compressed);
+    for (auto& Item : ToReturn)
+    {
+        if (Item=='+')
+            Item='-';
+        else if (Item=='/')
+            Item='_';
+    }
+    auto End=ToReturn.find_last_not_of('=');
+    ToReturn.resize(End==std::string::npos?0:(End+1));
+    return ToReturn;
+}
+#endif //defined(MEDIAINFO_JSON_YES) && MEDIAINFO_COMPRESS
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
@@ -147,19 +234,83 @@ void MediaInfo_Internal::ConvertRetourSCX(Ztring& Retour)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
+// The trace is mostly ASCII: ASCII characters are copied, each run of other bytes is converted with the usual conversion,
+// the result is the one of the usual conversion of the whole trace (stop at the first NUL, empty if the UTF-8 is invalid)
+static Ztring Trace_To_Ztring(const string& Trace)
+{
+    Ztring ToReturn;
+    const char* Data=Trace.c_str();
+    const size_t Size=Trace.size();
+    ToReturn.reserve(Size+1024); //Room for the beginning and the end of the output added around the trace, without copying the trace
+    const size_t Out_Max=0x1000;
+    Char Out[Out_Max+8]; //Converted by blocks appended to the result, which is not filled before
+    size_t Out_Size=0;
+    size_t i=0;
+    while (i<Size)
+    {
+        if (Out_Size>=Out_Max)
+        {
+            ToReturn.append(Out, Out_Size);
+            Out_Size=0;
+        }
+
+        //8 ASCII characters without NUL at once
+        if (Size-i>=8)
+        {
+            int64u Bytes;
+            std::memcpy(&Bytes, Data+i, 8);
+            if (!(Bytes&0x8080808080808080ULL) && !((Bytes-0x0101010101010101ULL)&0x8080808080808080ULL))
+            {
+                for (size_t j=0; j<8; j++)
+                    Out[Out_Size+j]=(Char)Data[i+j];
+                Out_Size+=8;
+                i+=8;
+                continue;
+            }
+        }
+
+        const int8u C=(int8u)Data[i];
+        if (C && C<0x80)
+        {
+            Out[Out_Size++]=(Char)C;
+            i++;
+            continue;
+        }
+        if (!C)
+            break;
+        size_t Run_End=i+1;
+        while (Run_End<Size && (int8u)Data[Run_End]>=0x80)
+            Run_End++;
+        Ztring Run;
+        Run.From_UTF8(Data, i, Run_End-i);
+        if (Run.empty())
+            return Ztring(); //Invalid
+        ToReturn.append(Out, Out_Size);
+        Out_Size=0;
+        ToReturn.append(Run);
+        i=Run_End;
+    }
+    ToReturn.append(Out, Out_Size);
+    return ToReturn;
+}
+#endif //MEDIAINFO_TRACE
+
+//---------------------------------------------------------------------------
 Ztring MediaInfo_Internal::Inform()
 {
     {
         CriticalSectionLocker CSL(CS);
     if (Info && Info->Status[File__Analyze::IsUpdated])
         Info->Open_Buffer_Update();
+    HumanReadable_Fill();
     }
 
     #if MEDIAINFO_TRACE
         if (MediaInfoLib::Config.Inform_Get()!=__T("MAXML") && (MediaInfoLib::Config.Trace_Level_Get() || MediaInfoLib::Config.Inform_Get()==__T("Details")))
         {
             if (!Details.empty())
-                return Ztring().From_UTF8(Details);
+                return Trace_To_Ztring(Details);
             else if (Info)
                 return Info->Details_Get();
             else
@@ -171,10 +322,9 @@ Ztring MediaInfo_Internal::Inform()
         if (Config.TimeCode_Dumps)
         {
             string Result="<media";
-            if (Config.ParseSpeed<1.0)
-                Result+=" full=\"0\"";
+            Result+=(Config.ParseSpeed<1.0 && Config.TimeCode_Dumps_IsPartial())?" full=\"0\"":" full=\"1\"";
             Ztring Options=Get(Stream_General, 0, General_CompleteName, Info_Options);
-            if (InfoOption_ShowInInform<Options.size() && Options[InfoOption_ShowInInform]==__T('Y'))
+            if (InfoOption_ShowInInform<Options.size() && Options[InfoOption_ShowInInform]==__T('Y') && !(MediaInfoLib::Config.Inform_HideEnvironment_Get() && Field_IsEnvironment(*this, Stream_General, General_CompleteName)))
             {
                 Result+=" ref=\"";
                 Result+=XML_Encode(Get(Stream_General, 0, General_CompleteName)).To_UTF8();
@@ -183,8 +333,10 @@ Ztring MediaInfo_Internal::Inform()
             Result+=" format=\"";
             Result+=XML_Encode(Get(Stream_General, 0, General_Format)).To_UTF8();
             Result+="\">\n";
-            for (const auto& TimeCode_Dump : *Config.TimeCode_Dumps)
+            for (auto& TimeCode_Dump : *Config.TimeCode_Dumps)
             {
+                if (TimeCode_Dump.second.List_Finish)
+                    TimeCode_Dump.second.List_Finish(TimeCode_Dump.second);
                 Result+="  <timecode_stream";
                 Result+=TimeCode_Dump.second.Attributes_First;
                 if (TimeCode_Dump.second.Attributes_First.find(" frame_rate=\"")==string::npos && Count_Get(Stream_Video)==1)
@@ -281,7 +433,13 @@ Ztring MediaInfo_Internal::Inform()
         if (MediaInfoLib::Config.Inform_Get()==__T("EBUCore_JSON"))
             return Export_EbuCore().Transform(*this, Export_EbuCore::version(Export_EbuCore::Version_Max-1), (Export_EbuCore::acquisitiondataoutputmode)MediaInfoLib::Config.AcquisitionDataOutputMode_Get(),
             Export_EbuCore::Format_JSON, MediaInfoLib::Config.ExternalMetadata_Get(), MediaInfoLib::Config.ExternalMetaDataConfig_Get());
+        if (Export_EbuCorePlus_IsRequested())
+            return Export_EbuCorePlus().Transform(*this);
     #endif //defined(MEDIAINFO_EBUCORE_YES)
+    #if defined(MEDIAINFO_EBUQC_YES)
+        if (MediaInfoLib::Config.Inform_Get()==__T("EBUQC"))
+            return Export_EbuQc().Transform(*this);
+    #endif //defined(MEDIAINFO_EBUQC_YES)
     #if defined(MEDIAINFO_EBUCORE_YES)
         if (MediaInfoLib::Config.Inform_Get()==__T("FIMS_1.1"))
             return Export_Fims().Transform(*this, Export_Fims::Version_1_1);
@@ -468,7 +626,9 @@ Ztring MediaInfo_Internal::Inform()
     bool XML_0_7_78_MA=false;
     bool XML_0_7_78_MI=false;
     bool JSON=false;
+    #if defined(MEDIAINFO_XML_YES) || defined(MEDIAINFO_JSON_YES)
     bool Conformance_JSON=false;
+    #endif //defined(MEDIAINFO_XML_YES) || defined(MEDIAINFO_JSON_YES)
     bool CSV=false;
     #if defined(MEDIAINFO_HTML_YES)
     if (MediaInfoLib::Config.Inform_Get()==__T("HTML"))
@@ -530,7 +690,13 @@ Ztring MediaInfo_Internal::Inform()
             "        max-width: 90vw;\n"
             "        max-height: 90vh;\n"
             "        cursor: pointer;\n"
-            "      }\n"
+            "      }\n");
+    #if defined(MEDIAINFO_EBUQC_YES)
+    if (HTML && MediaInfoLib::Config.Conformance_EbuQcCards_Get())
+        Retour+=Ztring().From_UTF8(Export_EbuQc::Html_Style());
+    #endif //defined(MEDIAINFO_EBUQC_YES)
+    if (HTML)
+        Retour+=__T(
             "    </style>\n"
             "  </head>\n"
             "  <body>\n");
@@ -539,7 +705,7 @@ Ztring MediaInfo_Internal::Inform()
     {
         Node_Main=new Node("media");
         Ztring Options=Get(Stream_General, 0, General_CompleteName, Info_Options);
-        if (InfoOption_ShowInInform<Options.size() && Options[InfoOption_ShowInInform]==__T('Y') && !Conformance_JSON)
+        if (InfoOption_ShowInInform<Options.size() && Options[InfoOption_ShowInInform]==__T('Y') && !Conformance_JSON && !(MediaInfoLib::Config.Inform_HideEnvironment_Get() && Field_IsEnvironment(*this, Stream_General, General_CompleteName)))
             Node_Main->Add_Attribute("ref", Get(Stream_General, 0, General_CompleteName));
         if (Info && !Info->ParserName.empty())
             Node_Main->Add_Attribute("parser", Info->ParserName);
@@ -592,11 +758,8 @@ Ztring MediaInfo_Internal::Inform()
             {
                 Ztring A=Get((stream_t)StreamKind, StreamPos, __T("StreamKind"));
 
-                if (!Conformance_JSON)
-                {
-                    Node_Current->Add_Attribute("type", A);
-                    if (!B.empty()) Node_Current->Add_Attribute("typeorder", B);
-                }
+                Node_Current->Add_Attribute("type", A); // Also in the conformance report, the item of a message depends on the kind of the track
+                if (!B.empty() && !Conformance_JSON) Node_Current->Add_Attribute("typeorder", B);
                 Node* Track=new Node();
                 Track->RawContent=Inform((stream_t)StreamKind, StreamPos, false).To_UTF8();
                 Node_Current->Childs.push_back(Track);
@@ -634,7 +797,7 @@ Ztring MediaInfo_Internal::Inform()
         Retour += __T("  </body>\n</html>\n");
     }
 
-    if (!CSV && !HTML && !XML && !XML_0_7_78_MA && !XML_0_7_78_MI && !JSON)
+    if (!CSV && !HTML && !XML && !XML_0_7_78_MA && !XML_0_7_78_MI && !JSON && !MediaInfoLib::Config.Inform_HideEnvironment_Get())
     {
         if (MediaInfoLib::Config.Inform_Version_Get())
         {
@@ -681,14 +844,17 @@ Ztring MediaInfo_Internal::Inform()
             Retour+=__T('{');
             if (!Conformance_JSON)
                 Retour+=__T('\n');
-            Node Node_Version("creatingLibrary");
-            Node_Version.Add_Child("name", Ztring("MediaInfoLib"));
-            Node_Version.Add_Child("version", Ztring(MediaInfo_Version).SubString(__T(" - v"), Ztring()));
-            if (!Conformance_JSON)
-                Node_Version.Add_Child("url", Ztring(__T("http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/MediaInfo")));
-            Retour+=Ztring().From_UTF8(To_JSON(Node_Version, 0, false, false, false))+__T(',');
-            if (!Conformance_JSON)
-                Retour+=__T('\n');
+            if (!MediaInfoLib::Config.Inform_HideEnvironment_Get())
+            {
+                Node Node_Version("creatingLibrary");
+                Node_Version.Add_Child("name", Ztring("MediaInfoLib"));
+                Node_Version.Add_Child("version", Ztring(MediaInfo_Version).SubString(__T(" - v"), Ztring()));
+                if (!Conformance_JSON)
+                    Node_Version.Add_Child("url", Ztring(__T("http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/MediaInfo")));
+                Retour+=Ztring().From_UTF8(To_JSON(Node_Version, 0, false, false, false))+__T(',');
+                if (!Conformance_JSON)
+                    Retour+=__T('\n');
+            }
 
             Retour+=Ztring().From_UTF8(To_JSON(*Node_Main, 0, false, false, false));
             if (!Conformance_JSON)
@@ -711,7 +877,7 @@ Ztring MediaInfo_Internal::Inform()
             {
                 Retour+=__T("<MediaTrace xmlns=\"http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/mediatrace\" version=\"0.1\">\n");
                 if (!Details.empty())
-                    Retour+=Ztring().From_UTF8(Details);
+                    Retour+=Trace_To_Ztring(Details);
                 else if (Info)
                     Retour+=Info->Details_Get();
                 Retour+=__T("\n");
@@ -722,7 +888,17 @@ Ztring MediaInfo_Internal::Inform()
 
     #if defined(MEDIAINFO_JSON_YES)
     if (MediaInfoLib::Config.Inform_Get()==__T("JSON_URL") || MediaInfoLib::Config.Inform_Get()==__T("Conformance_JSON"))
-        Retour.From_UTF8("https://mediaarea.net/MoreInfo?mi="+URL_Encoded_Encode(Retour.To_UTF8()));
+    {
+        // Fragment form: not sent to the server by the browser, the page posts it, so no URL length limit
+        std::string Report=Retour.To_UTF8();
+        #if MEDIAINFO_COMPRESS
+        std::string Report_Compressed=MoreInfo_Compress(Report);
+        if (!Report_Compressed.empty())
+            Retour.From_UTF8("https://mediaarea.net/MoreInfo#miz="+Report_Compressed);
+        else
+        #endif //MEDIAINFO_COMPRESS
+            Retour.From_UTF8("https://mediaarea.net/MoreInfo#mi="+URL_Encoded_Encode(Report));
+    }
     #endif //defined(MEDIAINFO_JSON_YES)
 
     return Retour;
@@ -776,13 +952,14 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
     if (StreamKind>=Stream_Max || StreamPos>=Stream[StreamKind].size())
         return Ztring();
 
-    if (MediaInfoLib::Config.Inform_Get(__T("General")).empty()
+    if (Inform_InCustomTemplate
+     || (MediaInfoLib::Config.Inform_Get(__T("General")).empty()
      && MediaInfoLib::Config.Inform_Get(__T("Video")).empty()
      && MediaInfoLib::Config.Inform_Get(__T("Audio")).empty()
      && MediaInfoLib::Config.Inform_Get(__T("Text")).empty()
      && MediaInfoLib::Config.Inform_Get(__T("Other")).empty()
      && MediaInfoLib::Config.Inform_Get(__T("Image")).empty()
-     && MediaInfoLib::Config.Inform_Get(__T("Menu")).empty())
+     && MediaInfoLib::Config.Inform_Get(__T("Menu")).empty()))
     {
         Ztring Retour;
         #if defined(MEDIAINFO_XML_YES) || defined(MEDIAINFO_JSON_YES)
@@ -794,6 +971,9 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
 
         #if defined(MEDIAINFO_HTML_YES)
         bool HTML=MediaInfoLib::Config.Inform_Get()==__T("HTML")?true:false;
+        #if defined(MEDIAINFO_EBUQC_YES)
+        const bool EbuQcCards=HTML && MediaInfoLib::Config.Conformance_EbuQcCards_Get();
+        #endif //defined(MEDIAINFO_EBUQC_YES)
         #endif //defined(MEDIAINFO_HTML_YES)
         #if defined(MEDIAINFO_XML_YES)
         XML=MediaInfoLib::Config.Inform_Get()==__T("OLDXML")?true:false;
@@ -836,15 +1016,20 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
         std::vector<Node*>* Fields_Current=&Fields;
         std::vector<Node*>* Extra=NULL;
         std::vector<nested> Nested;
+        std::map<std::pair<std::vector<Node*>*, std::string>, std::vector<Node*> > Nested_Elements;
         bool ExpandSub=Config.File_ExpandSubs_Get();
         if ((XML_0_7_78 || JSON) && ExpandSub)
             Config.File_ExpandSubs_Set(false);
         #endif //MEDIAINFO_XML_YES || MEDIAINFO_JSON_YES
 
+        bool HideEnvironment=MediaInfoLib::Config.Inform_HideEnvironment_Get();
+
         size_t Size = Count_Get(StreamKind, StreamPos);
         for (size_t Champ_Pos=0; Champ_Pos<Size; Champ_Pos++)
         {
             //Pour chaque champ
+            if (HideEnvironment && Field_IsEnvironment(*this, StreamKind, Champ_Pos))
+                continue;
             //Ztring A=Get((stream_t)4, 2, 0, Info_Measure_Text); // TODO Bug sinon? voir Ztring
             Ztring A=Get((stream_t)StreamKind, StreamPos, Champ_Pos, Info_Measure_Text); // TODO Bug sinon? voir Ztring
             bool Shouldshow=false;
@@ -940,15 +1125,37 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
                         if (Space!=(size_t)-1)
                             SubName.erase(0, Space+1);
                         size_t NumbersPos=SubName.find_last_not_of("0123456789");
+                        size_t Number=(size_t)-1;
                         if (NumbersPos!=(size_t)-1)
+                        {
+                            if ((XML_0_7_78 || JSON) && NumbersPos+1<SubName.size() && SubName.size()-NumbersPos<=6)
+                                Number=Ztring().From_UTF8(SubName.substr(NumbersPos+1)).To_int32u();
                             SubName.resize(NumbersPos+1);
+                        }
                         if (XML_0_7_78 || JSON)
                             SubName=Xml_Name_Escape_0_7_78(Ztring().From_UTF8(SubName)).To_UTF8();
                         else
                             SubName=Xml_Name_Escape(Ztring().From_UTF8(SubName)).To_UTF8();
                         bool IsArray=NumbersPos!=(size_t)-1;
-                        Node* Node_Sub=new Node(SubName.c_str(), IsArray);
-                        Fields_Current->push_back(Node_Sub);
+                        //Elements of the same name in the order of their number, an empty element for each missing number, so the position gives the number (messages of the same name, e.g. about all the elements, are not counted)
+                        std::vector<Node*>& Elements=Nested_Elements[std::make_pair(Fields_Current, SubName)];
+                        Node* Node_Sub=NULL;
+                        if (Number!=(size_t)-1)
+                        {
+                            if (Number<Elements.size() && Elements[Number]->Childs.empty())
+                                Node_Sub=Elements[Number];
+                            while (Elements.size()<Number)
+                            {
+                                Fields_Current->push_back(new Node(SubName.c_str(), IsArray));
+                                Elements.push_back(Fields_Current->back());
+                            }
+                        }
+                        if (!Node_Sub)
+                        {
+                            Node_Sub=new Node(SubName.c_str(), IsArray);
+                            Fields_Current->push_back(Node_Sub);
+                            Elements.push_back(Node_Sub);
+                        }
                         Nested.resize(Nested.size()+1);
                         nested& LastNested=Nested[Nested.size()-1];
                         LastNested.Name=Nom;
@@ -964,23 +1171,39 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
                 if (Text)
                 #endif //defined(MEDIAINFO_TEXT_YES) && (defined(MEDIAINFO_HTML_YES) || defined(MEDIAINFO_XML_YES) || defined(MEDIAINFO_JSON_YES) || defined(MEDIAINFO_CSV_YES))
                 {
-                     int8u Nom_Size=MediaInfoLib::Config.Language_Get(__T("  Config_Text_ColumnSize")).To_int8u();
-                     if (Nom_Size==0)
+                    int8u Nom_Size=MediaInfoLib::Config.Language_Get(__T("  Config_Text_ColumnSize")).To_int8u();
+                    if (Nom_Size==0)
                         Nom_Size=32; //Default
-                     Ztring lang = MediaInfoLib::Config.Language_Get(__T("  Language_ISO639"));
-                     if (!lang.compare(__T("ja")) || !lang.compare(__T("ko")) || !lang.compare(__T("zh-CN")) || !lang.compare(__T("zh-HK")) || !lang.compare(__T("zh-TW")))
-                     {
+                    Ztring lang = MediaInfoLib::Config.Language_Get(__T("  Language_ISO639"));
+                    if (!lang.compare(__T("ja")) || !lang.compare(__T("ko")) || !lang.compare(__T("zh-CN")) || !lang.compare(__T("zh-HK")) || !lang.compare(__T("zh-TW")))
+                    {
+                        //Align Japanese, Korean and Chinese characters with ASCII characters
                         #if !defined(UNICODE) && !defined(_UNICODE)
-                        std::wstring_convert<std::codecvt_utf8<wchar_t>> Converter;
-                        std::wstring Nom_Wide=Converter.from_bytes(Nom);
-                        Nom_Wide.resize(Nom_Size, ' ');
-                        Nom=Ztring().From_Unicode(ToFullWidth(Nom_Wide)); //Align Japanese, Korean and Chinese characters with ASCII characters
+                        std::wstring Nom_Wide=Nom.To_Unicode();
                         #else
-                        Nom.resize(Nom_Size, ' ');
-                        Nom=ToFullWidth(Nom); //Align Japanese, Korean and Chinese characters with ASCII characters
+                        std::wstring& Nom_Wide=Nom;
                         #endif
-                     }
-                     else
+                        if (MediaInfoLib::Config.Inform_HalfWidth_Get())
+                            ResizeToDisplayWidth(Nom_Wide, Nom_Size); //Shorter and can be copied, aligned with a font having CJK characters twice as wide as the others (terminals)
+                        else
+                        {
+                            //All characters in full width, aligned whatever is the font
+                            Nom_Wide.resize(Nom_Size, ' ');
+                            Nom_Wide=ToFullWidth(Nom_Wide);
+                        }
+                        #if !defined(UNICODE) && !defined(_UNICODE)
+                        Nom.From_Unicode(Nom_Wide);
+                        #endif
+                    }
+                    #if !defined(UNICODE) && !defined(_UNICODE)
+                    else if (std::find_if(Nom.begin(), Nom.end(), [](char c) { return (unsigned char)c>=0x80; })!=Nom.end())
+                    {
+                        std::wstring Nom_Wide=Nom.To_Unicode(); //Size in characters as with Unicode, not in bytes
+                        Nom_Wide.resize(Nom_Size, ' ');
+                        Nom.From_Unicode(Nom_Wide);
+                    }
+                    #endif
+                    else
                         Nom.resize(Nom_Size, ' ');
                 }
                 Ztring Valeur=Get((stream_t)StreamKind, StreamPos, Champ_Pos, Info_Text);
@@ -1027,7 +1250,15 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
                     Valeur.FindAndReplace(__T("<"), __T("&lt;"), 0, Ztring_Recursive);
                     Valeur.FindAndReplace(__T(">"), __T("&gt;"), 0, Ztring_Recursive);
                     Valeur.FindAndReplace(__T("  "), __T(" &nbsp;"), 0, Ztring_Recursive);
-                    Retour+=Valeur;
+                    #if defined(MEDIAINFO_EBUQC_YES)
+                    Ztring Cards;
+                    if (EbuQcCards)
+                        Cards=Export_EbuQc::Html_Cards(*this, StreamKind, StreamPos, Champ_Pos);
+                    if (!Cards.empty())
+                        Retour+=__T("\n          <div class=\"EbuQc\">\n            <div>")+Valeur+__T("</div>\n")+Cards+__T("          </div>\n        ");
+                    else
+                    #endif //defined(MEDIAINFO_EBUQC_YES)
+                        Retour+=Valeur;
                     Retour+=__T("</td>\n      </tr>");
 
                     #if MEDIAINFO_ADVANCED
@@ -1088,6 +1319,63 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
                             Valeur.erase(SlashPos);
                     }
 
+                    #if MEDIAINFO_CONFORMANCE
+                    std::vector<conformance::data> ConformanceDatas;
+                    const auto Champ_Pos_More=Champ_Pos-MediaInfoLib::Config.Info_Get(StreamKind).size();
+                    if (MediaInfoLib::Config.Conformance_Structured_Get() && Champ_Pos>=MediaInfoLib::Config.Info_Get(StreamKind).size() && Champ_Pos_More<Stream_More[StreamKind][StreamPos].size())
+                    {
+                        const auto& Line=Stream_More[StreamKind][StreamPos][Champ_Pos_More];
+                        if (Line.size()>Info_Max)
+                            ConformanceDatas=conformance::Data_Parse(Line[Info_Max].To_UTF8());
+                    }
+                    if (!ConformanceDatas.empty())
+                    {
+                        //Structured conformance message: identifier, text, arguments, context and locations
+                        for (const auto& Data : ConformanceDatas)
+                        {
+                            auto Node_Current=new Node(Nom.To_UTF8(), string(), true);
+                            Node_Current->Add_Child("id", Data.Name);
+                            Node_Current->Add_Child("text", Data.Text);
+                            if (!Data.Actual.empty())
+                                Node_Current->Add_Child("actual", Data.Actual);
+                            if (!Data.Expected.empty())
+                                Node_Current->Add_Child("expected", Data.Expected);
+                            if (!Data.Args.empty())
+                            {
+                                auto Node_Args=Node_Current->Add_Child("args");
+                                for (const auto& Arg : Data.Args)
+                                    Node_Args->Add_Child(Arg.first, Arg.second);
+                            }
+                            if (!Data.AdditionalConstraint.empty())
+                                Node_Current->Add_Child("additional_constraint", Data.AdditionalConstraint);
+                            if (!Data.StreamID.empty())
+                                Node_Current->Add_Child("stream_id", Data.StreamID);
+                            for (const auto& Location : Data.Locations)
+                            {
+                                auto Node_Location=Node_Current->Add_Child("location", true);
+                                if (Location.IsConfiguration)
+                                    Node_Location->Add_Child("configuration", string("Yes"));
+                                const auto Add=[&](const char* Name, const string& Value)
+                                {
+                                    if (!Value.empty())
+                                        Node_Location->Add_Child(Name, Value);
+                                };
+                                Add("frame", Location.Frame);
+                                Add("frame_last", Location.Frame_Last);
+                                Add("subframe", Location.SubFrame);
+                                Add("subframe_last", Location.SubFrame_Last);
+                                Add("time", Location.Time);
+                                Add("time_last", Location.Time_Last);
+                                Add("offset", Location.Offset);
+                                Add("offset_last", Location.Offset_Last);
+                            }
+                            if (Data.Locations_More)
+                                Node_Current->Add_Child("location_more", string("Yes"));
+                            Fields_Current->push_back(Node_Current);
+                        }
+                    }
+                    else
+                    #endif //MEDIAINFO_CONFORMANCE
                     if (IsXmlAttributeConformance)
                     {
                         auto Valeur_Parenthesis_Begin = Valeur.find(__T(" ("));
@@ -1245,6 +1533,7 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
     }
 
     Ztring Retour=MediaInfoLib::Config.Inform_Get(Get(StreamKind, 0, __T("StreamKind"), Info_Text));
+    Inform_InCustomTemplate=true;
 
     //Special characters
     Retour.FindAndReplace(__T("\\\\"), __T("|SC1|"), 0, Ztring_Recursive);
@@ -1260,11 +1549,13 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
     while (Retour.find(__T('$'), PosX)!=(size_t)-1)
     {
         PosX=Retour.find(__T('$'), PosX);
-        if (Retour.size()>PosX+2 && !(Retour(PosX+1)==__T('i') && Retour(PosX+2)==__T('f') && Retour(PosX+3)==__T('('))) //To keep out "%" without any signification, or "$if(..."
+        size_t PosX_End=Retour.find(__T('$'), PosX+1);
+        if (Retour.size()>PosX+2 && !(Retour(PosX+1)==__T('i') && Retour(PosX+2)==__T('f') && Retour(PosX+3)==__T('(')) //To keep out "%" without any signification, or "$if(..."
+         && PosX_End!=(size_t)-1)
         {
-            Ztring ARemplacer=Ztring(__T("$")+Retour.SubString(__T("$"), __T("$"), PosX))+__T("$");
-            Ztring RemplacerPar=MediaInfoLib::Config.Language_Get(Retour.SubString(__T("$"), __T("$"), PosX)); //TODO : case sensitive
-            Retour.FindAndReplace(ARemplacer, RemplacerPar);
+            Ztring RemplacerPar=MediaInfoLib::Config.Language_Get(Retour.substr(PosX+1, PosX_End-PosX-1)); //TODO : case sensitive
+            Retour.replace(PosX, PosX_End+1-PosX, RemplacerPar);
+            PosX+=RemplacerPar.size();
         }
         else if (PosX == (size_t)-1)
             break;
@@ -1283,7 +1574,7 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
         Elements(0)=Elements(0).SubString(__T("%"), __T("%"));
 
         //Test if there is something to replace
-        size_t Pos=MediaInfoLib::Config.Info_Get(StreamKind).Find(Elements(0));
+        size_t Pos=MediaInfoLib::Config.Info_Find(StreamKind, Elements(0));
         if (Pos!=std::string::npos)
         {
             if (Get(StreamKind, StreamPos, Pos).size()>0)
@@ -1300,9 +1591,14 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
         }
 
         //Replace
-        while (Elements(Elements_Index).SubString(__T("%"), __T("%")).size()>0)
+        Ztring& Element=Elements(Elements_Index);
+        size_t Element_Pos=0;
+        for (;;)
         {
-            Ztring ToReplace=Elements(Elements_Index).SubString(__T("%"), __T("%"));
+            Element_Pos=Element.find(__T('%'), Element_Pos);
+            Ztring ToReplace=Element.SubString(__T("%"), __T("%"), Element_Pos);
+            if (ToReplace.empty())
+                break;
             Ztring ReplacedBy=Get(StreamKind, StreamPos, ToReplace);
             ReplacedBy.FindAndReplace(__T("\\"), __T("|SC1|"), 0, Ztring_Recursive);
             ReplacedBy.FindAndReplace(__T("["), __T("|SC2|"), 0, Ztring_Recursive);
@@ -1311,34 +1607,38 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
             ReplacedBy.FindAndReplace(__T(";"), __T("|SC5|"), 0, Ztring_Recursive);
             ReplacedBy.FindAndReplace(__T("("), __T("|SC6|"), 0, Ztring_Recursive);
             ReplacedBy.FindAndReplace(__T(")"), __T("|SC7|"), 0, Ztring_Recursive);
-            ToReplace=Ztring(__T("%"))+ToReplace+Ztring(__T("%"));
-            Elements(Elements_Index).FindAndReplace(ToReplace, ReplacedBy);
+            Element.replace(Element_Pos, ToReplace.size()+2, ReplacedBy);
+            Element_Pos+=ReplacedBy.size();
         }
 
         Ztring ToReplace=Ztring(__T("$if("))+Retour.SubString(__T("$if("), __T(")"), Position)+__T(")");
-        Retour.FindAndReplace(ToReplace, Elements(Elements_Index));
+        Retour.FindAndReplace(ToReplace, Element);
         Position=Retour.find(__T("$if("));
     }
 
     //Gestion []
-    while (!Retour.SubString(__T("["), __T("]")).empty())
+    size_t Crochets_Pos=0;
+    for (;;)
     {
-        Ztring Crochets=Retour.SubString(__T("["), __T("]"));
+        Crochets_Pos=Retour.find(__T('['), Crochets_Pos);
+        if (Crochets_Pos==(size_t)-1)
+            break;
+        size_t Crochets_End=Retour.find(__T(']'), Crochets_Pos+1);
+        if (Crochets_End==(size_t)-1 || Crochets_End==Crochets_Pos+1)
+            break;
+        Ztring Crochets=Retour.substr(Crochets_Pos+1, Crochets_End-Crochets_Pos-1);
         Ztring ValueToFind=Crochets.SubString(__T("%"), __T("%"));
-        Ztring ARemplacer=Ztring(__T("[")+Crochets+__T("]"));
+        Ztring ATraiter;
+        Ztring RemplacerPar= Get(StreamKind, StreamPos, ValueToFind);
+        if (!RemplacerPar.empty())
         {
-            Ztring RemplacerPar= Get(StreamKind, StreamPos, ValueToFind);
-            if (RemplacerPar.empty())
-                Retour.FindAndReplace(ARemplacer, Ztring());
-            else
-            {
-                //Formate l'interieur
-                Ztring ATraiter=Crochets;
-                Ztring Crochets_ARemplacer=__T("%")+ValueToFind+__T("%");
-                ATraiter.FindAndReplace(Crochets_ARemplacer, RemplacerPar);
-                Retour.FindAndReplace(ARemplacer, ATraiter);
-            }
+            //Formate l'interieur
+            ATraiter=Crochets;
+            Ztring Crochets_ARemplacer=__T("%")+ValueToFind+__T("%");
+            ATraiter.FindAndReplace(Crochets_ARemplacer, RemplacerPar);
         }
+        Retour.replace(Crochets_Pos, Crochets_End+1-Crochets_Pos, ATraiter);
+        Crochets_Pos+=ATraiter.size();
     }
 
     //Gestion %xxx%
@@ -1346,16 +1646,18 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
     while (Retour.find(__T('%'), PosX)!=(size_t)-1)
     {
         PosX=Retour.find(__T('%'), PosX);
+        Ztring ToReplace;
         if (Retour.size() > PosX + 2
          && ((Retour[PosX + 1] >= __T('a') && Retour[PosX + 1] <= __T('z'))
-          || (Retour[PosX + 1] >= __T('A') && Retour[PosX + 1] <= __T('Z')))) //To keep out "%" without any signification
+          || (Retour[PosX + 1] >= __T('A') && Retour[PosX + 1] <= __T('Z'))) //To keep out "%" without any signification
+         && !(ToReplace=Retour.SubString(__T("%"), __T("%"), PosX)).empty())
         {
-            Ztring ARemplacer = Ztring(__T("%") + Retour.SubString(__T("%"), __T("%"), PosX)) + __T("%");
-            Ztring RemplacerPar = Get(StreamKind, StreamPos, Retour.SubString(__T("%"), __T("%"), PosX));
+            Ztring RemplacerPar = Get(StreamKind, StreamPos, ToReplace);
             RemplacerPar.FindAndReplace(__T("\\"), __T("|SC1|"), 0, Ztring_Recursive);
             RemplacerPar.FindAndReplace(__T("),"), __T("|SC9|"), 0, Ztring_Recursive);
             RemplacerPar.FindAndReplace(__T(")"), __T("|SC8|"), 0, Ztring_Recursive);
-            Retour.FindAndReplace(ARemplacer, RemplacerPar);
+            Retour.replace(PosX, ToReplace.size()+2, RemplacerPar);
+            PosX+=RemplacerPar.size();
         }
         else if (PosX == (size_t)-1)
             break;
@@ -1372,6 +1674,7 @@ Ztring MediaInfo_Internal::Inform (stream_t StreamKind, size_t StreamPos, bool I
         ConvertRetourSCX(Retour);
     }
 
+    Inform_InCustomTemplate=false;
     return Retour;
 }
 #endif //defined(MEDIAINFO_TEXT_YES) || defined(MEDIAINFO_HTML_YES) || defined(MEDIAINFO_XML_YES) || defined(MEDIAINFO_CSV_YES) || defined(MEDIAINFO_CUSTOM_YES)
@@ -1464,7 +1767,7 @@ size_t Xml_Content_Escape_MustEscape(const Ztring &Content)
             case __T('>') :
                             return Pos;
             default      :
-                            if (Content[Pos]>=0x0 && Content[Pos]<0x20)
+                            if ((int32u)Content[Pos]<0x20)
                                 return Pos;
         }
     }
@@ -1476,45 +1779,38 @@ size_t Xml_Content_Escape_MustEscape(const Ztring &Content)
 Ztring &MediaInfo_Internal::Xml_Content_Escape_Modifying (Ztring &Content, size_t &Modified)
 {
     size_t Pos=Xml_Content_Escape_MustEscape(Content);
-    Ztring Content_Save=Content;
     Modified=0;
     if (Pos>=Content.size())
         return Content;
 
+    Ztring ToReturn;
+    ToReturn.reserve(Content.size());
+    size_t Copied=0; //Appended by chunks, an insert per escaped character is quadratic with long content
     for (; Pos<Content.size(); Pos++)
     {
+        const Char* Entity;
         switch (Content[Pos])
         {
             case __T('\"'):
-                            Content[Pos]=__T('&');
-                            Content.insert(Pos+1, __T("quot;"));
-                            Pos+=5;
+                            Entity=__T("&quot;");
                             break;
             case __T('&'):
-                            Content[Pos]=__T('&');
-                            Content.insert(Pos+1, __T("amp;"));
-                            Pos+=4;
+                            Entity=__T("&amp;");
                             break;
             case __T('\''):
-                            Content[Pos]=__T('&');
-                            Content.insert(Pos+1, __T("apos;"));
-                            Pos+=5;
+                            Entity=__T("&apos;");
                             break;
             case __T('<'):
-                            Content[Pos]=__T('&');
-                            Content.insert(Pos+1, __T("lt;"));
-                            Pos+=3;
+                            Entity=__T("&lt;");
                             break;
             case __T('>'):
-                            Content[Pos]=__T('&');
-                            Content.insert(Pos+1, __T("gt;"));
-                            Pos+=3;
+                            Entity=__T("&gt;");
                             break;
             case __T('\r'):
             case __T('\n'):
-                            break;
+                            continue;
             default:
-                        if (Content[Pos]>=0x0 && Content[Pos]<0x20)
+                        if ((int32u)Content[Pos]<0x20)
                         {
                             /* Is still invalid XML
                             Ztring Character=__T("#x")+Ztring::ToZtring(Content[Pos]/16, 16)+Ztring::ToZtring(Content[Pos]%16, 16)+__T(";");
@@ -1522,14 +1818,20 @@ Ztring &MediaInfo_Internal::Xml_Content_Escape_Modifying (Ztring &Content, size_
                             Content.insert(Pos+1, Character);
                             Pos+=5;
                             */
-                            string Content_Utf8=Content_Save.To_UTF8(); //TODO: shouldn't we never convert to Unicode?
+                            string Content_Utf8=Content.To_UTF8(); //TODO: shouldn't we never convert to Unicode?
                             string Content_Base64=Base64::encode(Content_Utf8);
                             Content.From_UTF8(Content_Base64);
                             Modified=1; //Base64
-                            Pos=Content.size(); //End
+                            return Content;
                         }
+                        continue;
         }
+        ToReturn.append(Content, Copied, Pos-Copied);
+        ToReturn+=Entity;
+        Copied=Pos+1;
     }
+    ToReturn.append(Content, Copied, Content.size()-Copied);
+    Content.swap(ToReturn);
 
     return Content;
 }
@@ -1542,7 +1844,7 @@ size_t Content_MustEncode (const Ztring &Content)
     size_t Pos=0;
     size_t Size=Content.size();
     for (; Pos<Size; Pos++)
-        if (Content[Pos]>=0x0 && Content[Pos]<0x20)
+        if ((int32u)Content[Pos]<0x20)
             return Pos;
 
     return Pos;
@@ -1559,7 +1861,7 @@ Ztring &MediaInfo_Internal::Content_Encode_Modifying (Ztring &Content, size_t &M
 
     for (; Pos<Content.size(); Pos++)
     {
-        if (Content[Pos]>=0x0 && Content[Pos]<0x20)
+        if ((int32u)Content[Pos]<0x20)
         {
             string Content_Utf8=Content_Save.To_UTF8(); //TODO: shouldn't we never convert to Unicode?
             string Content_Base64=Base64::encode(Content_Utf8);

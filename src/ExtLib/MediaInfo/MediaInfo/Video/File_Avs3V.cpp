@@ -26,6 +26,38 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+#if defined(MEDIAINFO_AVS3V_YES) || defined(MEDIAINFO_MPEG4_YES)
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
+using namespace ZenLib;
+
+//---------------------------------------------------------------------------
+const char* Mpegv_matrix_coefficients(int8u matrix_coefficients);
+const char* Avs3V_matrix_coefficients(int8u matrix_coefficients)
+{
+    switch (matrix_coefficients)
+    {
+        case  8:
+        case  9: return Mpegv_matrix_coefficients(matrix_coefficients + 1);
+        case 10: return ""; // No idea about what they plan to do there
+    }
+    return Mpegv_matrix_coefficients(matrix_coefficients);
+}
+
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //...
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
 #if defined(MEDIAINFO_AVS3V_YES)
 //---------------------------------------------------------------------------
 
@@ -40,7 +72,7 @@ constexpr auto HAVE_DolbyVision_DMI = 2;
 constexpr auto HAVE_SLHDR2_DMI = 4;
 constexpr auto HAVE_HDR10plus_DMI = 8;
 
-#define Patch_Start_Code(sc)            ((sc)>=0x00 && (sc)<=0x7F)
+#define Patch_Start_Code(sc)            ((sc)<=0x7F)
 #define Patch_End_Code                  0x8F
 #define Video_Sequence_Start_Code       0xB0
 #define Video_Sequence_End_Code         0xB1
@@ -153,6 +185,7 @@ static const char* Avs3V_chroma_format[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Avs3V_extension_start_code_identifier[]=
 {
   /* 0000 */  "",
@@ -172,6 +205,7 @@ static const char* Avs3V_extension_start_code_identifier[]=
   /* 1110 */  "adaptive_intra_refresh_parameters",
   /* 1111 */  "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Avs3V_video_format[]=
@@ -208,6 +242,7 @@ static const float32 Avs3V_aspect_ratio[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Avs3V_picture_coding_type[]=
 {
     "",
@@ -215,21 +250,13 @@ static const char* Avs3V_picture_coding_type[]=
     "B",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 const char* Mpegv_colour_primaries(int8u colour_primaries);
 const char* Mpegv_transfer_characteristics(int8u transfer_characteristics);
+std::string Mpegv_colour_description(const char* Name, int64u Value);
 const char* Mpegv_matrix_coefficients(int8u matrix_coefficients);
-const char* Avs3V_matrix_coefficients(int8u matrix_coefficients)
-{
-    switch (matrix_coefficients)
-    {
-        case  8:
-        case  9: return Mpegv_matrix_coefficients(matrix_coefficients + 1);
-        case 10: return ""; // No idea about what they plan to do there
-    }
-    return Mpegv_matrix_coefficients(matrix_coefficients);
-}
 
 //***************************************************************************
 // Constructor/Destructor
@@ -274,7 +301,7 @@ void File_Avs3V::Streams_Fill()
     Fill(Stream_Video, 0, Video_Codec_Profile, Avs3V_profile(profile_id)+__T('@')+Avs3V_level(level_id));
     Fill(Stream_Video, StreamPos_Last, Video_Width, horizontal_size);
     Fill(Stream_Video, StreamPos_Last, Video_Height, vertical_size);
-    Fill(Stream_Video, 0, Video_FrameRate, Avs3V_frame_rate[frame_rate_code]/(progressive_sequence?1:2));
+    Fill(Stream_Video, 0, Video_FrameRate, Avs3V_frame_rate[frame_rate_code]);
     if (aspect_ratio==0)
         ;//Forbidden
     else if (aspect_ratio==1)
@@ -323,9 +350,9 @@ void File_Avs3V::Streams_Fill()
         break;
     }
 
-    Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_primaries(colour_primaries));
-    Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_transfer_characteristics(transfer_characteristics));
-    Fill(Stream_Video, 0, Video_matrix_coefficients, Avs3V_matrix_coefficients(matrix_coefficients));
+    Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_description(Mpegv_colour_primaries(colour_primaries), colour_primaries).c_str());
+    Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_colour_description(Mpegv_transfer_characteristics(transfer_characteristics), transfer_characteristics).c_str());
+    Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_colour_description(Avs3V_matrix_coefficients(matrix_coefficients), matrix_coefficients).c_str());
 
     // from HDR Dynamic Metadata extension
     if (DMI_Found)
@@ -493,15 +520,7 @@ bool File_Avs3V::Header_Parser_Fill_Size()
     //Look for next Sync word
     if (Buffer_Offset_Temp==0) //Buffer_Offset_Temp is not 0 if Header_Parse_Fill_Size() has already parsed first frames
         Buffer_Offset_Temp=Buffer_Offset+4;
-    while (Buffer_Offset_Temp+4<=Buffer_Size
-        && CC3(Buffer+Buffer_Offset_Temp)!=0x000001)
-    {
-        Buffer_Offset_Temp+=2;
-        while(Buffer_Offset_Temp<Buffer_Size && Buffer[Buffer_Offset_Temp]!=0x00)
-            Buffer_Offset_Temp+=2;
-        if (Buffer_Offset_Temp>=Buffer_Size || Buffer[Buffer_Offset_Temp-1]==0x00)
-            Buffer_Offset_Temp--;
-    }
+    Buffer_Offset_Temp=Search_0x000001(Buffer_Offset_Temp, 4);
 
     //Must wait more data?
     if (Buffer_Offset_Temp+4>Buffer_Size)
@@ -813,7 +832,8 @@ void File_Avs3V::video_sequence_start()
     BS_End();
 
     //Not sure, but the 3 first official files have this
-    if (Element_Size-Element_Offset)
+    //Zero stuffing bytes may follow a header not ending on a byte boundary, the stuffing bit is then in the last byte of the header
+    if (Element_Size-Element_Offset && Buffer[Buffer_Offset+(size_t)Element_Offset])
     {
         BS_Begin();
         Mark_1();
@@ -1117,7 +1137,8 @@ void File_Avs3V::extension_start()
     }
 
     //Not sure, but the 3 first official files have this
-    if (Element_Size-Element_Offset)
+    //Zero stuffing bytes may follow a header not ending on a byte boundary, the stuffing bit is then in the last byte of the header
+    if (Element_Size-Element_Offset && Buffer[Buffer_Offset+(size_t)Element_Offset])
     {
         BS_Begin();
         Mark_1();

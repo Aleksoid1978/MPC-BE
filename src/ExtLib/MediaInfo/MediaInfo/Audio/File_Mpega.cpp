@@ -4,12 +4,6 @@
  *  be found in the License.html file in the root of the source tree.
  */
 
-//+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-//
-// A good start : http://www.codeproject.com/audio/MPEGAudioInfo.asp
-//
-//+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
-
 //---------------------------------------------------------------------------
 // Pre-compilation
 #include "MediaInfo/PreComp.h"
@@ -208,6 +202,7 @@ static const char* Lame_BitRate_Mode[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Lame_Method[]=
 {
     "",
@@ -227,6 +222,7 @@ static const char* Lame_Method[]=
     "",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const int8u Mpega_Coefficient[4][4] = //Samples per Frame / 8
@@ -293,6 +289,7 @@ File_Mpega::File_Mpega()
 {
     //File__Tags_Helper
     Base=this;
+    Tags_AtStart_AreParsed=true;
 
     //Configuration
     #if MEDIAINFO_TRACE
@@ -308,6 +305,10 @@ File_Mpega::File_Mpega()
     Frame_Count_Valid=0;
     FrameIsAlwaysComplete=false;
     CalculateDelay=false;
+    #if MEDIAINFO_CONFORMANCE
+        DecoderSpecificInfo_Header=0;
+        DecoderSpecificInfo_main_data_begin_Max=(int16u)-1;
+    #endif
 
     //Temp - BitStream info
     ID=0;
@@ -338,7 +339,9 @@ File_Mpega::File_Mpega()
     Scalefac=0;
     Reservoir=0;
     LastSync_Offset=(int64u)-1;
+    LastSync_TagsSize=0;
     VBR_FileSize=0;
+    TagFrames_Duration=0;
     VBR_Frames=0;
     Reservoir_Max=0;
     Xing_Info_Found = false; 
@@ -347,6 +350,11 @@ File_Mpega::File_Mpega()
     Encoder_Padding = 0;
     BitRate=0;
     MpegPsPattern_Count=0;
+    for (size_t Level=0; Level<3; Level++)
+    {
+        Padding_Begin[Level]=0;
+        Padding_End[Level]=0;
+    }
     VBR_Frames_IsCbr=false;
 }
 
@@ -416,7 +424,7 @@ void File_Mpega::Streams_Fill()
     Fill(Stream_Audio, 0, Audio_BitRate_Nominal, BitRate_Nominal);
 
     #if MEDIAINFO_ADVANCED
-        if (!IsSub && !VBR_Frames && !VBR_FileSize && BitRate_Mode==__T("VBR") && ID<4 && sampling_frequency<4 && Retrieve_Const(Stream_Audio, 0, Audio_BitRate).empty() && Config->File_RiskyBitRateEstimation_Get())
+        if (!IsSub && !VBR_Frames && !VBR_FileSize && BitRate_Mode==__T("VBR") && ID<4 && sampling_frequency<4 && Retrieve_IsEmpty(Stream_Audio, 0, Audio_BitRate) && Config->File_RiskyBitRateEstimation_Get())
         {
             size_t Divider;
             if (ID==3 && layer==3) //MPEG 1 layer 1
@@ -446,10 +454,17 @@ void File_Mpega::Streams_Finish()
     //size_t Ch=Mpega_Channels[Channels];
     //Fill("Scalefactors", Ztring::ToZtring(Scalefac*100/(Granules*Ch*Frame_Count))+__T('%'));
 
-    if (LastSync_Offset != (int64u)-1 && File_Offset + Buffer_Size > LastSync_Offset)
+    if (LastSync_Offset != (int64u)-1 && File_Offset + Buffer_Size > LastSync_Offset + TagsSize - LastSync_TagsSize)
     {
+        if (NotZero_Offset == (int64u)-1 && !IsSub) //Bytes not tested by Synchronize(), e.g. fewer than the 8 bytes of the tags test; the buffer of a sub-parser may be the data of a previous call of its parent
+            for (size_t i = Buffer_Offset; i < Buffer_Size; i++)
+                if (Buffer[i])
+                {
+                    NotZero_Offset = File_Offset + i;
+                    break;
+                }
         Buffer_Offset = Buffer_Size;
-        SynchLost("MPEG-Audio", File_Offset + Buffer_Size - LastSync_Offset, !LastSync_Offset_AreNotZero);
+        SynchLost("MPEG-Audio", File_Offset + Buffer_Size - LastSync_Offset - (TagsSize - LastSync_TagsSize), NotZero_Offset == (int64u)-1, LastSync_Offset);
     }
 
     //VBR_FileSize calculation
@@ -459,7 +474,9 @@ void File_Mpega::Streams_Finish()
         if (LastSync_Offset!=(int64u)-1)
         {
             VBR_FileSize=LastSync_Offset;
-            VBR_FileSize-=File_BeginTagSize;
+            VBR_FileSize-=LastSync_TagsSize;
+            if (File_Size!=(int64u)-1 && File_Size>LastSync_Offset+TagsSize-LastSync_TagsSize)
+                Fill(Stream_General, 0, General_StreamSize, File_Size-(LastSync_Offset+TagsSize-LastSync_TagsSize)); //Bytes after the last frame and not in a tag, the tags helper adds the tags and the zero bytes at the beginning of the file
         }
         else
         {
@@ -467,6 +484,8 @@ void File_Mpega::Streams_Finish()
             VBR_FileSize-=File_BeginTagSize;
             VBR_FileSize-=File_EndTagSize;
         }
+        if (VBR_FileSize>File_BeginPaddingSize)
+            VBR_FileSize-=File_BeginPaddingSize; //Zero bytes at the beginning of the file, added to the general stream size by the tags helper
     }
 
     //VBR detection without header
@@ -554,17 +573,16 @@ void File_Mpega::Streams_Finish()
         //Fill(Stream_Audio, 0, Audio_Channel_s_, 6);
     }
 
-    if (FrameInfo.PTS!=(int64u)-1 && FrameInfo.PTS>PTS_Begin)
+    if (FrameInfo.PTS!=(int64u)-1 && FrameInfo.PTS>PTS_Begin && FrameInfo.PTS-PTS_Begin>TagFrames_Duration)
     {
-        auto Duration = ((float64)(FrameInfo.PTS - PTS_Begin)) / 1000000;
-        const auto& ExpectedDurationS = Retrieve_Const(Stream_Audio, 0, Audio_Duration);
+        auto Duration = ((float64)(FrameInfo.PTS - PTS_Begin - TagFrames_Duration)) / 1000000;
+        const Variant ExpectedDurationS = Retrieve_Value(Stream_Audio, 0, Audio_Duration);
         if (!ExpectedDurationS.empty()) {
             DurationIssue(float64_int64s(Duration), ExpectedDurationS.To_int64u(), false, "MPEG-Audio");
         }
         Fill(Stream_Audio, 0, Audio_Duration, Duration, 0, true);
         // Only use PTS-based frame count calculation if FrameCount is not already known 
-        // (e.g., from VBR_Frames/Info tag). Overwriting a valid VBR_Frames count with PTS 
-        // calculation causes an off-by-one error (includes the Xing/Info frame).
+        // (e.g., from VBR_Frames/Info tag).
         if (FrameCount==0 && Retrieve(Stream_Audio, 0, Audio_BitRate_Mode)==__T("CBR") && ID<4 && sampling_frequency<4)
         {
             int16u Samples;
@@ -576,7 +594,7 @@ void File_Mpega::Streams_Finish()
                 Samples=1152;
 
             float64 Frame_Duration=((float64)1)/Mpega_SamplingRate[ID][sampling_frequency]*Samples;
-            FrameCount=float64_int64s(((float64)(FrameInfo.PTS-PTS_Begin))/1000000000/Frame_Duration);
+            FrameCount=float64_int64s(((float64)(FrameInfo.PTS-PTS_Begin-TagFrames_Duration))/1000000000/Frame_Duration);
         }
     }
 
@@ -653,11 +671,11 @@ bool File_Mpega::FileHeader_Begin()
     if (Buffer_Size<8)
         return File_Size<8; //Must wait for more data
 
-    //Detecting WAV/SWF/FLV/ELF/DPG/WM/MZ/DLG files
+    //Detecting WAV/SWF/FLV/ELF/DPG/WM/MZ/DLG/Matroska/PDF files
     int32u Magic4=CC4(Buffer);
     int32u Magic3=Magic4>>8;
     int16u Magic2=Magic4>>16;
-    if (Magic4==0x52494646 || Magic3==0x465753 || Magic3==0x464C56 || Magic4==0x7F454C46 || Magic4==0x44504730 || Magic4==0x3026B275 || Magic2==0x4D5A || Magic4==0x000001BA || Magic4==0x000001B3 || Magic4==0x00000100 || CC8(Buffer+Buffer_Offset)==0x444C472056312E30LL)
+    if (Magic4==0x52494646 || Magic3==0x465753 || Magic3==0x464C56 || Magic4==0x7F454C46 || Magic4==0x44504730 || Magic4==0x3026B275 || Magic2==0x4D5A || Magic4==0x000001BA || Magic4==0x000001B3 || Magic4==0x00000100 || CC8(Buffer+Buffer_Offset)==0x444C472056312E30LL || ((!IsSub || IsFormatCandidate) && (Magic4==0x1A45DFA3 || Magic4==0x25504446)))
     {
         File__Tags_Helper::Reject("MPEG Audio");
         return false;
@@ -674,18 +692,27 @@ bool File_Mpega::FileHeader_Begin()
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+//Layer 1 bit allocation (ISO/IEC 11172-3 2.4.2.5, unchanged for the lower sampling frequencies of ISO/IEC 13818-3): the code 1111 is not allowed, the end of a run of 0xFF bytes (e.g. FF FF C0 00) is a valid Layer 1 header
+static bool Mpega_Layer1_Allocation_IsValid(const int8u* Frame, size_t Frame_Size)
+{
+    size_t Offset=(Frame[1]&0x01)?4:6; //Header, then crc_check if protection_bit is 0
+    int8u mode=Frame[3]>>6;
+    size_t Count=mode==3?32:(mode==1?32+(((Frame[3]>>4)&0x03)+1)*4:64); //Single channel; intensity stereo (2 allocations below the bound); stereo or dual channel
+    for (size_t i=0; i<Count && Offset+i/2<Frame_Size; i++)
+        if (((i&1)?(Frame[Offset+i/2]&0x0F):(Frame[Offset+i/2]>>4))==0x0F)
+            return false;
+    return true;
+}
+
+//---------------------------------------------------------------------------
 bool File_Mpega::Synchronize()
 {
-    //Tags
+    //Tags and padding
     bool Tag_Found_Begin;
-    if (!File__Tags_Helper::Synchronize(Tag_Found_Begin))
+    if (!File__Tags_Helper::Synchronize_TagsAndPadding(Tag_Found_Begin))
         return false;
     if (Tag_Found_Begin)
         return true;
-
-    //Padding
-    while (Buffer_Offset<Buffer_Size && Buffer[Buffer_Offset]==0x00)
-        Buffer_Offset++;
 
     //Synchro
     if (Buffer_Offset+3>Buffer_Size)
@@ -700,8 +727,6 @@ bool File_Mpega::Synchronize()
     }
 
     //Synchronizing
-    auto Buffer_Offset_BeforeZero = Buffer_Offset;
-    LastSync_Offset_AreNotZero = true; // In case there is a return during check
     while (Buffer_Offset+4<=Buffer_Size)
     {
         while (Buffer_Offset+4<=Buffer_Size)
@@ -714,10 +739,13 @@ bool File_Mpega::Synchronize()
 
             //Tags
             bool Tag_Found_Synchro;
+            size_t Buffer_Offset_BeforeTags=Buffer_Offset;
             if (!File__Tags_Helper::Synchronize(Tag_Found_Synchro))
                 return false;
             if (Tag_Found_Synchro)
                 return true;
+            if (Buffer_Offset!=Buffer_Offset_BeforeTags)
+                continue; //Tags were parsed, the byte after them is not tested yet
 
             //Better detect MPEG-PS
             if (Frame_Count==0
@@ -752,25 +780,43 @@ bool File_Mpega::Synchronize()
             {
                 //Testing next start, to be sure
                 size_t Size0=(Mpega_Coefficient[ID0][layer0]*Mpega_BitRate[ID0][layer0][bitrate_index0]*1000/Mpega_SamplingRate[ID0][sampling_frequency0]+(padding_bit0?1:0))*Mpega_SlotSize[layer0];
+                if (layer0==3 && !Mpega_Layer1_Allocation_IsValid(Buffer+Buffer_Offset, std::min(Size0, Buffer_Size-Buffer_Offset)))
+                {
+                    Buffer_Offset++; //False start
+                    continue;
+                }
                 if (IsSub && Buffer_Offset+Size0==Buffer_Size)
                     break;
                 if (File_Offset+Buffer_Offset+Size0!=File_Size-File_EndTagSize)
                 {
                     //Padding
-                    while (Buffer_Offset+Size0+4<=Buffer_Size && Buffer[Buffer_Offset+Size0]==0x00)
-                        Size0++;
+                    Size0=Synchronize_Padding(0, Size0, Buffer_Size-Buffer_Offset);
 
                     if (Buffer_Offset+Size0+4>Buffer_Size)
-                        return false; //Need more data
+                    {
+                        if (File_Offset+Buffer_Offset+Size0!=File_Size-File_EndTagSize)
+                            return false; //Need more data
+                        if (SingleFrame_IsEnough())
+                            break; //while(), padding up to the end of the file
+                        Buffer_Offset++; //False start
+                        continue;
+                    }
 
                     //Tags
                     bool Tag_Found0;
                     if (!File__Tags_Helper::Synchronize(Tag_Found0, Size0))
                         return false;
-                    if (Tag_Found0)
-                        return true;
-                    if (File_Offset+Buffer_Offset+Size0==File_Size-File_EndTagSize)
-                        break;
+                    if (Tag_Found0 || File_Offset+Buffer_Offset+Size0==File_Size-File_EndTagSize)
+                    {
+                        if (!SingleFrame_IsEnough())
+                        {
+                            Buffer_Offset++; //False start
+                            continue;
+                        }
+                        if (Tag_Found0)
+                            return true;
+                        break; //while(), padding up to the end tags
+                    }
 
                     //Testing
                     if ((CC2(Buffer+Buffer_Offset+Size0)&0xFFE0)!=0xFFE0 || (CC1(Buffer+Buffer_Offset+Size0+2)&0xF0)==0xF0 || (CC1(Buffer+Buffer_Offset+Size0+2)&0x0C)==0x0C)
@@ -803,7 +849,8 @@ bool File_Mpega::Synchronize()
                         int8u sampling_frequency1=(CC1(Buffer+Buffer_Offset+Size0+2)>>2)&0x03;
                         int8u padding_bit1       =(CC1(Buffer+Buffer_Offset+Size0+2)>>1)&0x01;
                         //Coherancy
-                        if (Mpega_SamplingRate[ID1][sampling_frequency1]==0 || Mpega_Coefficient[ID1][layer1]==0 || Mpega_BitRate[ID1][layer1][bitrate_index1]==0 || Mpega_SlotSize[layer1]==0)
+                        if (Mpega_SamplingRate[ID1][sampling_frequency1]==0 || Mpega_Coefficient[ID1][layer1]==0 || Mpega_BitRate[ID1][layer1][bitrate_index1]==0 || Mpega_SlotSize[layer1]==0
+                         || ID1!=ID0 || layer1!=layer0 || sampling_frequency1!=sampling_frequency0) //The version, the layer and the sampling rate are the same in the next frames
                             Buffer_Offset++; //False start
                         else
                         {
@@ -814,11 +861,14 @@ bool File_Mpega::Synchronize()
                             if (File_Offset+Buffer_Offset+Size0+Size1!=File_Size-File_EndTagSize)
                             {
                                 //Padding
-                                while (Buffer_Offset+Size0+Size1+4<=Buffer_Size && Buffer[Buffer_Offset+Size0+Size1]==0x00)
-                                    Size0++;
+                                Size0=Synchronize_Padding(1, Size0+Size1, Buffer_Size-Buffer_Offset)-Size1;
 
                                 if (Buffer_Offset+Size0+Size1+4>Buffer_Size)
-                                    return false; //Need more data
+                                {
+                                    if (File_Offset+Buffer_Offset+Size0+Size1!=File_Size-File_EndTagSize)
+                                        return false; //Need more data
+                                    break; //while(), padding up to the end of the file
+                                }
 
                                 //Tags
                                 bool Tag_Found1;
@@ -841,7 +891,8 @@ bool File_Mpega::Synchronize()
                                     int8u sampling_frequency2=(CC1(Buffer+Buffer_Offset+Size0+Size1+2)>>2)&0x03;
                                     int8u padding_bit2       =(CC1(Buffer+Buffer_Offset+Size0+Size1+2)>>1)&0x01;
                                     //Coherancy
-                                    if (Mpega_SamplingRate[ID2][sampling_frequency2]==0 || Mpega_Coefficient[ID2][layer2]==0 || Mpega_BitRate[ID2][layer2][bitrate_index2]==0 || Mpega_SlotSize[layer2]==0)
+                                    if (Mpega_SamplingRate[ID2][sampling_frequency2]==0 || Mpega_Coefficient[ID2][layer2]==0 || Mpega_BitRate[ID2][layer2][bitrate_index2]==0 || Mpega_SlotSize[layer2]==0
+                                     || ID2!=ID0 || layer2!=layer0 || sampling_frequency2!=sampling_frequency0)
                                         Buffer_Offset++; //False start
                                     else
                                     {
@@ -851,14 +902,13 @@ bool File_Mpega::Synchronize()
                                             break;
                                         if (File_Offset+Buffer_Offset+Size0+Size1+Size2!=File_Size-File_EndTagSize)
                                         {
-                                            //Padding
-                                            while (Buffer_Offset+Size0+Size1+Size2+4<=Buffer_Size && Buffer[Buffer_Offset+Size0+Size1+Size2]==0x00)
-                                                Size0++;
+                                            //Padding, with room for a frame header after it
+                                            Size0=Synchronize_Padding(2, Size0+Size1+Size2, Buffer_Size-Buffer_Offset-3)-Size1-Size2;
 
                                             if (Buffer_Offset+Size0+Size1+Size2+4>Buffer_Size)
                                             {
-                                                if (IsSub || File_Offset+Buffer_Offset+Size0+Size1+Size2<File_Size)
-                                                    break;
+                                                if (IsSub || (File_Offset+Buffer_Offset+Size0+Size1+Size2<File_Size && File_Offset+Buffer_Offset+Size0+Size1+Size2+4>File_Size) || (Config->IsFinishing && Buffer_Offset+Size0+Size1+Size2<=Buffer_Size))
+                                                    break; //while(), no room for a fourth frame header before the end of the data
                                                 return false; //Need more data
                                             }
 
@@ -872,7 +922,8 @@ bool File_Mpega::Synchronize()
                                                 break;
 
                                             //Testing
-                                            if ((CC2(Buffer+Buffer_Offset+Size0+Size1+Size2)&0xFFE0)!=0xFFE0 || (CC1(Buffer+Buffer_Offset+Size0+Size1+Size2+2)&0xF0)==0xF0 || (CC1(Buffer+Buffer_Offset+Size0+Size1+Size2+2)&0x0C)==0x0C)
+                                            if ((CC2(Buffer+Buffer_Offset+Size0+Size1+Size2)&0xFFE0)!=0xFFE0 || (CC1(Buffer+Buffer_Offset+Size0+Size1+Size2+2)&0xF0)==0xF0 || (CC1(Buffer+Buffer_Offset+Size0+Size1+Size2+2)&0x0C)==0x0C
+                                             || (CC1(Buffer+Buffer_Offset+Size0+Size1+Size2+1)&0x1E)!=(CC1(Buffer+Buffer_Offset+1)&0x1E) || (CC1(Buffer+Buffer_Offset+Size0+Size1+Size2+2)&0x0C)!=(CC1(Buffer+Buffer_Offset+2)&0x0C)) //Version and layer, sampling rate
                                                 Buffer_Offset++;
                                             else
                                                 break; //while()
@@ -887,8 +938,10 @@ bool File_Mpega::Synchronize()
                         }
                     }
                 }
-                else
+                else if (SingleFrame_IsEnough())
                     break; //while()
+                else
+                    Buffer_Offset++; //False start
             }
         }
     }
@@ -910,13 +963,57 @@ bool File_Mpega::Synchronize()
     }
 
     //Synched is OK
-    if (LastSync_Offset != (int64u)-1 && File_Offset + Buffer_Offset > LastSync_Offset) {
-        LastSync_Offset_AreNotZero = Buffer_Offset_BeforeZero != Buffer_Offset;
-        SynchLost("MPEG-Audio", File_Offset + Buffer_Offset - LastSync_Offset, !LastSync_Offset_AreNotZero);
+    if (LastSync_Offset != (int64u)-1 && File_Offset + Buffer_Offset > LastSync_Offset + TagsSize - LastSync_TagsSize) {
+        SynchLost("MPEG-Audio", File_Offset + Buffer_Offset - LastSync_Offset - (TagsSize - LastSync_TagsSize), NotZero_Offset == File_Offset + Buffer_Offset, LastSync_Offset);
     }
     LastSync_Offset = File_Offset + Buffer_Offset;
-    LastSync_Offset_AreNotZero = false;
+    LastSync_TagsSize = TagsSize;
+    NotZero_Offset = (int64u)-1;
     return true;
+}
+
+//---------------------------------------------------------------------------
+size_t File_Mpega::Synchronize_Padding(size_t Level, size_t Begin, size_t End)
+{
+    //The zero bytes of a run already counted, in a previous call or for another candidate, are not tested again
+    if (Begin>=End)
+        return Begin;
+    int64u Candidate=Buffer_AddedBytes-Buffer_Size+Buffer_Offset;
+    for (size_t i=0; i<3; i++)
+        if (Candidate+Begin>=Padding_Begin[i] && Candidate+Begin<Padding_End[i])
+        {
+            Level=i; //A run kept by another count
+            break;
+        }
+    int64u& Run_Begin=Padding_Begin[Level];
+    int64u& Run_End=Padding_End[Level];
+    size_t Pos=Begin;
+    if (Candidate+Pos<Run_Begin || Candidate+Pos>=Run_End)
+    {
+        size_t Scan_End=End;
+        if (Candidate+Pos<Run_Begin && Run_Begin-Candidate<End)
+            Scan_End=(size_t)(Run_Begin-Candidate); //Joining the run if it is reached
+        while (Pos<Scan_End && !Buffer[Buffer_Offset+Pos])
+            Pos++;
+        if (Pos<Scan_End || Scan_End==End)
+        {
+            //The run is replaced if it can not be reached by the next candidates or if it is shorter
+            if (Pos>Begin && (Run_End<=Candidate || Pos-Begin>Run_End-Run_Begin))
+            {
+                Run_Begin=Candidate+Begin;
+                Run_End=Candidate+Pos;
+            }
+            return Pos;
+        }
+        Run_Begin=Candidate+Begin;
+    }
+
+    Pos=(size_t)std::min(Run_End-Candidate, (int64u)End);
+    while (Pos<End && !Buffer[Buffer_Offset+Pos])
+        Pos++;
+    if (Run_End<Candidate+Pos)
+        Run_End=Candidate+Pos;
+    return Pos;
 }
 
 //---------------------------------------------------------------------------
@@ -927,6 +1024,7 @@ bool File_Mpega::Synched_Test()
         return false;
 
     LastSync_Offset=File_Offset+Buffer_Offset+Element_Offset;
+    LastSync_TagsSize=TagsSize;
 
     //Must have enough buffer for having header
     if (Buffer_Offset+3>Buffer_Size)
@@ -1008,7 +1106,7 @@ void File_Mpega::Read_Buffer_Unsynched()
 {
     FrameInfo.PTS = (int64u)-1;
     LastSync_Offset = (int64u)-1;
-    LastSync_Offset_AreNotZero = false;
+    NotZero_Offset = (int64u)-1;
 }
 
 //---------------------------------------------------------------------------
@@ -1017,7 +1115,7 @@ void File_Mpega::Read_Buffer_Continue()
     if (IsSub)
     {
         LastSync_Offset = (int64u)-1;
-        LastSync_Offset_AreNotZero = false;
+        NotZero_Offset = (int64u)-1;
     }
 }
 
@@ -1065,6 +1163,35 @@ void File_Mpega::Header_Parse()
     Header_Fill_Size(Size);
     Header_Fill_Code(0, "frame");
 
+    //Crosscheck with the MP4 DecoderSpecificInfo
+    #if MEDIAINFO_CONFORMANCE
+        if (DecoderSpecificInfo_Header)
+        {
+            static const char* const Mode_Names[4]={"Stereo", "Joint stereo", "Dual channel", "Single channel"};
+            auto Crosscheck=[&](const char* Name, int8u Actual, int8u Expected, const char* const* Names)
+            {
+                if (Actual==Expected)
+                    return;
+                auto ValueString=[&](int8u Value)
+                {
+                    auto Result=std::to_string(Value);
+                    if (Names && *Names[Value])
+                    {
+                        Result+=" (";
+                        Result+=Names[Value];
+                        Result+=')';
+                    }
+                    return Result;
+                };
+                Fill_Conformance(conformance::Mpega_FrameHeader_MismatchDecoderSpecificInfo, {{"name", Name}, {"actual", ValueString(Actual)}, {"expected", ValueString(Expected)}});
+            };
+            Crosscheck("ID", ID, (int8u)((DecoderSpecificInfo_Header>>19)&0x3), Mpega_Format_Profile_Version);
+            Crosscheck("layer", layer, (int8u)((DecoderSpecificInfo_Header>>17)&0x3), Mpega_Format_Profile_Layer);
+            Crosscheck("sampling_frequency", sampling_frequency, (int8u)((DecoderSpecificInfo_Header>>10)&0x3), nullptr);
+            Crosscheck("mode", mode, (int8u)((DecoderSpecificInfo_Header>>6)&0x3), Mode_Names);
+        }
+    #endif
+
     //Filling error detection
     sampling_frequency_Count[sampling_frequency]++;
     mode_Count[mode]++;
@@ -1101,7 +1228,8 @@ void File_Mpega::Data_Parse()
     }
 
     LastSync_Offset = File_Offset + Buffer_Offset + Element_Size;
-    LastSync_Offset_AreNotZero = false;
+    LastSync_TagsSize = TagsSize;
+    NotZero_Offset = (int64u)-1;
 
     //VBR and library headers
     bool IsTagFrame=false;
@@ -1124,6 +1252,8 @@ void File_Mpega::Data_Parse()
 
         Frequency_b=Mpega_SamplingRate[ID][sampling_frequency];
         TS_Add(Samples);
+        if (IsTagFrame)
+            TagFrames_Duration+=FrameInfo.DUR;
     }
 
     //LAME
@@ -1141,7 +1271,7 @@ void File_Mpega::Data_Parse()
     auto RealFrameSize = Header_Size + Element_Size;
     if (padding_bit && FrameSize - RealFrameSize == 1)
     {
-        Fill_Conformance(BuildConformanceName(ParserName, "MPEG-Audio", "PaddingBit").c_str(), string("Padding bit is wrong") + (!IsSub && File_Offset + Buffer_Offset + Element_Size == File_Size ? " at end of the file" : "") + " (actual 1, expected 0)", {}, Conformance_Warning);
+        Fill_Conformance(!IsSub && File_Offset + Buffer_Offset + Element_Size == File_Size ? conformance::Mpega_PaddingBit_WrongAtEnd : conformance::Mpega_PaddingBit_Wrong, {{"prefix", Conformance_Prefix("MPEG-Audio")}});
     }
     else if (RealFrameSize < FrameSize)
     {
@@ -1265,6 +1395,10 @@ void File_Mpega::audio_data_Layer3()
     Get_S2 (mpeg1?9:8, main_data_end,                               "main_data_end");
     if ((int32u)main_data_end>Reservoir_Max)
         Reservoir_Max=main_data_end;
+    #if MEDIAINFO_CONFORMANCE
+        if (main_data_end>DecoderSpecificInfo_main_data_begin_Max)
+            Fill_Conformance(conformance::Mpega_main_data_begin_MoreThanDecoderSpecificInfo, {{"actual", main_data_end}, {"expected", DecoderSpecificInfo_main_data_begin_Max}});
+    #endif
     Reservoir+=main_data_end;
     if (mpeg1) //MPEG-1
     {
@@ -1571,9 +1705,8 @@ bool File_Mpega::Header_Encoders()
 
 void File_Mpega::Header_Encoders_Lame()
 {
-    if (Element_Offset + 36 > Element_Size)
-        return;
-
+    if (Element_Offset + 36 <= Element_Size)
+    {
         int8u Flags, lowpass, EncodingFlags, BitRate, StereoMode;
         int16u PresetAndSurround;
         Get_String (9, Encoded_Library,                         "Encoded_Library");
@@ -1731,6 +1864,7 @@ void File_Mpega::Header_Encoders_Lame()
             }
             FILLING_END();
         }
+    }
 }
 
 void File_Mpega::Encoded_Library_Guess()

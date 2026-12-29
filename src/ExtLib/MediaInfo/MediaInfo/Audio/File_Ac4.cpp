@@ -111,17 +111,19 @@ bool Value_IsEmpty(const sized_array_string Array, size_t Pos)
     return !Array[Pos][0];
 }
 
+#if MEDIAINFO_TRACE
 static const int16u Ac4_fs_index[2]=
 {
     44100,
     48000,
 };
+#endif //MEDIAINFO_TRACE
 
 static const variable_size Ac4_channel_mode[]=
 {
     {13, 0}, // Total size
     {1, 0x00}, // 0b0
-    {1, 0x01}, // 0b10
+    {1, 0x02}, // 0b10
     {2, 0x0C}, // 0b1100
     {0, 0x0D}, // 0b1101
     {0, 0x0E}, // 0b1110
@@ -262,8 +264,8 @@ enum ch
     Bfc  = 1 << 25,
     Tfc  = 1 << 26,
     Tbc  = 1 << 27,
-    Vhl  = 1 << 26,
-    Vhr  = 1 << 27,
+    Vhl  = Tfl, // Same speaker as Tfl in TS 103 190-2 Table G.1
+    Vhr  = Tfr, // Same speaker as Tfr in TS 103 190-2 Table G.1
     ch_Max = 1 << 31
 };
 
@@ -309,8 +311,8 @@ static int32u Ac4_ch_mode_2_nonstd_Values[16]=
     L | R | C | Ls | Rs | Lb | Rb | LFE,        //7.1 3/4/0
     L | R | C | Ls | Rs | Lw | Rw,              //7.0 5/2/0
     L | R | C | Ls | Rs | Lw | Rw | LFE,        //7.1 5/2/0
-    L | R | C | Ls | Rs | Vhl | Vhl,            //7.0 3/2/2
-    L | R | C | Ls | Rs | Vhl | Vhl | LFE,      //7.1 3/2/2
+    L | R | C | Ls | Rs | Vhl | Vhr,            //7.0 3/2/2
+    L | R | C | Ls | Rs | Vhl | Vhr | LFE,      //7.1 3/2/2
     L | R | C | Ls | Rs | Lb | Rb | Tfl | Tfr | Tbl | Tbr,                      //7.0.4
     L | R | C | Ls | Rs | Lb | Rb | Tfl | Tfr | Tbl | Tbr | LFE,                //7.1.4
     L | R | C | Ls | Rs | Lb | Rb | Tfl | Tfr | Tbl | Tbr | Lscr | Rscr,        //9.0.4
@@ -327,7 +329,7 @@ static int32u Ac4_ch_mode_2_nonstd(int8u ch_mode, bool b_4_back_channels_present
         if (!b_4_back_channels_present)
             Value&=~(Lb | Rb);
         if (!b_centre_present)
-            Value&=~(LFE);
+            Value&=~(C);
         if (top_channels_present<=1)
             Value&=~(Tbl | Tbr);
         if (!top_channels_present || top_channels_present==2)
@@ -759,35 +761,6 @@ static int32u AC4_bed_chan_assign_code_2_nonstd(int8u bed_chan_assign_code)
     return AC4_bed_chan_assign_code_2_nonstd_Values[bed_chan_assign_code];
 }
 
-//---------------------------------------------------------------------------
-static int32u AC4_nonstd_2_desc_Values[17] =
-{
-    0,
-    0,
-    0,
-    1,
-    0,
-    0,
-    0,
-    0,
-    2,
-    2,
-    2,
-    2,
-    2,
-    2,
-    1,
-    1,
-    1,
-};
-static string AC4_nonstd_2_desc(int32u nonstd_bed_channel_assignment_mask)
-{
-    string ToReturn="0.0.0";
-    for (int8u i=0; i<17; i++)
-        if (nonstd_bed_channel_assignment_mask&(1<<i))
-            ToReturn[2*AC4_nonstd_2_desc_Values[i]]++;
-    return ToReturn;
-}
 
 //---------------------------------------------------------------------------
 static const char* substream_type_Trace[] =
@@ -1098,15 +1071,17 @@ static const char* out_ch_config_Values[] =
 static constexpr size_t out_ch_config_Size=sizeof(out_ch_config_Values)/sizeof(const char*);
 
 //---------------------------------------------------------------------------
-static const float32 gain_f1_Values(int8u code)
+#if MEDIAINFO_TRACE
+static float32 gain_f1_Values(int8u code)
 {
     if (code>=7)
         return -INFINITY;
     return 1.5*(-((int)code)+2);
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
-static const float32 gain_xx_Values(int8u code)
+static float32 gain_xx_Values(int8u code)
 {
     if (code>=7)
         return -INFINITY;
@@ -1129,7 +1104,6 @@ static const char* gain_Text[] =
     "TopBackToSide",
     "TopBackToBack",
 };
-static constexpr size_t gain_Size=sizeof(gain_Text)/sizeof(const char*);
 
 //***************************************************************************
 // Constructor/Destructor
@@ -1153,6 +1127,12 @@ File_Ac4::File_Ac4()
     //In
     Frame_Count_Valid=0;
     MustParse_dac4=false;
+
+    //Temp
+    bitstream_version=(int8u)-1;
+    frame_rate_index=(int8u)-1;
+    fs_index=false;
+    frame_rate_factor=1; //Also when there is no presentation info
 }
 
 //---------------------------------------------------------------------------
@@ -1197,24 +1177,26 @@ void File_Ac4::Streams_Fill()
     Stream_Prepare(Stream_Audio);
     Fill(Stream_Audio, 0, Audio_Format, "AC-4");
     Fill(Stream_Audio, 0, Audio_Format_Commercial_IfAny, "Dolby AC-4");
-    Fill(Stream_Audio, 0, Audio_Format_Version, __T("Version ")+Ztring::ToZtring(bitstream_version));
-    Fill(Stream_Audio, 0, "bitstream_version", bitstream_version, 10, true);//TODO remove
-    Fill_SetOptions(Stream_Audio, 0, "bitstream_version", "N NTN"); //TODO remove
-    Fill(Stream_Audio, 0, Audio_SamplingRate, fs_index?48000:44100);
-    Fill(Stream_Audio, 0, Audio_FrameRate, Ac4_frame_rate[fs_index][frame_rate_index]);
+    if (bitstream_version!=(int8u)-1)
+    {
+        Fill(Stream_Audio, 0, Audio_Format_Version, __T("Version ")+Ztring::ToZtring(bitstream_version));
+        Fill(Stream_Audio, 0, "bitstream_version", bitstream_version, 10, true);//TODO remove
+        Fill_SetOptions(Stream_Audio, 0, "bitstream_version", "N NTN"); //TODO remove
+    }
+    if (frame_rate_index!=(int8u)-1)
+    {
+        Fill(Stream_Audio, 0, Audio_SamplingRate, fs_index?48000:44100);
+        Fill(Stream_Audio, 0, Audio_FrameRate, Ac4_frame_rate[fs_index][frame_rate_index]);
+    }
     if (!IFrames_Value.empty())
         Fill_Measure(Stream_Audio, 0, "IFrameInterval", IFrames_Value, __T(" frames"));
 
     //If no frame, use dac4 content
-    bool IsUsingDac4;
     if (Presentations.empty() && Groups.empty() && AudioSubstreams.empty())
     {
         Presentations=Presentations_dac4;
         Groups=Groups_dac4;
-        IsUsingDac4=true;
     }
-    else
-        IsUsingDac4=false;
 
     //Filling
     if (!Presentations.empty())
@@ -1234,7 +1216,8 @@ void File_Ac4::Streams_Fill()
             BitstreamLevel = min(Presentation.mdcompat == 4 ? 4 : 3, BitstreamLevel);
         }
     }
-    Fill(Stream_Audio, 0, "BitstreamLevel", BitstreamLevel);
+    if (numPresentations)
+        Fill(Stream_Audio, 0, "BitstreamLevel", BitstreamLevel);
 
     for (size_t p=0; p<Presentations.size(); p++)
     {
@@ -1332,7 +1315,7 @@ void File_Ac4::Streams_Fill()
             if (MainPos!=string::npos)
                 InsertPoint=MainPos+4;
             else if (DialoguePos!=string::npos)
-                InsertPoint=MainPos+8;
+                InsertPoint=DialoguePos+8;
             else
                 InsertPoint=Summary.size();
             Summary.insert(InsertPoint, LanguageString);
@@ -1439,14 +1422,10 @@ void File_Ac4::Streams_Fill()
                     string Loudness_Range=Ztring::ToZtring(L.lra/10.0, 1).To_UTF8();
                     Fill(Stream_Audio, 0, (P+" Loudness Loudness_Range").c_str(), Loudness_Range);
                     Fill_SetOptions(Stream_Audio, 0, (P+" Loudness Loudness_Range").c_str(), "N NFY");
-                    Loudness_Range+=" LU";
-                    if (L.loudspchgat_dialgate_prac_type)
-                    {
-                        string Type=Value(Ac4_lra_prac_type, L.lra_prac_type);
-                        Fill(Stream_Audio, 0, (P+" Loudness Loudness_Range_Type").c_str(), Type);
-                        Fill_SetOptions(Stream_Audio, 0, (P+" Loudness Loudness_Range_Type").c_str(), "N NTY");
-                        Loudness_Range+=" ("+Type+')';
-                    }
+                    string Type=Value(Ac4_lra_prac_type, L.lra_prac_type);
+                    Fill(Stream_Audio, 0, (P+" Loudness Loudness_Range_Type").c_str(), Type);
+                    Fill_SetOptions(Stream_Audio, 0, (P+" Loudness Loudness_Range_Type").c_str(), "N NTY");
+                    Loudness_Range+=" LU ("+Type+')';
                     Fill(Stream_Audio, 0, (P+" Loudness Loudness_Range/String").c_str(), Loudness_Range);
                     Fill_SetOptions(Stream_Audio, 0, (P+" Loudness Loudness_Range/String").c_str(), "Y NTN");
                 }
@@ -1505,7 +1484,7 @@ void File_Ac4::Streams_Fill()
                 for (size_t c=0; c<D.Cdmxs.size(); c++)
                 {
                     const auto& C=D.Cdmxs[c];
-                    const auto Pdc=P+" Downmix CustomDownmixTargets "+string(out_ch_config_Values[C.out_ch_config])+"ch";
+                    const auto Pdc=P+" Downmix CustomDownmixTargets "+(C.out_ch_config<out_ch_config_Size?string(out_ch_config_Values[C.out_ch_config]):to_string(C.out_ch_config))+"ch";
                     Fill(Stream_Audio, 0, Pdc.c_str(), "Yes");
                     for (size_t g=0; g<C.Gains.size(); g++)
                     {
@@ -1770,7 +1749,6 @@ void File_Ac4::Streams_Fill()
         }
 
         //Info from group
-        bool b_channel_coded=false;
         bool b_de_data_present=false;
         int8u de_max_gain, de_channel_config;
         for (size_t i=0; i <Groups.size(); i++)
@@ -1782,8 +1760,7 @@ void File_Ac4::Streams_Fill()
                     if (Groups[i].b_channel_coded)
                     {
                         //Channel based
-                        b_channel_coded=true;
-                        const de_info& D=Substream_Info->second.DeInfo;
+                        //const de_info& D=Substream_Info->second.DeInfo;
                         //b_de_data_present=D.b_de_data_present;
                         //if (b_de_data_present)
                         //{
@@ -1795,7 +1772,7 @@ void File_Ac4::Streams_Fill()
                     else if (GroupInfo.b_ajoc || GroupInfo.n_objects_code!=(int8u)-1)
                     {
                         //Object based
-                        int8u n_objects;
+                        int8u n_objects=0;
                         if (!GroupInfo.b_ajoc)
                         {
                             n_objects=objs_to_n_objects(GroupInfo.n_objects_code, GroupInfo.b_lfe);
@@ -1891,6 +1868,28 @@ void File_Ac4::Streams_Finish()
 //---------------------------------------------------------------------------
 void File_Ac4::Read_Buffer_Unsynched()
 {
+}
+
+//***************************************************************************
+// Buffer - File header
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+bool File_Ac4::FileHeader_Begin()
+{
+    //False positives detection: Matroska and PDF files, the synchronization may find frames in an attachment
+    if (!IsSub || IsFormatCandidate)
+    {
+        if (Buffer_Size<4)
+            return false; //Must wait for more data
+        if (CC4(Buffer)==0x1A45DFA3 || CC4(Buffer)==0x25504446)
+        {
+            Reject();
+            return false;
+        }
+    }
+
+    return true;
 }
 
 //***************************************************************************
@@ -2076,6 +2075,8 @@ void File_Ac4::raw_ac4_frame()
     Element_End0();
 
     Frame_Count++;
+    if (Frame_Count_NotParsedIncluded!=(int64u)-1)
+        Frame_Count_NotParsedIncluded++;
     FILLING_BEGIN();
         if (!Status[IsFilled] && Frame_Count>=Frame_Count_Valid)
         {
@@ -2123,7 +2124,7 @@ void File_Ac4::raw_ac4_frame_substreams()
             size_t Encoded_Library_Size=(End-Min);
             string Encoded_Library;
             Get_String (Encoded_Library_Size, Encoded_Library,  "Library name (guessed)");
-            if (Retrieve_Const(Stream_Audio, 0, Audio_Encoded_Library).empty())
+            if (Retrieve_IsEmpty(Stream_Audio, 0, Audio_Encoded_Library))
             {
                 //Fill(Stream_General, 0, General_Encoded_Library, Encoded_Library);
                 //Fill(Stream_Audio, 0, Audio_Encoded_Library, Encoded_Library);
@@ -2344,15 +2345,20 @@ void File_Ac4::ac4_toc()
         TEST_SB_SKIP(                                           "b_program_id");
             int16u short_program_id;
             Get_S2 (16, short_program_id,                       "short_program_id");
-            bool FillID=Retrieve_Const(Stream_Audio, 0, Audio_UniqueID).empty();
+            bool FillID=Retrieve_IsEmpty(Stream_Audio, 0, Audio_UniqueID);
             if (FillID)
             {
                 Fill(Stream_General, 0, General_UniqueID, short_program_id);
                 Fill(Stream_Audio, 0, Audio_UniqueID, short_program_id);
             }
             TEST_SB_SKIP(                                       "b_program_uuid_present");
+                int64u program_uuid_hi, program_uuid_lo;
+                Get_S8 (64, program_uuid_hi,                    "program_uuid (part 1)");
+                Get_S8 (64, program_uuid_lo,                    "program_uuid (part 2)");
                 int128u program_uuid;
-                Get_UUID (program_uuid,                         "program_uuid");
+                program_uuid.hi=program_uuid_hi;
+                program_uuid.lo=program_uuid_lo;
+                Param_Info1(Ztring().From_UUID(program_uuid));
                 if (FillID)
                 {
                     Fill(Stream_General, 0, General_UniqueID, Ztring().From_UUID(program_uuid));
@@ -3165,7 +3171,7 @@ void File_Ac4::presentation_config_ext_info(presentation& P)
     TEST_SB_SKIP(                                               "b_more_skip_bytes");
         int32u n_skip_bytes32;
         Get_V4 (2, n_skip_bytes32,                              "n_skip_bytes");
-        n_skip_bytes=(int8u)n_skip_bytes32<<5;
+        n_skip_bytes+=(int16u)(n_skip_bytes32<<5);
     TEST_SB_END();
 
     if (bitstream_version==1 && P.presentation_config==7 && ac4_presentation_v1_info_Depth<4) //Arbitrary limit of nested levels
@@ -3586,7 +3592,7 @@ void File_Ac4::ac4_substream(size_t substream_index)
     }
     AudioSubstream.Buffer_Index=0;
 
-    int64u Save_Element_Size;
+    int64u Save_Element_Size=0;
     if (AudioSubstream.Buffer.Data)
     {
         //Using AudioSubstream.Buffer as temporary save
@@ -3632,6 +3638,9 @@ void File_Ac4::ac4_substream(size_t substream_index)
             GroupInfo.ch_mode++; // ch_mode=4, 5.1
     }
     Skip_BS(audio_size*8,                                       audio_data_name);
+    #if !MEDIAINFO_TRACE
+        (void)audio_data_name;
+    #endif //MEDIAINFO_TRACE
     metadata(AudioSubstream, substream_index);
     GroupInfo.ch_mode=ch_mode_Save;
 
@@ -3648,6 +3657,9 @@ void File_Ac4::ac4_substream(size_t substream_index)
                 Align=true;
         }
         Skip_BS(Bits, Align?"byte_align":"?");
+        #if !MEDIAINFO_TRACE
+            (void)Align;
+        #endif //MEDIAINFO_TRACE
     }
     BS_End();
 
@@ -3668,6 +3680,9 @@ void File_Ac4::ac4_substream(size_t substream_index)
 //---------------------------------------------------------------------------
 void File_Ac4::ac4_presentation_substream(size_t substream_index, size_t Substream_Index)
 {
+    #if !MEDIAINFO_TRACE
+        (void)substream_index;
+    #endif //MEDIAINFO_TRACE
     presentation& P=Presentations[Substream_Index];
     loudness_info& L=P.LoudnessInfo;
 
@@ -3691,8 +3706,8 @@ void File_Ac4::ac4_presentation_substream(size_t substream_index, size_t Substre
             TEST_SB_SKIP(                                       "b_length");
                 Get_S1(5, name_length,                          "name_len");
             TEST_SB_END();
+            Skip_BS(name_length*8,                              "presentation_name");
         TEST_SB_END();
-        Skip_BS(name_length*8,                                  "presentation_name");
 
         Get_S1 (2, n_targets,                                   "n_targets_minus1");
         n_targets++;
@@ -3836,8 +3851,27 @@ void File_Ac4::metadata(audio_substream& AudioSubstream, size_t Substream_Index)
     const content_info& ContentInfo=Groups[Group_Pos].ContentInfo;
     const group_substream& GroupInfo=Groups[Group_Pos].Substreams[SubStream_Pos];
 
-    bool b_associated=ContentInfo.content_classifier!=(int8u)-1 && ContentInfo.content_classifier>1; //TODO: from presentation_config if content_classifier not present
-    AudioSubstream.b_dialog=ContentInfo.content_classifier==4; //TODO: from presentation_config if content_classifier not present
+    //Role of the substream in the presentation_config of its presentation
+    int8u presentation_config=(int8u)-1, Role=(int8u)-1;
+    for (size_t p=0; p<Presentations.size() && Role==(int8u)-1; p++)
+    {
+        const presentation& P=Presentations[p];
+        if (P.presentation_config>4)
+            continue;
+        const vector<size_t>& Specifiers=P.substream_group_info_specifiers;
+        size_t Roles_Count=Ac4_presentation_config_split[P.presentation_config][2]==(int8u)-1?2:3;
+        for (size_t g=0; g<Specifiers.size(); g++)
+            if (Specifiers[g]==Group_Pos)
+            {
+                presentation_config=P.presentation_config;
+                Role=Ac4_presentation_config_split[presentation_config][g*Roles_Count/Specifiers.size()]; //Several groups per role if frame_rate_factor>1
+                break;
+            }
+    }
+
+    int8u content_classifier=ContentInfo.content_classifier;
+    bool b_associated=content_classifier==VI || content_classifier==HI || content_classifier==Co || ((presentation_config==2 || presentation_config==4) && Role==A);
+    AudioSubstream.b_dialog=content_classifier==D || ((presentation_config==0 || presentation_config==3) && Role==D);
 
     Element_Begin1("metadata");
     basic_metadata(AudioSubstream.LoudnessInfo, AudioSubstream.Preprocessing, GroupInfo.ch_mode, GroupInfo.sus_ver);
@@ -3904,7 +3938,7 @@ void File_Ac4::metadata(audio_substream& AudioSubstream, size_t Substream_Index)
                 Skip_V4(2,                                      "groupid");
             TEST_SB_END();
             TEST_SB_SKIP(                                       "b_codecdata");
-                Skip_V4(8,                                      "b_codecdata");
+                Skip_S1(8,                                      "codecdata");
             TEST_SB_END();
             Get_SB (b_discard_unknown_payload,                  "b_discard_unknown_payload");
             if (!b_discard_unknown_payload)
@@ -4208,7 +4242,7 @@ void File_Ac4::dialog_enhancement_data(de_info& Info, bool b_iframe, bool b_de_s
         {
 
             if (de_nr_channels==2 && (Info.Config.de_method==0 || Info.Config.de_method==2))
-                Skip_SB(                                        "de_ms_proc_flag");
+                Get_SB (de_ms_proc_flag,                        "de_ms_proc_flag");
 
             for (int8u ch=0; ch<de_nr_channels-de_ms_proc_flag; ch++)
             {
@@ -4265,7 +4299,7 @@ void File_Ac4::custom_dmx_data(dmx& D, int8u pres_ch_mode, int8u pres_ch_mode_co
             Get_S1(2, n_cdmx_configs,                           "n_cdmx_configs_minus1");
             n_cdmx_configs++;
 
-            Presentations.back().Dmx.Cdmxs.reserve(n_cdmx_configs);
+            D.Cdmxs.reserve(n_cdmx_configs);
             for (int8u Pos=0; Pos<n_cdmx_configs; Pos++)
             {
                 Element_Begin1("cdmx_config");
@@ -4276,9 +4310,9 @@ void File_Ac4::custom_dmx_data(dmx& D, int8u pres_ch_mode, int8u pres_ch_mode_co
                     Get_S1 (3, out_ch_config,                   "out_ch_config");
                 Param_Info1C(out_ch_config<out_ch_config_Size, out_ch_config_Values[out_ch_config]);
 
-                Presentations.back().Dmx.Cdmxs.resize(Presentations.back().Dmx.Cdmxs.size()+1);
-                Presentations.back().Dmx.Cdmxs.back().out_ch_config=out_ch_config;
-                cdmx_parameters(bs_ch_config, out_ch_config);
+                D.Cdmxs.resize(D.Cdmxs.size()+1);
+                D.Cdmxs.back().out_ch_config=out_ch_config;
+                cdmx_parameters(D.Cdmxs.back(), bs_ch_config, out_ch_config);
                 Element_End0();
             }
         TEST_SB_END();
@@ -4306,32 +4340,32 @@ void File_Ac4::custom_dmx_data(dmx& D, int8u pres_ch_mode, int8u pres_ch_mode_co
 }
 
 //---------------------------------------------------------------------------
-void File_Ac4::cdmx_parameters(int8u bs_ch_config, int8u out_ch_config)
+void File_Ac4::cdmx_parameters(dmx::cdmx& Cdmx, int8u bs_ch_config, int8u out_ch_config)
 {
     Element_Begin1("cdmx_parameters");
     if (bs_ch_config==0 || bs_ch_config==3)
-        tool_scr_to_c_l();
+        tool_scr_to_c_l(Cdmx);
 
     if (bs_ch_config<2)
     {
         switch (out_ch_config)
         {
             case 0:
-                    tool_t4_to_f_s();
-                    tool_b4_to_b2();
+                    tool_t4_to_f_s(Cdmx);
+                    tool_b4_to_b2(Cdmx);
                     break;
             case 1:
-                    tool_t4_to_t2();
-                    tool_b4_to_b2();
+                    tool_t4_to_t2(Cdmx);
+                    tool_b4_to_b2(Cdmx);
                     break;
             case 2:
-                    tool_b4_to_b2();
+                    tool_b4_to_b2(Cdmx);
                     break;
             case 3:
-                    tool_t4_to_f_s_b();
+                    tool_t4_to_f_s_b(Cdmx);
                     break;
             case 4:
-                    tool_t4_to_t2();
+                    tool_t4_to_t2(Cdmx);
         break;
         }
     }
@@ -4340,10 +4374,10 @@ void File_Ac4::cdmx_parameters(int8u bs_ch_config, int8u out_ch_config)
         switch (out_ch_config)
         {
             case 0:
-                    tool_t4_to_f_s();
+                    tool_t4_to_f_s(Cdmx);
                     break;
             case 1:
-                    tool_t4_to_t2();
+                    tool_t4_to_t2(Cdmx);
                     break;
         }
     }
@@ -4352,132 +4386,132 @@ void File_Ac4::cdmx_parameters(int8u bs_ch_config, int8u out_ch_config)
         switch (out_ch_config)
         {
             case 0:
-                    tool_t2_to_f_s();
-                    tool_b4_to_b2();
+                    tool_t2_to_f_s(Cdmx);
+                    tool_b4_to_b2(Cdmx);
                     break;
             case 1:
-                    tool_b4_to_b2();
+                    tool_b4_to_b2(Cdmx);
                     break;
             case 2:
-                    tool_b4_to_b2();
+                    tool_b4_to_b2(Cdmx);
                     break;
             case 3:
-                    tool_t2_to_f_s_b();
+                    tool_t2_to_f_s_b(Cdmx);
                     break;
             }
     }
     else if (bs_ch_config==5 && out_ch_config==0)
     {
-        tool_t2_to_f_s();
+        tool_t2_to_f_s(Cdmx);
     }
     Element_End0();
 }
 
 //---------------------------------------------------------------------------
-void File_Ac4::tool_scr_to_c_l()
+void File_Ac4::tool_scr_to_c_l(dmx::cdmx& Cdmx)
 {
     Element_Begin1("tool_scr_to_c_l");
         TESTELSE_SB_SKIP(                                       "b_put_screen_to_c");
-            Get_Gain(3, gain::f1_code,                          "gain_f1_code");
+            Get_Gain(Cdmx, 3, gain::f1_code,                    "gain_f1_code");
         TESTELSE_SB_ELSE(                                       "b_put_screen_to_c");
-            Get_Gain(3, gain::f2_code,                          "gain_f2_code");
+            Get_Gain(Cdmx, 3, gain::f2_code,                    "gain_f2_code");
         TESTELSE_SB_END();
     Element_End0();
 }
 
 //---------------------------------------------------------------------------
-void File_Ac4::tool_b4_to_b2()
+void File_Ac4::tool_b4_to_b2(dmx::cdmx& Cdmx)
 {
     Element_Begin1("tool_b4_to_b2");
-    Get_Gain(3, gain::b_code,                                   "gain_b_code");
+    Get_Gain(Cdmx, 3, gain::b_code,                             "gain_b_code");
     Element_End0();
 }
 
 //---------------------------------------------------------------------------
-void File_Ac4::tool_t4_to_t2()
+void File_Ac4::tool_t4_to_t2(dmx::cdmx& Cdmx)
 {
     Element_Begin1("tool_t4_to_t2");
-    Get_Gain(3, gain::t1_code,                                  "gain_t1_code");
+    Get_Gain(Cdmx, 3, gain::t1_code,                            "gain_t1_code");
     Element_End0();
 }
 
 //---------------------------------------------------------------------------
-void File_Ac4::tool_t4_to_f_s_b()
+void File_Ac4::tool_t4_to_f_s_b(dmx::cdmx& Cdmx)
 {
     Element_Begin1("tool_t4_to_f_s_b");
     TESTELSE_SB_SKIP(                                           "b_top_front_to_front");
-        Get_Gain(3, gain::t2a_code,                             "gain_t2a_code");
-        Get_Gain(0, gain::t2b_code,                             nullptr);
+        Get_Gain(Cdmx, 3, gain::t2a_code,                       "gain_t2a_code");
+        Get_Gain(Cdmx, 0, gain::t2b_code,                       nullptr);
     TESTELSE_SB_ELSE(                                           "b_top_front_to_front");
         TESTELSE_SB_SKIP(                                       "b_top_front_to_side");
-            Get_Gain(3, gain::t2b_code,                         "gain_t2b_code");
+            Get_Gain(Cdmx, 3, gain::t2b_code,                   "gain_t2b_code");
         TESTELSE_SB_ELSE(                                       "b_top_front_to_side");
-            Get_Gain(0, gain::t2b_code,                         nullptr);
-            Get_Gain(3, gain::t2c_code,                         "gain_t2c_code");
+            Get_Gain(Cdmx, 0, gain::t2b_code,                   nullptr);
+            Get_Gain(Cdmx, 3, gain::t2c_code,                   "gain_t2c_code");
         TESTELSE_SB_END();
     TESTELSE_SB_END();
 
     TESTELSE_SB_SKIP(                                           "b_top_back_to_front");
-        Get_Gain(3, gain::t2d_code,                              "gain_t2d_code");
-        Get_Gain(0, gain::t2e_code,                              nullptr);
+        Get_Gain(Cdmx, 3, gain::t2d_code,                        "gain_t2d_code");
+        Get_Gain(Cdmx, 0, gain::t2e_code,                        nullptr);
     TESTELSE_SB_ELSE(                                           "b_top_back_to_front");
         TESTELSE_SB_SKIP(                                       "b_top_back_to_side");
-           Get_Gain(3, gain::t2e_code,                           "gain_t2e_code");
+           Get_Gain(Cdmx, 3, gain::t2e_code,                     "gain_t2e_code");
         TESTELSE_SB_ELSE(                                       "b_top_back_to_side");
-            Get_Gain(0, gain::t2e_code,                          nullptr);
-            Get_Gain(3, gain::t2f_code,                          "gain_t2f_code");
+            Get_Gain(Cdmx, 0, gain::t2e_code,                    nullptr);
+            Get_Gain(Cdmx, 3, gain::t2f_code,                    "gain_t2f_code");
         TESTELSE_SB_END();
     TESTELSE_SB_END();
     Element_End0();
 }
 
 //---------------------------------------------------------------------------
-void File_Ac4::tool_t4_to_f_s()
+void File_Ac4::tool_t4_to_f_s(dmx::cdmx& Cdmx)
 {
     Element_Begin1("tool_t4_to_f_s");
     TESTELSE_SB_SKIP(                                           "b_top_front_to_front");
-        Get_Gain(3, gain::t2a_code,                             "gain_t2a_code");
-        Get_Gain(0, gain::t2b_code,                             nullptr);
+        Get_Gain(Cdmx, 3, gain::t2a_code,                       "gain_t2a_code");
+        Get_Gain(Cdmx, 0, gain::t2b_code,                       nullptr);
     TESTELSE_SB_ELSE(                                           "b_top_front_to_front");
-        Get_Gain(3, gain::t2b_code,                             "gain_t2b_code");
+        Get_Gain(Cdmx, 3, gain::t2b_code,                       "gain_t2b_code");
     TESTELSE_SB_END();
 
     TESTELSE_SB_SKIP(                                           "b_top_back_to_front");
-        Get_Gain(3, gain::t2d_code,                             "gain_t2d_code");
-        Get_Gain(0, gain::t2e_code,                             nullptr);
+        Get_Gain(Cdmx, 3, gain::t2d_code,                       "gain_t2d_code");
+        Get_Gain(Cdmx, 0, gain::t2e_code,                       nullptr);
     TESTELSE_SB_ELSE(                                           "b_top_back_to_front");
-        Get_Gain(3, gain::t2e_code,                             "gain_t2e_code");
+        Get_Gain(Cdmx, 3, gain::t2e_code,                       "gain_t2e_code");
     TESTELSE_SB_END();
     Element_End0();
 }
 
 //---------------------------------------------------------------------------
-void File_Ac4::tool_t2_to_f_s_b()
+void File_Ac4::tool_t2_to_f_s_b(dmx::cdmx& Cdmx)
 {
     Element_Begin1("tool_t2_to_f_s_b");
     TESTELSE_SB_SKIP(                                           "b_top_to_front");
-        Get_Gain(3, gain::t2a_code,                             "gain_t2a_code");
-        Get_Gain(0, gain::t2b_code,                             nullptr);
+        Get_Gain(Cdmx, 3, gain::t2a_code,                       "gain_t2a_code");
+        Get_Gain(Cdmx, 0, gain::t2b_code,                       nullptr);
     TESTELSE_SB_ELSE(                                           "b_top_to_front");
         TESTELSE_SB_SKIP(                                       "b_top_to_side");
-            Get_Gain(3, gain::t2b_code,                         "gain_t2b_code");
+            Get_Gain(Cdmx, 3, gain::t2b_code,                   "gain_t2b_code");
         TESTELSE_SB_ELSE(                                       "b_top_to_side");
-            Get_Gain(0, gain::t2b_code,                         nullptr);
-            Get_Gain(3, gain::t2c_code,                         "gain_t2c_code");
+            Get_Gain(Cdmx, 0, gain::t2b_code,                   nullptr);
+            Get_Gain(Cdmx, 3, gain::t2c_code,                   "gain_t2c_code");
         TESTELSE_SB_END();
     TESTELSE_SB_END();
     Element_End0();
 }
 
 //---------------------------------------------------------------------------
-void File_Ac4::tool_t2_to_f_s()
+void File_Ac4::tool_t2_to_f_s(dmx::cdmx& Cdmx)
 {
     Element_Begin1("tool_t2_to_f_s");
     TESTELSE_SB_SKIP(                                           "b_top_to_front");
-        Get_Gain(3, gain::t2a_code,                             "gain_t2a_code");
-        Get_Gain(0, gain::t2b_code,                             nullptr);
+        Get_Gain(Cdmx, 3, gain::t2a_code,                       "gain_t2a_code");
+        Get_Gain(Cdmx, 0, gain::t2b_code,                       nullptr);
     TESTELSE_SB_ELSE(                                           "b_top_to_front");
-        Get_Gain(3, gain::t2b_code,                             "gain_t2b_code");
+        Get_Gain(Cdmx, 3, gain::t2b_code,                       "gain_t2b_code");
     TESTELSE_SB_END();
     Element_End0();
 }
@@ -4633,6 +4667,7 @@ void File_Ac4::drc_data(drc_info& DrcInfo)
                 drc_gainset_size+=(int16u)drc_gainset_size32<<6;
             TEST_SB_END();
             Get_S1 (2, drc_version,                             "drc_version");
+            used_bits=0;
 
             if (drc_version<=1)
             {
@@ -4793,7 +4828,9 @@ void File_Ac4::further_loudness_info(loudness_info& L, bool sus_ver, bool b_pres
     {
         TEST_SB_SKIP(                                           "b_prgmbndy");
             Element_Begin1("prgmbndy_bits");
-            int32u prgmbndy=1;
+            #if MEDIAINFO_TRACE
+                int32u prgmbndy=1;
+            #endif //MEDIAINFO_TRACE
             bool prgmbndy_bit=false;
             while(!prgmbndy_bit)
             {
@@ -4863,6 +4900,7 @@ void File_Ac4::dac4()
     {
         Skip_BS(Data_BS_Remain(),                               "Unknown");
         BS_End();
+        Element_End0();
         return;
     }
     Get_S1 (7, bitstream_version,                               "bitstream_version");
@@ -4890,8 +4928,9 @@ void File_Ac4::dac4()
     if (byte_align)
         Skip_S1(byte_align,                                     "byte_align");
     BS_End();
+    Loop_CheckValue(n_presentations, 2, "n_presentations"); //presentation_version and pres_bytes
     Presentations_dac4.resize(n_presentations);
-    for (int8u p=0; p<n_presentations; p++)
+    for (int16u p=0; p<n_presentations; p++)
     {
         Element_Begin1("presentation");
         presentation& P=Presentations_dac4[p];
@@ -4941,11 +4980,13 @@ void File_Ac4::alternative_info()
     int8u n_targets;
     Element_Begin1("alternative_info");
     Get_S2 (16, name_len,                                       "name_len");
-    for (int8u Pos=0; Pos<name_len; Pos++)
+    Loop_CheckValue_BS(name_len, 8, "name_len");
+    for (int16u Pos=0; Pos<name_len; Pos++)
         Skip_S1(8,                                              "presentation_name");
 
     Get_S1 (5, n_targets,                                       "n_targets");
-    for (int8u Pos=0; Pos<name_len; Pos++)
+    Loop_CheckValue_BS(n_targets, 11, "n_targets");
+    for (int8u Pos=0; Pos<n_targets; Pos++)
     {
         Skip_S1(3,                                              "target_md_compat");
         Skip_S1(8,                                              "target_device_category");
@@ -5006,6 +5047,8 @@ void File_Ac4::ac4_presentation_v1_dsi(presentation& P)
                         if (Ac4_channel_mask[i][j]!=ch_Max)
                             nonstd_bed_channel_assignment_mask|=Ac4_channel_mask[i][j];
             Param_Info1(AC4_nonstd_bed_channel_assignment_mask_ChannelLayout(nonstd_bed_channel_assignment_mask));
+            if (P.pres_ch_mode>=11 && P.pres_ch_mode<=14)
+                P.b_pres_centre_present=(nonstd_bed_channel_assignment_mask&C)?true:false;
         TEST_SB_END();
         TEST_SB_SKIP(                                           "b_presentation_core_differs");
             TEST_SB_SKIP(                                       "b_presentation_core_channel_coded");
@@ -5017,7 +5060,7 @@ void File_Ac4::ac4_presentation_v1_dsi(presentation& P)
             int8u n_filter_bytes;
             Get_S1 (8, n_filter_bytes,                          "n_filter_bytes");
             if (n_filter_bytes)
-                Skip_XX(n_filter_bytes*8,                       "filter_data");
+                Skip_BS(n_filter_bytes*8,                       "filter_data");
         TEST_SB_END();
 
         if (P.presentation_config==(int8u)-1)
@@ -5053,7 +5096,7 @@ void File_Ac4::ac4_presentation_v1_dsi(presentation& P)
                 int8u n_skip_bytes;
                 Get_S1 (7, n_skip_bytes,                        "n_skip_bytes");
                 if (n_skip_bytes)
-                    Skip_XX(n_skip_bytes*8,                     "skip_data");
+                    Skip_BS(n_skip_bytes*8,                     "skip_data");
             }
         }
 
@@ -5080,7 +5123,7 @@ void File_Ac4::ac4_presentation_v1_dsi(presentation& P)
         size_t byte_align=Data_BS_Remain()%8;
         if (byte_align)
             Skip_S1(byte_align,                                 "byte_align");
-            alternative_info();
+        alternative_info();
     TEST_SB_END();
     size_t byte_align=Data_BS_Remain()%8;
     if (byte_align)
@@ -5130,13 +5173,15 @@ void File_Ac4::ac4_substream_group_dsi(presentation& P)
             int32u dsi_substream_channel_mask;
             Get_S3 (24, dsi_substream_channel_mask,             "dsi_substream_channel_mask");
             dsi_substream_channel_mask&=((int32u)-1)>>(32-Ac4_channel_mask_Size);
-            int32u nonstd_bed_channel_assignment_mask=0;
-            for (size_t i=0; i<Ac4_channel_mask_Size; i++)
-                if (dsi_substream_channel_mask&(1<<i))
-                    for (size_t j=0; j<2; j++)
-                        if (Ac4_channel_mask[i][j]!=ch_Max)
-                            nonstd_bed_channel_assignment_mask|=Ac4_channel_mask[i][j];
-            Param_Info1(AC4_nonstd_bed_channel_assignment_mask_ChannelLayout(nonstd_bed_channel_assignment_mask));
+            #if MEDIAINFO_TRACE
+                int32u nonstd_bed_channel_assignment_mask=0;
+                for (size_t i=0; i<Ac4_channel_mask_Size; i++)
+                    if (dsi_substream_channel_mask&(1<<i))
+                        for (size_t j=0; j<2; j++)
+                            if (Ac4_channel_mask[i][j]!=ch_Max)
+                                nonstd_bed_channel_assignment_mask|=Ac4_channel_mask[i][j];
+                Param_Info1(AC4_nonstd_bed_channel_assignment_mask_ChannelLayout(nonstd_bed_channel_assignment_mask));
+            #endif //MEDIAINFO_TRACE
         }
         else
         {
@@ -5180,6 +5225,9 @@ void File_Ac4::ac4_substream_group_dsi(presentation& P)
 //---------------------------------------------------------------------------
 void File_Ac4::Get_V4(int8u Bits, int32u& Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info=0;
     #if MEDIAINFO_TRACE
         if (Trace_Activated)
@@ -5215,6 +5263,9 @@ void File_Ac4::Get_V4(int8u Bits, int32u& Info, const char* Name)
 //---------------------------------------------------------------------------
 void File_Ac4::Skip_V4(int8u  Bits, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     #if MEDIAINFO_TRACE
         if (Trace_Activated)
         {
@@ -5248,11 +5299,14 @@ void File_Ac4::Skip_V4(int8u  Bits, const char* Name)
 //---------------------------------------------------------------------------
 void File_Ac4::Get_V4(int8u Bits1, int8u Bits2, int8u Flag_Value, int32u &Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info = 0;
     int8u Count=Bits1;
 
     Peek_S4(Count, Info);
-    if (Info==Flag_Value)
+    if (Info&Flag_Value)
     {
         Count=Bits2;
         Peek_S4(Count, Info);
@@ -5271,11 +5325,14 @@ void File_Ac4::Get_V4(int8u Bits1, int8u Bits2, int8u Flag_Value, int32u &Info, 
 //---------------------------------------------------------------------------
 void File_Ac4::Skip_V4(int8u Bits1, int8u Bits2, int8u Flag_Value, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     int32u Info = 0;
     int8u Count=Bits1;
 
     Peek_S4(Count, Info);
-    if (Info==Flag_Value)
+    if (Info&Flag_Value)
     {
         Count=Bits2;
         Peek_S4(Count, Info);
@@ -5294,6 +5351,9 @@ void File_Ac4::Skip_V4(int8u Bits1, int8u Bits2, int8u Flag_Value, const char* N
 //---------------------------------------------------------------------------
 void File_Ac4::Get_V4(int8u Bits1, int8u Bits2, int8u Bits3, int8u Bits4, int32u  &Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info = 0;
 
     int8u Temp;
@@ -5329,6 +5389,9 @@ void File_Ac4::Get_V4(int8u Bits1, int8u Bits2, int8u Bits3, int8u Bits4, int32u
 //---------------------------------------------------------------------------
 void File_Ac4::Get_V4(const variable_size* Bits, int8u &Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     int8u TotalSize=Bits[0].AddedSize;
     Bits++;
     int8u BitSize=0;
@@ -5358,6 +5421,9 @@ void File_Ac4::Get_V4(const variable_size* Bits, int8u &Info, const char* Name)
 //---------------------------------------------------------------------------
 void File_Ac4::Get_VB(int8u  &Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info = 0;
 
     #if MEDIAINFO_TRACE
@@ -5383,6 +5449,9 @@ void File_Ac4::Get_VB(int8u  &Info, const char* Name)
 //---------------------------------------------------------------------------
 void File_Ac4::Skip_VB(const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     #if MEDIAINFO_TRACE
         if (Trace_Activated)
         {
@@ -5469,6 +5538,9 @@ int8u File_Ac4::Superset(int8u Ch_Mode1, int8u Ch_Mode2)
 //---------------------------------------------------------------------------
 int16u File_Ac4::Huffman_Decode(const ac4_huffman& Table, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     bool bit;
     int16s index = 0;
 
@@ -5483,8 +5555,11 @@ int16u File_Ac4::Huffman_Decode(const ac4_huffman& Table, const char* Name)
     return index+64;
 }
 
-void File_Ac4::Get_Gain(int8u Bits, gain Type, const char* Name)
+void File_Ac4::Get_Gain(dmx::cdmx& Cdmx, int8u Bits, gain Type, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     dmx::cdmx::gain Gain;
     Gain.Type=Type;
     if (Bits)
@@ -5493,7 +5568,7 @@ void File_Ac4::Get_Gain(int8u Bits, gain Type, const char* Name)
     }
     else
         Gain.Value=7;
-    Presentations.back().Dmx.Cdmxs.back().Gains.push_back(Gain);
+    Cdmx.Gains.push_back(Gain);
 }
 
 } //NameSpace

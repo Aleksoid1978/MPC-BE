@@ -53,6 +53,10 @@ public :
     size_t SetOptions();
 };
 
+//---------------------------------------------------------------------------
+// URL as requested by the URL reader, percent-encoded as the URLEncode option says
+Ztring Reader_libcurl_UrlEncoded(const Ztring& Url);
+
 } //NameSpace
 #endif
 

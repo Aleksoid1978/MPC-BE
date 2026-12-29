@@ -320,6 +320,41 @@ void ZtringListList::Write(const Ztring &ToWrite)
     size_t Separator0_Size=Separator0.size();
     size_t Separator1_Size=Separator[1].size();
     size_t x=0, y=0;
+
+    //Direct access to the characters, without a call for each of them in a build without optimizations
+    const Char* ToWrite_Data=ToWrite.data();
+    const Char* Quote_Data=Quote.data();
+    const Char* Separator0_Data=Separator0.data();
+    const Char* Separator1_Data=Separator[1].data();
+
+    //Characters which may begin a quote or a separator, the other ones are copied without check
+    //(a missing one is replaced by another one of the list, in quotes only the quote is checked)
+    Char Stops[3];
+    size_t Stops_Count=0;
+    if (Quote_Size)
+        Stops[Stops_Count++]=Quote_Data[0];
+    size_t Stops_InQuotes_Count=Stops_Count;
+    if (Separator0_Size)
+        Stops[Stops_Count++]=Separator0_Data[0];
+    if (Separator1_Size)
+        Stops[Stops_Count++]=Separator1_Data[0];
+    for (size_t Pos=Stops_Count; Stops_Count && Pos<3; Pos++)
+        Stops[Pos]=Stops[0];
+
+    //Lines are at most the count of line separators plus one
+    if (Separator0_Size)
+    {
+        size_t Lines=1;
+        for (size_t Pos=ToWrite.find(Separator0); Pos!=string::npos; Pos=ToWrite.find(Separator0, Pos+Separator0_Size))
+            Lines++;
+        reserve(Lines);
+    }
+
+    //New lines are configured only if their configuration is not the default one
+    bool Lines_Default=Separator[1]==__T(";") && Quote==__T("\"") && Max[1]==Error;
+    size_t Lines_Count=0; //Lines created by this method
+    ZtringList* Line=NULL; //Last line created, the one of the next value if y did not change
+
     while (i<l)
     {
         //Quote
@@ -328,7 +363,7 @@ void ZtringListList::Write(const Ztring &ToWrite)
             bool IsQuote=true;
             for (size_t j=0; j<Quote_Size; j++)
             {
-                if (ToWrite[i+j]!=Quote[j])
+                if (ToWrite_Data[i+j]!=Quote_Data[j])
                 {
                     IsQuote=false;
                     break;
@@ -336,13 +371,13 @@ void ZtringListList::Write(const Ztring &ToWrite)
             }
             if (IsQuote)
             {
-                //Double quote
-                if (i+Quote_Size*2<=l)
+                //Double quote, only in a quoted field: the quote opening a field is never the first one of a double quote
+                if (q && i+Quote_Size*2<=l)
                 {
                     IsQuote=false;
                     for (size_t j=0; j<Quote_Size; j++)
                     {
-                        if (ToWrite[i+Quote_Size+j]!=Quote[j])
+                        if (ToWrite_Data[i+Quote_Size+j]!=Quote_Data[j])
                         {
                             IsQuote=true;
                             break;
@@ -368,7 +403,7 @@ void ZtringListList::Write(const Ztring &ToWrite)
                 bool IsSeparator0=true;
                 for (size_t j=0; j<Separator0_Size; j++)
                 {
-                    if (ToWrite[i+j]!= Separator0[j])
+                    if (ToWrite_Data[i+j]!=Separator0_Data[j])
                     {
                         IsSeparator0=false;
                         break;
@@ -389,7 +424,7 @@ void ZtringListList::Write(const Ztring &ToWrite)
                 bool IsSeparator1=true;
                 for (size_t j=0; j<Separator1_Size; j++)
                 {
-                    if (ToWrite[i+j]!= Separator[1][j])
+                    if (ToWrite_Data[i+j]!=Separator1_Data[j])
                     {
                         IsSeparator1=false;
                         break;
@@ -404,23 +439,59 @@ void ZtringListList::Write(const Ztring &ToWrite)
             }
         }
 
-        if (y>=size())
+        //Line, with the empty lines before it
+        if (y>=Lines_Count)
         {
-            size_t Size_Old=size();
-            resize(y+1);
-            for (size_t j=Size_Old; j<=y; j++) //Only new lines, older ones are already configured
+            do
             {
-                operator[](j).Separator_Set(0, Separator[1]);
-                operator[](j).Quote_Set(Quote);
-                operator[](j).Max_Set(0, Max[1]);
+                emplace_back();
+                if (!Lines_Default)
+                {
+                    ZtringList& New=back();
+                    New.Separator_Set(0, Separator[1]);
+                    New.Quote_Set(Quote);
+                    New.Max_Set(0, Max[1]);
+                }
+                Lines_Count++;
+            }
+            while (y>=Lines_Count);
+            Line=&back();
+            if (y)
+            {
+                size_t Previous_Size=operator[](y-1).size();
+                if (Previous_Size)
+                    Line->reserve(Previous_Size); //Same count of values as the previous line, likely
             }
         }
-        ZtringList& Line=operator[](y);
-        if (x>=Line.size())
-            Line.resize(x+1);
-        Line.operator[](x).push_back(ToWrite[i]);
 
-        i++;
+        //This character and the next ones up to the next one which may begin a quote or a separator
+        size_t End=i+1;
+        if (q)
+        {
+            if (!Stops_InQuotes_Count)
+                End=l;
+            while (End<l && ToWrite_Data[End]!=Stops[0])
+                End++;
+        }
+        else
+        {
+            if (!Stops_Count)
+                End=l;
+            while (End<l && ToWrite_Data[End]!=Stops[0] && ToWrite_Data[End]!=Stops[1] && ToWrite_Data[End]!=Stops[2])
+                End++;
+        }
+
+        //Value, with the empty values before it
+        size_t Line_Size=Line->size();
+        if (x<Line_Size)
+            (*Line)[x].append(ToWrite_Data+i, End-i); //After a quote
+        else
+        {
+            if (x>Line_Size)
+                Line->resize(x);
+            Line->emplace_back(ToWrite_Data+i, End-i);
+        }
+        i=End;
     }
 }
 
@@ -560,6 +631,10 @@ Ztring::size_type ZtringListList::Find_Filled (size_type Pos1, size_type Pos0) c
 
 Ztring::size_type ZtringListList::Find (const Ztring &ToFind, size_type Pos1, size_type Pos0, const Ztring &Comparator, ztring_t Options) const
 {
+    //Same texts, without the generic comparison for each line (it compares numbers only if both texts are numbers)
+    if ((Options&Ztring_CaseSensitive) && Comparator==__T("==") && !ToFind.IsNumber())
+        return Find(ToFind, Pos1, Pos0);
+
     while (    Pos0<size()
        && (    Pos1>=at(Pos0).size()
             || !at(Pos0).at(Pos1).Compare(ToFind, Comparator, Options)))

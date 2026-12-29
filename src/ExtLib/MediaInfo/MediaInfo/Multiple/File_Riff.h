@@ -145,6 +145,16 @@ private :
         int64u                  Size;
     };
     std::vector<chunk_size_64> DS64_Table;
+    struct cue_point
+    {
+        int32u                  SampleOffset=(int32u)-1;
+        Ztring                  Label;
+        Ztring                  Note;
+        Ztring                  Text;
+    };
+    std::map<int32u, cue_point> Cue_Points; //Key is the cue point ID
+    bool bext_Present;
+    bool ubxt_Present;
     Ztring INFO_ISMP;
     Ztring Tdat_tc_A;
     Ztring Tdat_tc_O;
@@ -159,6 +169,7 @@ private :
     int64u Alignement_ExtraByte; //Padding from the container
     int64u Buffer_DataToParse_Begin;
     int64u Buffer_DataToParse_End;
+    bool   Buffer_DataToParse_IsNotParsed; //Big chunk of a stream which is not declared, no parser gets its content
     int32u AvgBytesPerSec;
     int16u BlockAlign;
     float64 PAR;
@@ -184,6 +195,7 @@ private :
     bool   IsWaveBroken;
     bool   IsNotWordAligned;
     bool   IsNotWordAligned_Tested;
+    std::vector<std::pair<size_t, int64u> > NotWordAligned_PaddedLists; //Level and end of the odd-sized lists opened with a padding byte before the test
     bool   SecondPass;      //Second pass for streams
     File__Analyze*  DV_FromHeader;
     enum kind
@@ -201,6 +213,7 @@ private :
     #endif //defined(MEDIAINFO_GXF_YES)
 
     void TimeCode_Fill(const Ztring &Name, const Ztring &Value);
+    void Get_Text(int64u Bytes, Ztring& Value, const char* Name);
 
     //Chunks
     void AIFC ();
@@ -208,6 +221,7 @@ private :
     void AIFC_COMT ();
     void AIFC_FVER ();
     void AIFC_SSND ();
+    void AIFC_wave ();
     void AIFF_SSND_Continue();
     void AIFC_xxxx ();
     void AIFF ();
@@ -247,6 +261,7 @@ private :
     void AVI__hdlr_strl_strf_vids ();
     void AVI__hdlr_strl_strf_vids_Avc ();
     void AVI__hdlr_strl_strf_vids_Ffv1();
+    void AVI__hdlr_strl_strf_vids_Hevc();
     void AVI__hdlr_strl_strf_vids_HuffYUV(int16u BitCount, int32u Height);
     void AVI__hdlr_strl_strh ();
     void AVI__hdlr_strl_strn ();
@@ -269,6 +284,7 @@ private :
     void AVI__movi_xxxx___dc ();
     void AVI__movi_xxxx___tx ();
     void AVI__movi_xxxx___wb ();
+    bool AVI__movi_xxxx___wb_PcmIsComplete (stream& StreamItem);
     void AVI__movi_rec_ ();
     void AVI__movi_rec__xxxx ();
     void AVI__movi_StreamJump ();
@@ -333,6 +349,7 @@ private :
     void WAVE_axml ();
     void WAVE_axml_Continue ();
     void WAVE_bext ();
+    void WAVE_bext_ubxt (bool IsUbxt);
     void WAVE_bxml () {WAVE_axml();}
     void WAVE_C2PA();
     void WAVE_chna();
@@ -348,10 +365,13 @@ private :
     void WAVE_ID3_ ();
     void WAVE_id3_ () {WAVE_ID3_();}
     void WAVE_INFO() {AVI__INFO();}
+    void WAVE_INFO_IID3() {AVI__INFO_IID3();}
     void WAVE_INFO_xxxx() {AVI__INFO_xxxx ();}
     void WAVE_iXML ();
     void WAVE_MD5_() { AVI__MD5_(); }
     void WAVE_mext ();
+    void WAVE_sxml ();
+    void WAVE_ubxt ();
     void wave ();
     void wave_data () {WAVE_data();}
     void wave_fmt_ () {WAVE_fmt_();}

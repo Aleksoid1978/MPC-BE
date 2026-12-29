@@ -49,6 +49,7 @@ const char*  AC3_Mode[] =
     "C",
     "E",
     "VO",
+    "K",
 };
 
 //---------------------------------------------------------------------------
@@ -62,7 +63,14 @@ const char*  AC3_Mode_String[] =
     "Commentary",
     "Emergency",
     "Voice Over",
+    "Karaoke",
 };
+
+//---------------------------------------------------------------------------
+extern size_t AC3_Mode_Pos(int8u bsmod, int8u acmod)
+{
+    return (bsmod==7 && acmod>=2 && acmod<8)?8:bsmod; //The last value is voice over with 1 channel, karaoke with more
+}
 
 //---------------------------------------------------------------------------
 const char*  AC3_Surround[]=
@@ -137,6 +145,7 @@ extern std::string AC3_dynrngprof_Get(int8u Value)
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Audio/File_Ac3.h"
+#include <algorithm>
 #include <vector>
 #include <cmath>
 #if MEDIAINFO_EVENTS
@@ -283,7 +292,8 @@ Ztring AC3_chanmap_ChannelPositions (int16u chanmap)
                                 Front.resize(Front.size()-2);
                                 HasR=true;
                             }
-                            Front+=__T(" C C");
+                            Front.insert(Front.find(__T(" L"))==0?2:0, __T(" Lc")); //Lc after L, Rc before R
+                            Front+=__T(" Rc");
                             if (HasR)
                                 Front+=__T(" R");
                             }
@@ -294,12 +304,22 @@ Ztring AC3_chanmap_ChannelPositions (int16u chanmap)
                             else
                                 Back=__T(" L C R");
                             break;
+                case  8 :   More+=__T(", TopCtrSrrd"); break;
+                case  9 :   More+=__T(", SurroundDirect: L R"); break;
+                case 10 :   More+=__T(", Wide: L R"); break;
+                case 11 :   More+=(chanmap&(1<<(15-12)))?__T(", High: L C R"):__T(", High: L R"); break;
+                case 12 :   if (!(chanmap&(1<<(15-11))))
+                                More+=__T(", High: C");
+                            break;
+                case 13 :   More+=__T(", HiSide: L R"); break;
                 case 15 :   More+=__T(", LFE");
                             break;
                 default: ;
             }
         }
     }
+    if (chanmap&(1<<1))
+        More+=__T(", LFE2");
 
     Ztring ToReturn;
     if (!Front.empty())
@@ -319,6 +339,48 @@ Ztring AC3_chanmap_ChannelPositions (int16u chanmap)
         ToReturn+=__T("Back:")+Back;
     }
     ToReturn+=More;
+    if (ToReturn.find(__T(", "))==0)
+        ToReturn.erase(0, 2); //No front, side or back channel
+
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+Ztring AC3_chanmap_ChannelPositions2 (int16u chanmap)
+{
+    int8u Front=0, Side=0, Back=0, LFE=0, Height=0;
+
+    for (int8u Pos=0; Pos<16; Pos++)
+    {
+        if (chanmap&(1<<(15-Pos)))
+        {
+            switch (Pos)
+            {
+                case  0 :
+                case  1 :
+                case  2 :   Front++; break;
+                case  3 :
+                case  4 :   Side++; break;
+                case  5 :   Front+=2; break; //Lc Rc
+                case  6 :   Back+=2; break;
+                case  7 :   Back++; break;
+                case  8 :   //Ts
+                case 12 :   Height++; break; //Cvh
+                case  9 :   //Lsd Rsd
+                case 10 :   Side+=2; break; //Lw Rw, between front and side
+                case 11 :   //Lvh Rvh
+                case 13 :   Height+=2; break; //Lts Rts
+                case 14 :
+                case 15 :   LFE++; break;
+            }
+        }
+    }
+
+    Ztring ToReturn=Ztring::ToZtring(Front)+__T('/')+Ztring::ToZtring(Side)+__T('/')+Ztring::ToZtring(Back);
+    if (LFE || Height)
+        ToReturn+=__T('.')+Ztring::ToZtring(LFE);
+    if (Height)
+        ToReturn+=__T('.')+Ztring::ToZtring(Height);
 
     return ToReturn;
 }
@@ -588,6 +650,24 @@ int CRC16_Init(int16u *Table, int16u Polynomial)
     return 0;
 }
 
+#if MEDIAINFO_TRACE
+static void CRC8_Init(int8u *Table, int8u Polynomial)
+{
+    for (size_t Pos = 0; Pos < 256; ++Pos)
+    {
+        Table[Pos] = static_cast<int8u>(Pos);
+
+        for (int8u bit = 0; bit < 8; ++bit)
+        {
+            if (Table[Pos] & 0x80)
+                Table[Pos] = (Table[Pos] << 1) ^ Polynomial;
+            else
+                Table[Pos] = Table[Pos] << 1;
+        }
+    }
+}
+#endif //MEDIAINFO_TRACE
+
 //---------------------------------------------------------------------------
 extern const float64 AC3_dynrng[]=
 {
@@ -675,14 +755,19 @@ int8u AC3_TrueHD_Channels(int16u ChannelsMap)
 std::string AC3_TrueHD_Channels_Positions(int16u ChannelsMap, bool Bit11=false)
 {
     std::string Text;
-    if ((ChannelsMap&0x0003)==0x0003)
-        Text+="Front: L C R";
-    else
+    if (ChannelsMap&0x0023)
     {
+        Text+="Front:";
         if (ChannelsMap&0x0001)
-            Text+="Front: C";
+            Text+=" L";
+        if (ChannelsMap&0x0020)
+            Text+=" Lc";
         if (ChannelsMap&0x0002)
-            Text+="Front: L, R";
+            Text+=" C";
+        if (ChannelsMap&0x0020)
+            Text+=" Rc";
+        if (ChannelsMap&0x0001)
+            Text+=" R";
     }
 
     if (ChannelsMap&0x08)
@@ -691,26 +776,24 @@ std::string AC3_TrueHD_Channels_Positions(int16u ChannelsMap, bool Bit11=false)
     if (ChannelsMap&0x80)
         Text+=", Back: C";
 
-    if ((ChannelsMap&0x0810)==0x0810 && Bit11)
-        Text+=", vh: L C R";
+    if ((ChannelsMap&0x0810)==0x0810 && !Bit11)
+        Text+=", High: L C R";
     else
     {
-        if (ChannelsMap&0x0010 && !Bit11)
-            Text+=", vh: L R";
+        if (ChannelsMap&0x0010)
+            Text+=Bit11?", HiSide: L R":", High: L R"; //The pair is at the top side with the other channel assignment
         if (ChannelsMap&0x0800)
-            Text+=", vh: C";
+            Text+=", High: C";
     }
 
-    if (ChannelsMap&0x0020)
-        Text+=", c: L R";
     if (ChannelsMap&0x0040)
         Text+=", Back: L R";
     if (ChannelsMap&0x0100)
-        Text+=", s: T";
+        Text+=", TopCtrSrrd";
     if (ChannelsMap&0x0200)
-        Text+=", sd: L R";
+        Text+=", SurroundDirect: L R";
     if (ChannelsMap&0x0400)
-        Text+=", w: L R";
+        Text+=", Wide: L R";
 
     if (ChannelsMap&0x0004)
         Text+=", LFE";
@@ -723,48 +806,48 @@ std::string AC3_TrueHD_Channels_Positions(int16u ChannelsMap, bool Bit11=false)
 //---------------------------------------------------------------------------
 Ztring AC3_TrueHD_Channels_Positions2(int16u ChannelsMap, bool Bit11=false)
 {
-    int8u Front=0, Surround=0, Rear=0, LFE=0;
+    int8u Front=0, Side=0, Back=0, LFE=0, Height=0;
 
     if (ChannelsMap&0x0001)
-        Front++;
-    if (ChannelsMap&0x0002)
         Front+=2;
+    if (ChannelsMap&0x0002)
+        Front++;
 
     if (ChannelsMap&0x08)
-        Surround+=2;
+        Side+=2;
     if (ChannelsMap&0x80)
-        Surround++;
+        Back++;   //Cs
 
-    if (ChannelsMap & 0x0010)
-        Rear+=2; //vh
-    if (!Bit11)
-    {
-    if (ChannelsMap&0x0800)
-        Rear++;  //vh
-
-
-    if (ChannelsMap&0x0020)
-        Rear+=2; //c
-    if (ChannelsMap&0x0040)
-        Rear+=2; //rs
-    if (ChannelsMap&0x0100)
-        Rear+=2; //s
-    if (ChannelsMap&0x0200)
-        Rear+=2; //sd
-    if (ChannelsMap&0x0400)
-        Rear+=2; //w
-
+    if (ChannelsMap&0x0010)
+        Height+=2; //Lvh Rvh, or Lts Rts with the other channel assignment
     if (ChannelsMap&0x0004)
         LFE++;
-    if (ChannelsMap&0x1000)
-        LFE++;
+    if (!Bit11)
+    {
+        if (ChannelsMap&0x0800)
+            Height++; //Cvh
+        if (ChannelsMap&0x0020)
+            Front+=2; //Lc Rc
+        if (ChannelsMap&0x0040)
+            Back+=2;  //Lrs Rrs
+        if (ChannelsMap&0x0100)
+            Height++; //Ts
+        if (ChannelsMap&0x0200)
+            Side+=2;  //Lsd Rsd
+        if (ChannelsMap&0x0400)
+            Side+=2;  //Lw Rw, between front and side
+        if (ChannelsMap&0x1000)
+            LFE++;
     }
 
     Ztring Text;
     Text+=Ztring::ToZtring(Front);
-    Text+=__T('/')+Ztring::ToZtring(Surround);
-    Text+=__T('/')+Ztring::ToZtring(Rear);
-    Text+=__T('.')+Ztring::ToZtring(LFE);
+    Text+=__T('/')+Ztring::ToZtring(Side);
+    Text+=__T('/')+Ztring::ToZtring(Back);
+    if (LFE || Height)
+        Text+=__T('.')+Ztring::ToZtring(LFE);
+    if (Height)
+        Text+=__T('.')+Ztring::ToZtring(Height);
     return Text;
 }
 
@@ -814,6 +897,83 @@ std::string AC3_TrueHD_Channels_ChannelLayout(int16u ChannelsMap, bool Bit11=fal
         }
 
     return Text;
+}
+
+//---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
+static const char* AC3_TrueHD_ExtendedSubstreamInfo(int8u extended_substream_info)
+{
+    switch (extended_substream_info) {
+    case 0b00: return "16-channel presentation is carried in substream 3";
+    case 0b01: return "16-channel presentation is carried in substreams 2 and 3";
+    case 0b10: return "16-channel presentation is carried in substreams 1, 2 and 3";
+    case 0b11: return "16-channel presentation is carried in substreams 0, 1, 2 and 3";
+    default: return "";
+    }
+}
+
+//---------------------------------------------------------------------------
+static const char* AC3_TrueHD_SubstreamInfo6ch(int8u presentation_6ch)
+{
+    switch (presentation_6ch) {
+    case 0b00: return "Illegal";
+    case 0b01: return "6-ch presentation is a copy of the 2-ch presentation carried in substream 0";
+    case 0b10: return "6-ch presentation is carried in substream 1";
+    case 0b11: return "6-ch presentation is carried in substreams 0 and 1";
+    default: return "";
+    }
+}
+
+//---------------------------------------------------------------------------
+static const char* AC3_TrueHD_SubstreamInfo8ch(int8u presentation_8ch)
+{
+    switch (presentation_8ch) {
+    case 0b000: return "Illegal";
+    case 0b001: return "8-ch presentation is a copy of the 2-ch presentation carried in substream 0";
+    case 0b010: return "8-ch presentation is a copy of the 6-ch presentation carried in substream 1";
+    case 0b011: return "8-ch presentation is a copy of the 6-ch presentation carried in substreams 0 and 1";
+    case 0b100: return "8-ch presentation is carried in substream 2";
+    case 0b101: return "8-ch presentation is carried in substreams 0 and 2";
+    case 0b110: return "8-ch presentation is carried in substreams 1 and 2";
+    case 0b111: return "8-ch presentation is carried in substreams 0, 1 and 2";
+    default: return "";
+    }
+}
+#endif //MEDIAINFO_TRACE
+
+//---------------------------------------------------------------------------
+static const char* AC3_TrueHD_ExtendedSubstreamInfoNum(int8u extended_substream_info)
+{
+    switch (extended_substream_info) {
+    case 0b00: return "3";
+    case 0b01: return "2 + 3";
+    case 0b10: return "1 + 2 + 3";
+    case 0b11: return "0 + 1 + 2 + 3";
+    default: return "";
+    }
+}
+
+//---------------------------------------------------------------------------
+// Presentation with the illegal value 0 or declared as a copy of another one (index of the 2-ch, 6-ch, 8-ch and 16-ch presentations: 0 to 3)
+static bool AC3_TrueHD_Presentation_IsHidden(size_t Index, int8u presentation)
+{
+    return (Index==1 && presentation<=0b01) // 6-ch presentation: illegal, copy of the 2-ch one
+        || (Index==2 && presentation<=0b011); // 8-ch presentation: illegal, copy of the 2-ch or 6-ch one
+}
+
+//---------------------------------------------------------------------------
+static const char* AC3_TrueHD_SubstreamInfoNum(int8u presentation)
+{
+    switch (presentation) {
+    case 0b001: return "0";
+    case 0b010: return "1";
+    case 0b011: return "0 + 1";
+    case 0b100: return "2";
+    case 0b101: return "0 + 2";
+    case 0b110: return "1 + 2";
+    case 0b111: return "0 + 1 + 2";
+    default: return "";
+    }
 }
 
 //---------------------------------------------------------------------------
@@ -920,7 +1080,6 @@ bool Ac3_EMDF_Test(const BitStream_Fast &Search)
     size_t Size=((size_t)Search2.Get2(16))*8+17; //emdf_container_length
     if (Size>Search2.Remain())
         return false;
-    size_t End=Search2.Remain()-Size;
     if (Search2.Get1(2)) //emdf_version
         return false;
     if (Search2.Get1(3) == 0x7) //key_id
@@ -978,6 +1137,32 @@ bool Ac3_EMDF_Test(const BitStream_Fast &Search)
     Search2.Skip(protection_bits_secondary);
     return Search2.Remain()>=17?true:false;
 }
+
+//---------------------------------------------------------------------------
+// EMDF syncword (0x5838) starting at bit k of a byte (0 being the most
+// significant bit): the next byte is entirely in the syncword, its value is
+// (0x5838>>k)&0xFF, different for each k. For each byte value, count of bits
+// of the syncword in the previous byte (8-k) if the byte can be this next
+// byte, else 0.
+static const int8u Ac3_EMDF_Sync_BitsBefore[256]=
+{
+    0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 6, 0, //0x00
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, //0x10
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0x20
+    0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 0, 0, 0, 0, 0, 0, //0x30
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0x40
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0x50
+    2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0x60
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0x70
+    0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0x80
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0x90
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0xA0
+    1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0xB0
+    0, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0xC0
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0xD0
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0xE0
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, //0xF0
+};
 
 //---------------------------------------------------------------------------
 /*
@@ -1044,6 +1229,7 @@ File_Ac3::File_Ac3()
 
     //Temp
     Frame_Count_HD=0;
+    HD_AccessUnit_Next=(int64u)-1;
     addbsi_Buffer=NULL;
     addbsi_Buffer_Size=0;
     fscod=0;
@@ -1063,10 +1249,17 @@ File_Ac3::File_Ac3()
             surmixlev_Max[Pos][Pos2]=(int8u)-1;
             roomtyp_Max[Pos][Pos2]=(int8u)-1;
             dmixmod_Max[Pos][Pos2]=(int8u)-1;
+            adconvtyp_Max[Pos][Pos2]=false;
             dsurmod_Max[Pos][Pos2]=0;
             chanmape_Max[Pos][Pos2]=false;
             chanmap_Max[Pos][Pos2]=0;
         }
+    for (int8u Pos=0; Pos<8; Pos++)
+    {
+        dynrnge_Exists[Pos]=false;
+        Programs_Frame_Count[Pos]=0;
+        Programs_Frame_First[Pos]=(int64u)-1;
+    }
     numblkscod=(int8u)-1;
     dsurexmod=0;
     dheadphonmod=0;
@@ -1080,8 +1273,9 @@ File_Ac3::File_Ac3()
     HD_MajorSync_Parsed=false;
     Core_IsPresent=false;
     HD_IsPresent=false;
+    HD_AccessUnit_Skipped=false;
+    HD_IsPresent_BetweenCores=false;
     HD_HasAtmos=false;
-    dynrnge_Exists=false;
     TimeStamp_IsPresent=false;
     TimeStamp_IsParsing=false;
     TimeStamp_Parsed=false;
@@ -1094,6 +1288,7 @@ File_Ac3::File_Ac3()
 File_Ac3::~File_Ac3()
 {
     delete[] addbsi_Buffer;
+    delete[] Save_Buffer; //Byte swapped copy of a little endian frame
 }
 
 //***************************************************************************
@@ -1103,6 +1298,37 @@ File_Ac3::~File_Ac3()
 //---------------------------------------------------------------------------
 void File_Ac3::Streams_Fill()
 {
+    //Without frame, the stream is described by the E-AC-3 specific box
+    if (!Core_IsPresent)
+        for (size_t Pos=0; Pos<dec3_substreams.size(); Pos++)
+        {
+            const dec3_substream& Substream=dec3_substreams[Pos];
+            fscod=Substream.fscod;
+            if (bsid_Max<Substream.bsid || bsid_Max==(int8u)-1)
+                bsid_Max=Substream.bsid;
+            bsmod_Max[Pos][0]=Substream.bsmod;
+            acmod_Max[Pos][0]=Substream.acmod;
+            lfeon_Max[Pos][0]=Substream.lfeon;
+            if (Substream.num_dep_sub)
+            {
+                //chan_loc bits 0 to 7 are the chanmap locations 5 (Lc/Rc) to 12 (Vhc), bit 8 is LFE2
+                chanmape_Max[Pos][1]=true;
+                chanmap_Max[Pos][1]=(Substream.chan_loc&0x100)?0x0002:0;
+                for (int8u Pos2=0; Pos2<8; Pos2++)
+                    if (Substream.chan_loc&(1<<Pos2))
+                        chanmap_Max[Pos][1]|=1<<(10-Pos2);
+            }
+        }
+
+    //Programs (independent substreams), each one in its own audio stream
+    Programs.clear();
+    const bool IsEac3=bsid_Max<=0x10 && (bsid_Max>0x09 || (!Core_IsPresent && chanmape_Max[0][1])); //Without frame, also an AC-3 core with dependent substreams in the E-AC-3 specific box
+    if (IsEac3)
+        for (int8u Pos=0; Pos<8; Pos++)
+            if (acmod_Max[Pos][0]!=(int8u)-1)
+                Programs.push_back(Pos);
+    StreamSource_IsShared=Programs.size()>1;
+
     if (dxc3_Parsed)
     {
         if (Count_Get(Stream_Audio)==0)
@@ -1113,8 +1339,8 @@ void File_Ac3::Streams_Fill()
     {
         if (Count_Get(Stream_Audio)==0)
             Stream_Prepare(Stream_Audio);
-        if (HD_BitRate_Max)
-            Fill(Stream_Audio, 0, Audio_BitRate_Maximum, (HD_BitRate_Max*AC3_HD_SamplingRate(HD_SamplingRate2)+8)>>4);
+        if (HD_BitRate_Max && AC3_HD_SamplingRate(HD_SamplingRate1))
+            Fill(Stream_Audio, 0, Audio_BitRate_Maximum, (HD_BitRate_Max*AC3_HD_SamplingRate(HD_SamplingRate1)+8)>>4);
 
         if (HD_StreamType==0xBA) //TrueHD
         {
@@ -1127,18 +1353,31 @@ void File_Ac3::Streams_Fill()
                 Fill(Stream_Audio, 0, Audio_Format_Profile, "MLP FBA 16-ch / MLP FBA");
                 Fill(Stream_Audio, 0, Audio_Codec_Profile, "MLP FBA 16-ch / MLP FBA");
             }
+            else
+            {
+                Fill(Stream_Audio, 0, Audio_Format_Profile, "MLP FBA");
+                Fill(Stream_Audio, 0, Audio_Codec_Profile, "MLP FBA");
+            }
             Fill(Stream_Audio, 0, Audio_BitRate_Mode, "VBR");
             Fill(Stream_Audio, 0, Audio_Compression_Mode, "Lossless");
-            Ztring Sampling;
-            Sampling.From_Number(AC3_HD_SamplingRate(HD_SamplingRate1));
-            Fill(Stream_Audio, 0, Audio_SamplingRate, Sampling);
-            Fill(Stream_Audio, 0, Audio_Channel_s_, AC3_TrueHD_Channels(HD_Channels2));
-            Fill(Stream_Audio, 0, Audio_ChannelPositions, AC3_TrueHD_Channels_Positions(HD_Channels2, HD_flags&(1<<11)));
-            Fill(Stream_Audio, 0, Audio_ChannelPositions_String2, AC3_TrueHD_Channels_Positions2(HD_Channels2, HD_flags&(1<<11)));
-            Fill(Stream_Audio, 0, Audio_ChannelLayout, AC3_TrueHD_Channels_ChannelLayout(HD_Channels2, HD_flags&(1<<11)));
+            if (AC3_HD_SamplingRate(HD_SamplingRate1)) //Not without sampling rate
+                Fill(Stream_Audio, 0, Audio_SamplingRate, AC3_HD_SamplingRate(HD_SamplingRate1));
+            if (HD_Channels2) //Not without channel
+            {
+                Fill(Stream_Audio, 0, Audio_Channel_s_, AC3_TrueHD_Channels(HD_Channels2));
+                Fill(Stream_Audio, 0, Audio_ChannelPositions, AC3_TrueHD_Channels_Positions(HD_Channels2, HD_flags&(1<<11)));
+                Fill(Stream_Audio, 0, Audio_ChannelPositions_String2, AC3_TrueHD_Channels_Positions2(HD_Channels2, HD_flags&(1<<11)));
+                Fill(Stream_Audio, 0, Audio_ChannelLayout, AC3_TrueHD_Channels_ChannelLayout(HD_Channels2, HD_flags&(1<<11)));
+            }
+            int8u NumberOfPresentations=0;
+            for (size_t p=0; p<(size_t)(p_max-!HD_HasAtmos); p++)
+                if (!AC3_TrueHD_Presentation_IsHidden(p, presentations[p].presentation))
+                    NumberOfPresentations++;
+            Fill(Stream_Audio, 0, "NumberOfPresentations", NumberOfPresentations);
+            Fill(Stream_Audio, 0, "NumberOfSubstreams", HD_Best_SubStreams_Count?HD_Best_SubStreams_Count:HD_SubStreams_Count);
         }
 
-        if (HD_StreamType==0xBB) //TrueHD
+        if (HD_StreamType==0xBB) //MLP
         {
             {
                 Fill(Stream_Audio, 0, Audio_Format, "MLP");
@@ -1146,15 +1385,16 @@ void File_Ac3::Streams_Fill()
             }
             Fill(Stream_Audio, 0, Audio_BitRate_Mode, "VBR");
             Fill(Stream_Audio, 0, Audio_Compression_Mode, "Lossless");
-            Fill(Stream_Audio, 0, Audio_SamplingRate, AC3_HD_SamplingRate(HD_SamplingRate2));
-            if (HD_SamplingRate1!=HD_SamplingRate2)
+            if (AC3_HD_SamplingRate(HD_SamplingRate1)) //Not without sampling rate
+                Fill(Stream_Audio, 0, Audio_SamplingRate, AC3_HD_SamplingRate(HD_SamplingRate1)); //The first group of channels is the main one
+            if (MediaInfoLib::Config.LegacyStreamDisplay_Get() && HD_SamplingRate1!=HD_SamplingRate2 && AC3_HD_SamplingRate(HD_SamplingRate2))
                 Fill(Stream_Audio, 0, Audio_SamplingRate, AC3_HD_SamplingRate(HD_SamplingRate2));
-            Fill(Stream_Audio, 0, Audio_Channel_s_, AC3_MLP_Channels[HD_Channels1]);
-            if (MediaInfoLib::Config.LegacyStreamDisplay_Get() && HD_Channels1!=HD_Channels2)
+            if (AC3_MLP_Channels[HD_Channels1]) //Not for a reserved channel assignment
                 Fill(Stream_Audio, 0, Audio_Channel_s_, AC3_MLP_Channels[HD_Channels1]);
-            Fill(Stream_Audio, 0, Audio_BitDepth, AC3_MLP_Resolution[HD_Resolution2]);
-            if (MediaInfoLib::Config.LegacyStreamDisplay_Get() && HD_Resolution1!=HD_Resolution2)
+            if (AC3_MLP_Resolution[HD_Resolution1]) //Not for a reserved resolution
                 Fill(Stream_Audio, 0, Audio_BitDepth, AC3_MLP_Resolution[HD_Resolution1]);
+            if (MediaInfoLib::Config.LegacyStreamDisplay_Get() && HD_Resolution1!=HD_Resolution2 && AC3_MLP_Resolution[HD_Resolution2])
+                Fill(Stream_Audio, 0, Audio_BitDepth, AC3_MLP_Resolution[HD_Resolution2]);
         }
     }
 
@@ -1219,11 +1459,11 @@ void File_Ac3::Streams_Fill()
     }
 
     //AC-3
-    if (bsid_Max<=0x09)
+    if (bsid_Max<=0x09 && !IsEac3)
     {
         if (Count_Get(Stream_Audio)==0)
             Stream_Prepare(Stream_Audio);
-        if (Retrieve(Stream_Audio, 0, Audio_Format).empty() || MediaInfoLib::Config.LegacyStreamDisplay_Get())
+        if (Retrieve_IsEmpty(Stream_Audio, 0, Audio_Format) || MediaInfoLib::Config.LegacyStreamDisplay_Get())
         {
             Fill(Stream_Audio, 0, Audio_Format, "AC-3");
             Fill(Stream_Audio, 0, Audio_Codec, "AC3");
@@ -1234,16 +1474,24 @@ void File_Ac3::Streams_Fill()
             Fill(Stream_Audio, 0, Audio_SamplingRate, AC3_SamplingRate[fscod]/Divider);
         if (frmsizecod/2<19)
         {
-            if (Frame_Count_HD)
-                Fill(Stream_Audio, 0, Audio_BitRate, "Unknown");
             int32u BitRate=AC3_BitRate[frmsizecod/2]*1000;
-            int32u Divider=bsid_Max==9?2:1; // Unofficial hack for low sample rate (e.g. 22.05 kHz)
-            int32u TimeStamp_BitRate=0;
-            if (TimeStamp_Count==Frame_Count || TimeStamp_Count>Frame_Count/2) // In case of corrupted stream, check that there is a minimal count of timestamps 
-                TimeStamp_BitRate+=float32_int32s(AC3_SamplingRate[fscod]/Divider/12.0); // 12 = 1536 samples per frame / 128 bits per timestamp frame
-            Fill(Stream_Audio, 0, Audio_BitRate, BitRate/Divider);
-            if (TimeStamp_BitRate)
-                Fill(Stream_Audio, 0, Audio_BitRate_Encoded, BitRate/Divider+TimeStamp_BitRate);
+            if (Frame_Count_HD || HD_IsPresent_BetweenCores) //The core bit rate is not the bit rate of the whole stream
+            {
+                if (MediaInfoLib::Config.LegacyStreamDisplay_Get())
+                {
+                    Fill(Stream_Audio, 0, Audio_BitRate, "Unknown");
+                    Fill(Stream_Audio, 0, Audio_BitRate, BitRate/Divider);
+                }
+            }
+            else
+            {
+                int32u TimeStamp_BitRate=0;
+                if (TimeStamp_Count && (TimeStamp_Count==Frame_Count || TimeStamp_Count>Frame_Count/2)) // In case of corrupted stream, check that there is a minimal count of timestamps
+                    TimeStamp_BitRate+=float32_int32s(AC3_SamplingRate[fscod]/Divider/12.0f); // 12 = 1536 samples per frame / 128 bits per timestamp frame
+                Fill(Stream_Audio, 0, Audio_BitRate, BitRate/Divider);
+                if (TimeStamp_BitRate)
+                    Fill(Stream_Audio, 0, Audio_BitRate_Encoded, BitRate/Divider+TimeStamp_BitRate);
+            }
             if (CalculateDelay && Buffer_TotalBytes_FirstSynched>100 && BitRate>0)
             {
                 Fill(Stream_Audio, 0, Audio_Delay, (float)Buffer_TotalBytes_FirstSynched*8*1000/BitRate, 0);
@@ -1251,9 +1499,9 @@ void File_Ac3::Streams_Fill()
             }
         }
 
-        Fill(Stream_Audio, 0, Audio_ServiceKind, AC3_Mode[bsmod_Max[0][0]]);
-        Fill(Stream_Audio, 0, Audio_ServiceKind_String, AC3_Mode_String[bsmod_Max[0][0]]);
-        if ((MediaInfoLib::Config.LegacyStreamDisplay_Get() || Retrieve(Stream_Audio, 0, Audio_ChannelLayout).empty()) && acmod_Max[0][0]!=(int8u)-1)
+        Fill(Stream_Audio, 0, Audio_ServiceKind, AC3_Mode[AC3_Mode_Pos(bsmod_Max[0][0], acmod_Max[0][0])]);
+        Fill(Stream_Audio, 0, Audio_ServiceKind_String, AC3_Mode_String[AC3_Mode_Pos(bsmod_Max[0][0], acmod_Max[0][0])]);
+        if ((MediaInfoLib::Config.LegacyStreamDisplay_Get() || Retrieve_IsEmpty(Stream_Audio, 0, Audio_ChannelLayout)) && acmod_Max[0][0]!=(int8u)-1)
         {
             int8u Channels=AC3_Channels[acmod_Max[0][0]];
             Ztring ChannelPositions; ChannelPositions.From_UTF8(AC3_ChannelPositions[acmod_Max[0][0]]);
@@ -1271,111 +1519,23 @@ void File_Ac3::Streams_Fill()
                 Fill(Stream_Audio, 0, Audio_ChannelPositions, ChannelPositions);
             if (ChannelPositions2!=Retrieve(Stream_Audio, 0, Audio_ChannelPositions_String2))
                 Fill(Stream_Audio, 0, Audio_ChannelPositions_String2, ChannelPositions2);
-            if (Retrieve(Stream_Audio, 0, Audio_ChannelLayout).empty())
+            if (Retrieve_IsEmpty(Stream_Audio, 0, Audio_ChannelLayout))
                 Fill(Stream_Audio, 0, Audio_ChannelLayout, ChannelLayout);
         }
-        if (!Retrieve(Stream_Audio, 0, Audio_Format_Profile).empty())
+        if (!Retrieve_IsEmpty(Stream_Audio, 0, Audio_Format_Profile))
             Fill(Stream_Audio, 0, Audio_Format_Profile, "AC-3");
-        if (!Retrieve(Stream_Audio, 0, Audio_Codec_Profile).empty())
+        if (!Retrieve_IsEmpty(Stream_Audio, 0, Audio_Codec_Profile))
             Fill(Stream_Audio, 0, Audio_Codec_Profile, "AC-3");
-        if ((MediaInfoLib::Config.LegacyStreamDisplay_Get() && __T("CBR")!=Retrieve(Stream_Audio, 0, Audio_BitRate_Mode)) || Retrieve(Stream_Audio, 0, Audio_BitRate_Mode).empty())
+        if ((MediaInfoLib::Config.LegacyStreamDisplay_Get() && __T("CBR")!=Retrieve(Stream_Audio, 0, Audio_BitRate_Mode)) || Retrieve_IsEmpty(Stream_Audio, 0, Audio_BitRate_Mode))
             Fill(Stream_Audio, 0, Audio_BitRate_Mode, "CBR");
     }
 
     //E-AC-3
-    else if (bsid_Max<=0x10)
+    else if (IsEac3)
     {
-        for (size_t Pos=0; Pos<8; Pos++)
-            if (acmod_Max[Pos][0]!=(int8u)-1)
-            {
-                if (Count_Get(Stream_Audio)==0)
-                    Stream_Prepare(Stream_Audio);
-                if (Retrieve(Stream_Audio, 0, Audio_Format).empty())
-                {
-                    Fill(Stream_Audio, 0, Audio_Format, Formats[0]?"AC-3":"E-AC-3");
-                    Fill(Stream_Audio, 0, Audio_Codec, Formats[0] ?"AC-3":"AC3+");
-                }
-
-                if (acmod_Max[1][0]!=(int8u)-1)
-                    Fill(Stream_Audio, 0, Audio_ID, 1+Pos);
-
-                Fill(Stream_Audio, 0, Audio_BitRate_Mode, "CBR");
-                int32u SamplingRate;
-                if (fscod!=3)
-                    SamplingRate=AC3_SamplingRate[fscod];
-                else
-                    SamplingRate=AC3_SamplingRate2[fscod2];
-                Fill(Stream_Audio, 0, Audio_SamplingRate, SamplingRate);
-                if (numblkscod!=(int8u)-1)
-                {
-                    int8u numblks=numblkscod==3?6:numblkscod+1;
-                    int32u frmsiz_Total=0;
-                    for (size_t Pos2=0; Pos2<8; Pos2++)
-                        frmsiz_Total+=frmsizplus1_Max[Pos][Pos2];
-                    int32u TimeStamp_Size=0;
-                    if (TimeStamp_Count==Frame_Count || TimeStamp_Count>Frame_Count/2) // In case of corrupted stream, check that there is a minimal count of timestamps 
-                        TimeStamp_Size=16;
-                    if (frmsiz_Total)
-                        Fill(Stream_Audio, 0, Audio_BitRate, ((int64u)frmsiz_Total)*SamplingRate/32/numblks);
-                    if (TimeStamp_Size)
-                        Fill(Stream_Audio, 0, Audio_BitRate_Encoded, ((int64u)frmsiz_Total+TimeStamp_Size)*SamplingRate/32/numblks);
-                }
-
-                if (acmod_Max[Pos][1]!=(int8u)-1)
-                {
-                    int16u chanmap_Final=0;
-                    for (int8u Pos2=0; Pos2<9; Pos2++)
-                        if (acmod_Max[Pos][Pos2]!=(int8u)-1)
-                        {
-                            if (chanmape_Max[Pos][Pos2])
-                                chanmap_Final|=chanmap_Max[Pos][Pos2];
-                            else
-                            {
-                                chanmap_Final|=AC3_acmod2chanmap[acmod_Max[Pos][Pos2]];
-                                if (lfeon_Max[Pos][Pos2])
-                                    chanmap_Final|=1; // LFE position in chanmap is bit 0
-                            }
-                        }
-
-                    Fill(Stream_Audio, 0, Audio_Format_Profile, "E-AC-3+Dep");
-                    Fill(Stream_Audio, 0, Audio_Codec_Profile, "E-AC-3+Dep");
-                    Fill(Stream_Audio, 0, Audio_Channel_s_, AC3_chanmap_Channels(chanmap_Final));
-                    Fill(Stream_Audio, 0, Audio_ChannelPositions, AC3_chanmap_ChannelPositions(chanmap_Final));
-                    Ztring ChannelPositions2; ChannelPositions2.From_UTF8(AC3_ChannelPositions2[acmod_Max[0][0]]); //TODO: handle the dependancy
-                    if (lfeon_Max[Pos][0])
-                    {
-                        ChannelPositions2+=__T(".1");
-                    }
-                    Fill(Stream_Audio, 0, Audio_ChannelPositions_String2, ChannelPositions2);
-                    if (MediaInfoLib::Config.LegacyStreamDisplay_Get() || Retrieve(Stream_Audio, 0, Audio_ChannelLayout).empty())
-                    {
-                        Ztring ChannelLayout; ChannelLayout.From_UTF8(lfeon_Max[0][0]?AC3_ChannelLayout_lfeon[acmod_Max[0][0]]:AC3_ChannelLayout_lfeoff[acmod_Max[0][0]]);
-                        Fill(Stream_Audio, 0, Audio_ChannelLayout, AC3_chanmap_ChannelLayout(chanmap_Final, ChannelLayout));
-                    }
-                }
-                if (!Retrieve(Stream_Audio, 0, Audio_Format_Profile).empty())
-                    Fill(Stream_Audio, 0, Audio_Format_Profile, Retrieve(Stream_Audio, 0, Audio_Format));
-                if (!Retrieve(Stream_Audio, 0, Audio_Codec_Profile).empty())
-                    Fill(Stream_Audio, 0, Audio_Codec_Profile, Retrieve(Stream_Audio, 0, Audio_Format));
-                Fill(Stream_Audio, 0, Audio_ServiceKind, AC3_Mode[bsmod_Max[0][0]]);
-                Fill(Stream_Audio, 0, Audio_ServiceKind_String, AC3_Mode_String[bsmod_Max[0][0]]);
-                if ((MediaInfoLib::Config.LegacyStreamDisplay_Get() || Retrieve(Stream_Audio, 0, Audio_Channel_s_).empty()) && acmod_Max[Pos][0]!=(int8u)-1)
-                {
-                    int8u Channels=AC3_Channels[acmod_Max[Pos][0]];
-                    Ztring ChannelPositions; ChannelPositions.From_UTF8(AC3_ChannelPositions[acmod_Max[Pos][0]]);
-                    Ztring ChannelPositions2; ChannelPositions2.From_UTF8(AC3_ChannelPositions2[acmod_Max[0][0]]);
-                    if (lfeon_Max[Pos][0])
-                    {
-                        Channels+=1;
-                        ChannelPositions+=__T(", LFE");
-                        ChannelPositions2+=__T(".1");
-                    }
-                    Fill(Stream_Audio, 0, Audio_Channel_s_, Channels);
-                    Fill(Stream_Audio, 0, Audio_ChannelPositions, ChannelPositions);
-                    Fill(Stream_Audio, 0, Audio_ChannelPositions_String2, ChannelPositions2);
-                    Fill(Stream_Audio, 0, Audio_ChannelLayout, lfeon_Max[0][0]?AC3_ChannelLayout_lfeon[acmod_Max[0][0]]:AC3_ChannelLayout_lfeoff[acmod_Max[0][0]]);
-                }
-            }
+        //One audio stream per program (independent substream and its dependent substreams)
+        for (size_t StreamPos=0; StreamPos<Programs.size(); StreamPos++)
+            Streams_Fill_Eac3(StreamPos, Programs[StreamPos]);
     }
 
     if (HD_MajorSync_Parsed)
@@ -1388,67 +1548,234 @@ void File_Ac3::Streams_Fill()
             Fill(Stream_Audio, 0, Audio_BitRate_Maximum, List[1]);
     }
 
+    //TrueHD presentations
+    if (HD_MajorSync_Parsed && HD_StreamType == 0xBA) {
+        size_t Pos = 0;
+        for (int p = p_max - 1 - !HD_HasAtmos; p >= 0; --p) { //From the most complete presentation
+            const Presentation& Presentation_Current = presentations[p];
+            if (AC3_TrueHD_Presentation_IsHidden(p, Presentation_Current.presentation))
+                continue; //Illegal or same audio as another presentation
+            string P = Ztring(__T("Presentation") + Ztring::ToZtring(Pos++)).To_UTF8();
+            if (p == p_16ch) {
+                Fill(Stream_Audio, 0, P.c_str(), "16-ch presentation");
+                Fill(Stream_Audio, 0, (P + " LinkedTo_Substream_Pos").c_str(), AC3_TrueHD_ExtendedSubstreamInfoNum(Presentation_Current.presentation));
+                Fill(Stream_Audio, 0, (P + " Elements").c_str(), Presentation_Current.elements);
+            }
+            else {
+                Fill(Stream_Audio, 0, P.c_str(), (to_string(AC3_TrueHD_Channels(Presentation_Current.ch_assign)) + "-ch presentation"));
+                Fill(Stream_Audio, 0, (P + " LinkedTo_Substream_Pos").c_str(), AC3_TrueHD_SubstreamInfoNum(Presentation_Current.presentation));
+                Fill(Stream_Audio, 0, (P + " Channel(s)").c_str(), AC3_TrueHD_Channels(Presentation_Current.ch_assign));
+                Fill(Stream_Audio, 0, (P + " ChannelLayout").c_str(), AC3_TrueHD_Channels_ChannelLayout(Presentation_Current.ch_assign, HD_flags & (1 << 11)));
+            }
+            if (p == p_2ch) {
+                string type;
+                switch (Presentation_Current.modifier) {
+                case 0b00: type = "Stereo"; break;
+                case 0b01: type = "Lt/Rt"; break;
+                case 0b10: type = "Lbin/Rbin"; break;
+                case 0b11: type = "Mono"; break;
+                default: break;
+                }
+                Fill(Stream_Audio, 0, (P + " Type").c_str(), type);
+            }
+            else {
+                if (Presentation_Current.modifier == 0b10)
+                    Fill(Stream_Audio, 0, (P + " Format_Settings_Mode").c_str(), "Dolby Surround EX / Dolby Pro Logic IIx");
+                if (Presentation_Current.modifier == 0b11)
+                    Fill(Stream_Audio, 0, (P + " Format_Settings_Mode").c_str(), "Dolby Pro Logic IIz");
+            }
+            Fill(Stream_Audio, 0, (P + " control_enabled").c_str(), Presentation_Current.control_enabled ? "Yes" : "No");
+            Fill(Stream_Audio, 0, (P + " dialnorm").c_str(), Presentation_Current.dialogue_norm == 0 ? -31 : -Presentation_Current.dialogue_norm);
+            Fill_SetOptions(Stream_Audio, 0, (P + " dialnorm").c_str(), "N NT");
+            Fill(Stream_Audio, 0, (P + " dialnorm/String").c_str(), Ztring::ToZtring(Presentation_Current.dialogue_norm == 0 ? -31 : -Presentation_Current.dialogue_norm) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, 0, (P + " dialnorm/String").c_str(), "Y NTN");
+            Fill(Stream_Audio, 0, (P + " mixlevel").c_str(), 70 + Presentation_Current.mix_level);
+            Fill_SetOptions(Stream_Audio, 0, (P + " mixlevel").c_str(), "N NT");
+            Fill(Stream_Audio, 0, (P + " mixlevel/String").c_str(), Ztring::ToZtring(70 + Presentation_Current.mix_level) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, 0, (P + " mixlevel/String").c_str(), "Y NTN");
+        }
+    }
+
+    //Per program
+    const size_t Programs_StreamCount=Programs.empty()?1:Programs.size(); //AC-3 or no program description: only one stream
+    for (size_t StreamPos=0; StreamPos<Programs_StreamCount; StreamPos++)
+        Streams_Fill_PerProgram(StreamPos, Programs.empty()?0:Programs[StreamPos], HasJOC && !StreamPos); //Objects are in the first program
+
+    Fill(Stream_General, 0, General_Format, Retrieve(Stream_Audio, 0, Audio_Format), true);
+    Fill(Stream_General, 0, General_Format_Profile, Retrieve(Stream_Audio, 0, Audio_Format_Profile));
+    Fill(Stream_General, 0, General_Format_Commercial_IfAny, Retrieve(Stream_Audio, 0, Audio_Format_Commercial_IfAny));
+    Fill(Stream_General, 0, General_InternetMediaType, Retrieve(Stream_Audio, 0, Audio_InternetMediaType), true);
+}
+
+//---------------------------------------------------------------------------
+void File_Ac3::Streams_Fill_Eac3(size_t StreamPos, int8u Program)
+{
+    const bool Channels_AlreadyFilled=StreamPos<Count_Get(Stream_Audio) && !Retrieve_IsEmpty(Stream_Audio, StreamPos, Audio_Channel_s_); //By another format of the stream
+    const bool ChannelLayout_AlreadyFilled=StreamPos<Count_Get(Stream_Audio) && !Retrieve_IsEmpty(Stream_Audio, StreamPos, Audio_ChannelLayout);
+    if (StreamPos>=Count_Get(Stream_Audio))
+        Stream_Prepare(Stream_Audio);
+    if (Retrieve_IsEmpty(Stream_Audio, StreamPos, Audio_Format))
+    {
+        const bool IsAc3=!Program && (Formats[0] || bsid_Max<=0x09); //AC-3 syncframes are in the first program only, without frame the AC-3 core is from the E-AC-3 specific box
+        Fill(Stream_Audio, StreamPos, Audio_Format, IsAc3?"AC-3":"E-AC-3");
+        Fill(Stream_Audio, StreamPos, Audio_Codec, IsAc3?"AC-3":"AC3+");
+    }
+
+    if (Programs.size()>1)
+        Fill(Stream_Audio, StreamPos, Audio_ID, 1+Program);
+
+    Fill(Stream_Audio, StreamPos, Audio_BitRate_Mode, "CBR");
+    int32u SamplingRate;
+    if (fscod!=3)
+        SamplingRate=AC3_SamplingRate[fscod];
+    else
+        SamplingRate=AC3_SamplingRate2[fscod2];
+    Fill(Stream_Audio, StreamPos, Audio_SamplingRate, SamplingRate);
+    if (numblkscod!=(int8u)-1)
+    {
+        int8u numblks=numblkscod==3?6:numblkscod+1;
+        int32u frmsiz_Total=0;
+        for (size_t Pos2=0; Pos2<9; Pos2++)
+            frmsiz_Total+=frmsizplus1_Max[Program][Pos2];
+        int32u TimeStamp_Size=0;
+        if (!StreamPos && (TimeStamp_Count==Frame_Count || TimeStamp_Count>Frame_Count/2)) // In case of corrupted stream, check that there is a minimal count of timestamps. Once per frame, counted with the first program
+            TimeStamp_Size=16;
+        if (frmsiz_Total)
+            Fill(Stream_Audio, StreamPos, Audio_BitRate, ((int64u)frmsiz_Total)*SamplingRate/32/numblks);
+        if (TimeStamp_Size)
+            Fill(Stream_Audio, StreamPos, Audio_BitRate_Encoded, ((int64u)frmsiz_Total+TimeStamp_Size)*SamplingRate/32/numblks);
+    }
+
+    const bool HasDependent=acmod_Max[Program][1]!=(int8u)-1 || (!Core_IsPresent && chanmape_Max[Program][1]); //Without frame, from the E-AC-3 specific box
+    if (HasDependent)
+    {
+        int16u chanmap_Final=0;
+        for (int8u Pos2=0; Pos2<9; Pos2++)
+            if (acmod_Max[Program][Pos2]!=(int8u)-1 || chanmape_Max[Program][Pos2])
+            {
+                if (chanmape_Max[Program][Pos2])
+                    chanmap_Final|=chanmap_Max[Program][Pos2];
+                else
+                {
+                    chanmap_Final|=AC3_acmod2chanmap[acmod_Max[Program][Pos2]];
+                    if (lfeon_Max[Program][Pos2])
+                        chanmap_Final|=1; // LFE position in chanmap is bit 0
+                }
+            }
+
+        Fill(Stream_Audio, StreamPos, Audio_Format_Profile, "E-AC-3+Dep");
+        Fill(Stream_Audio, StreamPos, Audio_Codec_Profile, "E-AC-3+Dep");
+        Fill(Stream_Audio, StreamPos, Audio_Channel_s_, AC3_chanmap_Channels(chanmap_Final));
+        Fill(Stream_Audio, StreamPos, Audio_ChannelPositions, AC3_chanmap_ChannelPositions(chanmap_Final));
+        Fill(Stream_Audio, StreamPos, Audio_ChannelPositions_String2, AC3_chanmap_ChannelPositions2(chanmap_Final));
+        if (MediaInfoLib::Config.LegacyStreamDisplay_Get() || !ChannelLayout_AlreadyFilled)
+        {
+            Ztring ChannelLayout; ChannelLayout.From_UTF8(lfeon_Max[Program][0]?AC3_ChannelLayout_lfeon[acmod_Max[Program][0]]:AC3_ChannelLayout_lfeoff[acmod_Max[Program][0]]);
+            Fill(Stream_Audio, StreamPos, Audio_ChannelLayout, AC3_chanmap_ChannelLayout(chanmap_Final, ChannelLayout));
+        }
+    }
+    if (!Retrieve_IsEmpty(Stream_Audio, StreamPos, Audio_Format_Profile))
+        Fill(Stream_Audio, StreamPos, Audio_Format_Profile, Retrieve(Stream_Audio, StreamPos, Audio_Format));
+    if (!Retrieve_IsEmpty(Stream_Audio, StreamPos, Audio_Codec_Profile))
+        Fill(Stream_Audio, StreamPos, Audio_Codec_Profile, Retrieve(Stream_Audio, StreamPos, Audio_Format));
+    Fill(Stream_Audio, StreamPos, Audio_ServiceKind, AC3_Mode[AC3_Mode_Pos(bsmod_Max[Program][0], acmod_Max[Program][0])]);
+    Fill(Stream_Audio, StreamPos, Audio_ServiceKind_String, AC3_Mode_String[AC3_Mode_Pos(bsmod_Max[Program][0], acmod_Max[Program][0])]);
+    if (MediaInfoLib::Config.LegacyStreamDisplay_Get() || (!HasDependent && !Channels_AlreadyFilled))
+    {
+        int8u Channels=AC3_Channels[acmod_Max[Program][0]];
+        Ztring ChannelPositions; ChannelPositions.From_UTF8(AC3_ChannelPositions[acmod_Max[Program][0]]);
+        Ztring ChannelPositions2; ChannelPositions2.From_UTF8(AC3_ChannelPositions2[acmod_Max[Program][0]]);
+        if (lfeon_Max[Program][0])
+        {
+            Channels+=1;
+            ChannelPositions+=__T(", LFE");
+            ChannelPositions2+=__T(".1");
+        }
+        Fill(Stream_Audio, StreamPos, Audio_Channel_s_, Channels);
+        Fill(Stream_Audio, StreamPos, Audio_ChannelPositions, ChannelPositions);
+        Fill(Stream_Audio, StreamPos, Audio_ChannelPositions_String2, ChannelPositions2);
+        Fill(Stream_Audio, StreamPos, Audio_ChannelLayout, lfeon_Max[Program][0]?AC3_ChannelLayout_lfeon[acmod_Max[Program][0]]:AC3_ChannelLayout_lfeoff[acmod_Max[Program][0]]);
+    }
+
+    //Surround, the one of the first program is filled above
+    if (StreamPos && dsurmod_Max[Program][0]==2)
+    {
+        Fill(Stream_Audio, StreamPos, Audio_Format_Settings, "Dolby Surround");
+        Fill(Stream_Audio, StreamPos, Audio_Format_Settings_Mode, "Dolby Surround");
+    }
+}
+
+//---------------------------------------------------------------------------
+void File_Ac3::Streams_Fill_PerProgram(size_t StreamPos, int8u Program, bool HasJOC)
+{
     //Dolby Metadata
     if (Core_IsPresent)
     {
         //Endianess
-        Fill(Stream_Audio, 0, Audio_Format_Settings_Endianness, BigEndian?"Big":"Little");
-        Fill(Stream_Audio, 0, "bsid", bsid_Max);
+        Fill(Stream_Audio, StreamPos, Audio_Format_Settings_Endianness, BigEndian?"Big":"Little");
+        Fill(Stream_Audio, StreamPos, "bsid", bsid_Max);
 
-        Fill(Stream_Audio, 0, "dialnorm", FirstFrame_Dolby.dialnorm==0?-31:-FirstFrame_Dolby.dialnorm);
-        Fill_SetOptions(Stream_Audio, 0, "dialnorm", "N NT");
-        Fill(Stream_Audio, 0, "dialnorm/String", Ztring::ToZtring(FirstFrame_Dolby.dialnorm==0?-31:-FirstFrame_Dolby.dialnorm)+__T(" dB"));
-        Fill_SetOptions(Stream_Audio, 0, "dialnorm/String", "Y NTN");
-        if (FirstFrame_Dolby.compre)
+        Fill(Stream_Audio, StreamPos, "dialnorm", FirstFrame_Dolby[Program].dialnorm==0?-31:-FirstFrame_Dolby[Program].dialnorm);
+        Fill_SetOptions(Stream_Audio, StreamPos, "dialnorm", "N NT");
+        Fill(Stream_Audio, StreamPos, "dialnorm/String", Ztring::ToZtring(FirstFrame_Dolby[Program].dialnorm==0?-31:-FirstFrame_Dolby[Program].dialnorm)+__T(" dB"));
+        Fill_SetOptions(Stream_Audio, StreamPos, "dialnorm/String", "Y NTN");
+        if (FirstFrame_Dolby[Program].compre)
         {
             float64 Value;
-            if (FirstFrame_Dolby.compr ==0)
+            if (FirstFrame_Dolby[Program].compr ==0)
                 Value=0; //Special case in the formula
             else
-                Value=AC3_compr[FirstFrame_Dolby.compr>>4]+20*std::log10(((float)(0x10+(FirstFrame_Dolby.compr&0x0F)))/32);
-            Fill(Stream_Audio, 0, "compr", Value, 2);
-            Fill_SetOptions(Stream_Audio, 0, "compr", "N NT");
-            Fill(Stream_Audio, 0, "compr/String", Ztring::ToZtring(Value, 2)+__T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "compr/String", "Y NTN");
+                Value=AC3_compr[FirstFrame_Dolby[Program].compr>>4]+20*std::log10(((float)(0x10+(FirstFrame_Dolby[Program].compr&0x0F)))/32);
+            Fill(Stream_Audio, StreamPos, "compr", Value, 2);
+            Fill_SetOptions(Stream_Audio, StreamPos, "compr", "N NT");
+            Fill(Stream_Audio, StreamPos, "compr/String", Ztring::ToZtring(Value, 2)+__T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "compr/String", "Y NTN");
         }
-        if (FirstFrame_Dolby.dynrnge)
+        if (FirstFrame_Dolby[Program].dynrnge)
         {
             float64 Value;
-            if (FirstFrame_Dolby.dynrng==0)
+            if (FirstFrame_Dolby[Program].dynrng==0)
                 Value=0; //Special case in the formula
             else
-                Value=AC3_dynrng[FirstFrame_Dolby.dynrng>>5]+20*std::log10(((float)(0x20+(FirstFrame_Dolby.dynrng&0x1F)))/64);
-            Fill(Stream_Audio, 0, "dynrng", Value, 2);
-            Fill_SetOptions(Stream_Audio, 0, "dynrng", "N NT");
-            Fill(Stream_Audio, 0, "dynrng/String", Ztring::ToZtring(Value, 2)+__T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "dynrng/String", "Y NTN");
+                Value=AC3_dynrng[FirstFrame_Dolby[Program].dynrng>>5]+20*std::log10(((float)(0x20+(FirstFrame_Dolby[Program].dynrng&0x1F)))/64);
+            Fill(Stream_Audio, StreamPos, "dynrng", Value, 2);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dynrng", "N NT");
+            Fill(Stream_Audio, StreamPos, "dynrng/String", Ztring::ToZtring(Value, 2)+__T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "dynrng/String", "Y NTN");
         }
 
-        for (int8u Pos=0; Pos<8; Pos++)
-            for (int8u Pos2=0; Pos2<9; Pos2++)
+        for (int8u Pos2=0; Pos2<9; Pos2++)
+        {
+            if (acmod_Max[Program][Pos2]==(int8u)-1)
+                break;
+            else
             {
-                if (acmod_Max[Pos][Pos2]==(int8u)-1)
-                    break;
-                else
+                if (acmod_Max[Program][Pos2]==2)
                 {
-                    if (acmod_Max[Pos][Pos2]==2)
-                    {
-                        Fill(Stream_Audio, 0, "dsurmod", dsurmod_Max[Pos][Pos2]);
-                        Fill_SetOptions(Stream_Audio, 0, "dsurmod", "N NT");
-                        Fill(Stream_Audio, 0, "dsurmod/String", AC3_Surround[dsurmod_Max[Pos][Pos2]]);
-                        Fill_SetOptions(Stream_Audio, 0, "dsurmod/String", "Y NTN");
-                    }
-                    Fill_SetOptions(Stream_Audio, 0, "bsid", "N NT");
-                    Fill(Stream_Audio, 0, "acmod", acmod_Max[Pos][Pos2]);
-                    Fill_SetOptions(Stream_Audio, 0, "acmod", "N NT");
-                    Fill(Stream_Audio, 0, "lfeon", (lfeon_Max[Pos][Pos2])?1:0);
-                    Fill_SetOptions(Stream_Audio, 0, "lfeon", "N NT");
+                    Fill(Stream_Audio, StreamPos, "dsurmod", dsurmod_Max[Program][Pos2]);
+                    Fill_SetOptions(Stream_Audio, StreamPos, "dsurmod", "N NT");
+                    Fill(Stream_Audio, StreamPos, "dsurmod/String", AC3_Surround[dsurmod_Max[Program][Pos2]]);
+                    Fill_SetOptions(Stream_Audio, StreamPos, "dsurmod/String", "Y NTN");
                 }
+                Fill_SetOptions(Stream_Audio, StreamPos, "bsid", "N NT");
+                Fill(Stream_Audio, StreamPos, "acmod", acmod_Max[Program][Pos2]);
+                Fill_SetOptions(Stream_Audio, StreamPos, "acmod", "N NT");
+                Fill(Stream_Audio, StreamPos, "lfeon", (lfeon_Max[Program][Pos2])?1:0);
+                Fill_SetOptions(Stream_Audio, StreamPos, "lfeon", "N NT");
             }
+        }
+
+        if (!StreamPos) //EMDF programme information, not per program
+        {
+            if (dynrngprof)
+                Fill(Stream_Audio, StreamPos, "dynrngprof", AC3_dynrngprof_Get(dynrngprof));
+            if (comprprof)
+                Fill(Stream_Audio, StreamPos, "comprprof", AC3_dynrngprof_Get(comprprof));
+        }
     }
 
     //TimeStamp
-    if (TimeStamp_IsPresent)
+    if (TimeStamp_IsPresent && TimeStamp_FirstFrame.IsValid())
     {
         Ztring TimeCode_FrameRate=Ztring::ToZtring(TimeStamp_FirstFrame.GetFrameRate(), 3);
         auto TimeStamp_FirstFrame_String=TimeStamp_FirstFrame.ToString();
@@ -1456,7 +1783,7 @@ void File_Ac3::Streams_Fill()
         if (TimeStamp_FirstFrame_SampleNumber)
         {
             TimeStamp_FirstFrame_String+='-'+to_string(TimeStamp_FirstFrame_SampleNumber);
-            auto SamplingRate=Retrieve(Stream_Audio, 0, Audio_SamplingRate).To_int32u();
+            auto SamplingRate=Retrieve_Value(Stream_Audio, StreamPos, Audio_SamplingRate).To_int32u();
             if (SamplingRate)
             {
                 TimeStamp_FirstFrame_String+='S';
@@ -1464,17 +1791,17 @@ void File_Ac3::Streams_Fill()
                 TimeStamp_FirstFrame_Milliseconds+=((int32u)TimeStamp_FirstFrame_SampleNumber)*1000/SamplingRate;
             }
         }
-        Fill(Stream_Audio, 0, "TimeCode_FirstFrame", TimeStamp_FirstFrame_String);
-        Fill_SetOptions(Stream_Audio, 0, "TimeCode_FirstFrame", "N YCY");
-        Fill(Stream_Audio, 0, "TimeCode_FirstFrame/String", TimeStamp_FirstFrame_String+" ("+TimeCode_FrameRate.To_UTF8()+" fps), embedded in stream");
-        Fill_SetOptions(Stream_Audio, 0, "TimeCode_FirstFrame/String", "Y NTN");
-        Fill(Stream_Audio, 0, "TimeCode_FirstFrame_FrameRate", TimeCode_FrameRate);
-        Fill_SetOptions(Stream_Audio, 0, "TimeCode_FirstFrame_FrameRate", "N YFY");
-        Fill(Stream_Audio, 0, "TimeCode_Source", "Stream");
-        Fill_SetOptions(Stream_Audio, 0, "TimeCode_Source", "N YTY");
-        Fill(Stream_Audio, 0, Audio_Delay, TimeStamp_FirstFrame_Milliseconds);
-        Fill(Stream_Audio, 0, Audio_Delay_Source, "Stream");
-        Fill(Stream_Audio, 0, Audio_Delay_Settings, TimeStamp_FirstFrame.IsDropFrame()?"drop_frame_flag=1":"drop_frame_flag=0");
+        Fill(Stream_Audio, StreamPos, "TimeCode_FirstFrame", TimeStamp_FirstFrame_String);
+        Fill_SetOptions(Stream_Audio, StreamPos, "TimeCode_FirstFrame", "N YCY");
+        Fill(Stream_Audio, StreamPos, "TimeCode_FirstFrame/String", TimeStamp_FirstFrame_String+" ("+TimeCode_FrameRate.To_UTF8()+" fps), embedded in stream");
+        Fill_SetOptions(Stream_Audio, StreamPos, "TimeCode_FirstFrame/String", "Y NTN");
+        Fill(Stream_Audio, StreamPos, "TimeCode_FirstFrame_FrameRate", TimeCode_FrameRate);
+        Fill_SetOptions(Stream_Audio, StreamPos, "TimeCode_FirstFrame_FrameRate", "N YFY");
+        Fill(Stream_Audio, StreamPos, "TimeCode_Source", "Stream");
+        Fill_SetOptions(Stream_Audio, StreamPos, "TimeCode_Source", "N YTY");
+        Fill(Stream_Audio, StreamPos, Audio_Delay, TimeStamp_FirstFrame_Milliseconds);
+        Fill(Stream_Audio, StreamPos, Audio_Delay_Source, "Stream");
+        Fill(Stream_Audio, StreamPos, Audio_Delay_Settings, TimeStamp_FirstFrame.IsDropFrame()?"drop_frame_flag=1":"drop_frame_flag=0");
     }
 
     //Samples per frame
@@ -1487,7 +1814,7 @@ void File_Ac3::Streams_Fill()
         SamplesPerFrame=256*(numblkscod==3?6:(numblkscod+1));
     else if (HD_MajorSync_Parsed && (HD_StreamType==0xBA || HD_StreamType==0xBB)) // TrueHD or MLP
     {
-        int64u HD_SamplingRate=Retrieve_Const(Stream_Audio, 0, Audio_SamplingRate).To_int64u();
+        int64u HD_SamplingRate=Retrieve_Value(Stream_Audio, StreamPos, Audio_SamplingRate);
         if (HD_SamplingRate<44100)
             SamplesPerFrame=0; //Unknown
         else if (HD_SamplingRate<=48000)
@@ -1502,211 +1829,132 @@ void File_Ac3::Streams_Fill()
     else
         SamplesPerFrame=0;
     if (SamplesPerFrame)
-        Fill(Stream_Audio, 0, Audio_SamplesPerFrame, SamplesPerFrame);
+        Fill(Stream_Audio, StreamPos, Audio_SamplesPerFrame, SamplesPerFrame);
 
     // Commercial name
-    if (Retrieve(Stream_Audio, 0, Audio_Format)==__T("E-AC-3") || Retrieve(Stream_Audio, 0, Audio_Format_Profile).find(__T("E-AC-3"))==0)
+    if (Retrieve(Stream_Audio, StreamPos, Audio_Format)==__T("E-AC-3") || Retrieve(Stream_Audio, StreamPos, Audio_Format_Profile).find(__T("E-AC-3"))==0)
     {
         if (HasJOC)
-            Fill(Stream_Audio, 0, Audio_Format_Commercial_IfAny, "Dolby Digital Plus with Dolby Atmos");
+            Fill(Stream_Audio, StreamPos, Audio_Format_Commercial_IfAny, "Dolby Digital Plus with Dolby Atmos");
         else
-            Fill(Stream_Audio, 0, Audio_Format_Commercial_IfAny, "Dolby Digital Plus");
+            Fill(Stream_Audio, StreamPos, Audio_Format_Commercial_IfAny, "Dolby Digital Plus");
+        Fill(Stream_Audio, StreamPos, Audio_InternetMediaType, "audio/eac3", Unlimited, true, true); // Also for an AC-3 core with E-AC-3 substreams
     }
-    else if (Retrieve(Stream_Audio, 0, Audio_Format)==__T("MLP FBA") || Retrieve(Stream_Audio, 0, Audio_Format_Profile).find(__T("MLP FBA"))==0)
+    else if (Retrieve(Stream_Audio, StreamPos, Audio_Format)==__T("MLP FBA") || Retrieve(Stream_Audio, StreamPos, Audio_Format_Profile).find(__T("MLP FBA"))==0)
     {
         if (HasJOC || HD_HasAtmos)
-            Fill(Stream_Audio, 0, Audio_Format_Commercial_IfAny, "Dolby TrueHD with Dolby Atmos");
+            Fill(Stream_Audio, StreamPos, Audio_Format_Commercial_IfAny, "Dolby TrueHD with Dolby Atmos");
         else
-            Fill(Stream_Audio, 0, Audio_Format_Commercial_IfAny, "Dolby TrueHD");
+            Fill(Stream_Audio, StreamPos, Audio_Format_Commercial_IfAny, "Dolby TrueHD");
     }
-    else if (Retrieve(Stream_Audio, 0, Audio_Format)==__T("MLP") || Retrieve(Stream_Audio, 0, Audio_Format_Profile).find(__T("MLP"))==0)
+    else if (Retrieve(Stream_Audio, StreamPos, Audio_Format)==__T("MLP") || Retrieve(Stream_Audio, StreamPos, Audio_Format_Profile).find(__T("MLP"))==0)
     {
-        Fill(Stream_Audio, 0, Audio_Format_Commercial_IfAny, "MLP Lossless");
+        Fill(Stream_Audio, StreamPos, Audio_Format_Commercial_IfAny, "MLP Lossless");
     }
-    else if (Retrieve(Stream_Audio, 0, Audio_Format)==__T("AC-3"))
-        Fill(Stream_Audio, 0, Audio_Format_Commercial_IfAny, "Dolby Digital");
-    Fill(Stream_General, 0, General_Format, Retrieve(Stream_Audio, 0, Audio_Format), true);
-    Fill(Stream_General, 0, General_Format_Profile, Retrieve(Stream_Audio, 0, Audio_Format_Profile));
-    Fill(Stream_General, 0, General_Format_Commercial_IfAny, Retrieve(Stream_Audio, 0, Audio_Format_Commercial_IfAny));
+    else if (Retrieve(Stream_Audio, StreamPos, Audio_Format)==__T("AC-3"))
+        Fill(Stream_Audio, StreamPos, Audio_Format_Commercial_IfAny, "Dolby Digital");
 
     // Other metadata
-    if (cmixlev_Max[0][0]<=2)
+    if (cmixlev_Max[Program][0]<=2)
     {
-        string Value = Ztring::ToZtring(-3 - ((float)cmixlev_Max[0][0]) * 1.5, 1).To_UTF8();
-        Fill(Stream_Audio, 0, "cmixlev", Value);
-        Fill_SetOptions(Stream_Audio, 0, "cmixlev", "N NT");
-        Fill(Stream_Audio, 0, "cmixlev/String", Value + " dB");
-        Fill_SetOptions(Stream_Audio, 0, "cmixlev/String", "Y NTN");
+        string Value = Ztring::ToZtring(-3 - ((float)cmixlev_Max[Program][0]) * 1.5, 1).To_UTF8();
+        Fill(Stream_Audio, StreamPos, "cmixlev", Value);
+        Fill_SetOptions(Stream_Audio, StreamPos, "cmixlev", "N NT");
+        Fill(Stream_Audio, StreamPos, "cmixlev/String", Value + " dB");
+        Fill_SetOptions(Stream_Audio, StreamPos, "cmixlev/String", "Y NTN");
     }
-    if (surmixlev_Max[0][0]<=2)
+    if (surmixlev_Max[Program][0]<=2)
     {
-        string Value = (surmixlev_Max[0][0] == 2 ? string("-inf") : to_string(-3 - (int)surmixlev_Max[0][0] * 3));
-        Fill(Stream_Audio, 0, "surmixlev", Value + " dB");
-        Fill_SetOptions(Stream_Audio, 0, "surmixlev", "N NT");
-        Fill(Stream_Audio, 0, "surmixlev/String", Value + " dB");
-        Fill_SetOptions(Stream_Audio, 0, "surmixlev/String", "Y NTN");
+        string Value = (surmixlev_Max[Program][0] == 2 ? string("-inf") : to_string(-3 - (int)surmixlev_Max[Program][0] * 3));
+        Fill(Stream_Audio, StreamPos, "surmixlev", Value + " dB");
+        Fill_SetOptions(Stream_Audio, StreamPos, "surmixlev", "N NT");
+        Fill(Stream_Audio, StreamPos, "surmixlev/String", Value + " dB");
+        Fill_SetOptions(Stream_Audio, StreamPos, "surmixlev/String", "Y NTN");
     }
-    if (roomtyp_Max[0][0]!=(int8u)-1)
+    if (roomtyp_Max[Program][0]!=(int8u)-1)
     {
-        string Value = to_string(80 + mixlevel_Max[0][0]);
-        Fill(Stream_Audio, 0, "mixlevel", Value);
-        Fill_SetOptions(Stream_Audio, 0, "mixlevel", "N NT");
-        Fill(Stream_Audio, 0, "mixlevel/String", Value + " dB");
-        Fill_SetOptions(Stream_Audio, 0, "mixlevel/String", "Y NTN");
-        if (roomtyp_Max[0][0]) {
-            Fill(Stream_Audio, 0, "roomtyp", AC3_roomtyp[roomtyp_Max[0][0] - 1]);
-            Fill_SetOptions(Stream_Audio, 0, "roomtyp", "Y NTY");
+        string Value = to_string(80 + mixlevel_Max[Program][0]);
+        Fill(Stream_Audio, StreamPos, "mixlevel", Value);
+        Fill_SetOptions(Stream_Audio, StreamPos, "mixlevel", "N NT");
+        Fill(Stream_Audio, StreamPos, "mixlevel/String", Value + " dB");
+        Fill_SetOptions(Stream_Audio, StreamPos, "mixlevel/String", "Y NTN");
+        if (roomtyp_Max[Program][0]) {
+            Fill(Stream_Audio, StreamPos, "roomtyp", AC3_roomtyp[roomtyp_Max[Program][0] - 1]);
+            Fill_SetOptions(Stream_Audio, StreamPos, "roomtyp", "Y NTY");
         }
     }
-    if (dmixmod_Max[0][0]!=(int8u)-1)
+    if (dmixmod_Max[Program][0]!=(int8u)-1)
     {
-        if (dmixmod_Max[0][0])
+        if (dmixmod_Max[Program][0])
         {
-            Fill(Stream_Audio, 0, "dmixmod", AC3_dmixmod[dmixmod_Max[0][0] - 1]);
-            Fill_SetOptions(Stream_Audio, 0, "dmixmod", "Y NTY");
+            Fill(Stream_Audio, StreamPos, "dmixmod", AC3_dmixmod[dmixmod_Max[Program][0] - 1]);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dmixmod", "Y NTY");
         }
-        if (ltrtcmixlev_Max[0][0]!=(int8u)-1) //Only with a center channel
-            AC3_Level_Fill(this, 0, ltrtcmixlev_Max[0][0], 3, 1.5, "ltrtcmixlev");
-        if (ltrtsurmixlev_Max[0][0]!=(int8u)-1) //Only with surround channels
-            AC3_Level_Fill(this, 0, ltrtsurmixlev_Max[0][0], 3, 1.5, "ltrtsurmixlev");
-        if (lorocmixlev_Max[0][0]!=(int8u)-1)
-            AC3_Level_Fill(this, 0, lorocmixlev_Max[0][0], 3, 1.5, "lorocmixlev");
-        if (lorosurmixlev_Max[0][0]!=(int8u)-1)
-            AC3_Level_Fill(this, 0, lorosurmixlev_Max[0][0], 3, 1.5, "lorosurmixlev");
-        if (adconvtyp_Max[0][0])
-        {
-            Fill(Stream_Audio, 0, "adconvtyp", "HDCD");
-            Fill_SetOptions(Stream_Audio, 0, "adconvtyp", "Y NTY");
-        }
+        if (ltrtcmixlev_Max[Program][0]!=(int8u)-1) //Only with a center channel
+            AC3_Level_Fill(this, StreamPos, ltrtcmixlev_Max[Program][0], 3, 1.5, "ltrtcmixlev");
+        if (ltrtsurmixlev_Max[Program][0]!=(int8u)-1) //Only with surround channels
+            AC3_Level_Fill(this, StreamPos, ltrtsurmixlev_Max[Program][0], 3, 1.5, "ltrtsurmixlev");
+        if (lorocmixlev_Max[Program][0]!=(int8u)-1)
+            AC3_Level_Fill(this, StreamPos, lorocmixlev_Max[Program][0], 3, 1.5, "lorocmixlev");
+        if (lorosurmixlev_Max[Program][0]!=(int8u)-1)
+            AC3_Level_Fill(this, StreamPos, lorosurmixlev_Max[Program][0], 3, 1.5, "lorosurmixlev");
+    }
+    if (adconvtyp_Max[Program][0])
+    {
+        Fill(Stream_Audio, StreamPos, "adconvtyp", "HDCD");
+        Fill_SetOptions(Stream_Audio, StreamPos, "adconvtyp", "Y NTY");
     }
 }
 
 //---------------------------------------------------------------------------
 void File_Ac3::Streams_Finish()
 {
-    //Stats
-    if (!dialnorms.empty())
+    //Programs found after the filling, e.g. at the end of the file
+    if (!Programs.empty() && bsid_Max>0x09 && bsid_Max<=0x10)
     {
-        int8u Minimum_Raw=1;
-        int8u Maximum_Raw=31;
-        float64 Sum_Intensity=0;
-        int64u Count=0;
-        for (int8u Pos=0; (size_t)Pos<dialnorms.size(); Pos++)
-            if (dialnorms[Pos])
-            {
-                if (Minimum_Raw<(Pos==0?31:Pos))
-                    Minimum_Raw=(Pos==0?31:Pos);
-                if (Maximum_Raw>(Pos==0?31:Pos))
-                    Maximum_Raw=(Pos==0?31:Pos);
-                Sum_Intensity+=dialnorms[Pos]*pow(10, -((float64)Pos)/10);
-                Count+=dialnorms[Pos];
-            }
-        if (Count)
+        const size_t Programs_Count_Previous=Programs.size();
+        for (int8u Pos=0; Pos<8; Pos++)
+            if (acmod_Max[Pos][0]!=(int8u)-1 && std::find(Programs.begin(), Programs.end(), Pos)==Programs.end())
+                Programs.push_back(Pos);
+        if (Programs.size()>Programs_Count_Previous)
         {
-            float64 Average_dB = log10(Sum_Intensity / Count) * 10;
-            Fill(Stream_Audio, 0, "dialnorm_Average", Average_dB, 0);
-            Fill_SetOptions(Stream_Audio, 0, "dialnorm_Average", "N NT");
-            Fill(Stream_Audio, 0, "dialnorm_Average/String", Ztring::ToZtring(Average_dB, 0) + __T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "dialnorm_Average/String", "Y NTN");
-            Fill(Stream_Audio, 0, "dialnorm_Minimum", -Minimum_Raw);
-            Fill_SetOptions(Stream_Audio, 0, "dialnorm_Minimum", "N NT");
-            Fill(Stream_Audio, 0, "dialnorm_Minimum/String", Ztring::ToZtring(-Minimum_Raw) + __T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "dialnorm_Minimum/String", "Y NTN");
-            Fill(Stream_Audio, 0, "dialnorm_Maximum", -Maximum_Raw);
-            Fill_SetOptions(Stream_Audio, 0, "dialnorm_Maximum", "N NTN");
-            Fill(Stream_Audio, 0, "dialnorm_Maximum/String", Ztring::ToZtring(-Maximum_Raw) + __T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "dialnorm_Maximum/String", "Y NTN");
-            Fill(Stream_Audio, 0, "dialnorm_Count", Count);
-            Fill_SetOptions(Stream_Audio, 0, "dialnorm_Count", "N NTN");
-        }
-    }
-    if (!comprs.empty())
-    {
-        float64 Minimum_dB=47.89;
-        float64 Maximum_dB=-48.16;
-        float64 Sum_Intensity=0;
-        int64u Count=0;
-        for (size_t Pos=0; Pos<comprs.size(); Pos++)
-            if (comprs[Pos])
+            StreamSource_IsShared=true;
+            if (Programs_Count_Previous==1)
+                Fill(Stream_Audio, 0, Audio_ID, 1+Programs[0]); //Not filled with only one program
+            for (size_t StreamPos=Programs_Count_Previous; StreamPos<Programs.size(); StreamPos++)
             {
-                float64 Value=AC3_compr[Pos>>4]+20*std::log10(((float)(0x10+(Pos&0x0F)))/32);
-                if (Minimum_dB>Value)
-                    Minimum_dB=Value;
-                if (Maximum_dB<Value)
-                    Maximum_dB=Value;
-                Sum_Intensity+=comprs[Pos]*pow(10, Value/10);
-                Count+=comprs[Pos];
+                Streams_Fill_Eac3(StreamPos, Programs[StreamPos]);
+                Streams_Fill_PerProgram(StreamPos, Programs[StreamPos], false);
             }
-        if (Count)
-        {
-            float64 Average_dB = log10(Sum_Intensity / Count) * 10;
-            Fill(Stream_Audio, 0, "compr_Average", Average_dB, 2);
-            Fill_SetOptions(Stream_Audio, 0, "compr_Average", "N NT");
-            Fill(Stream_Audio, 0, "compr_Average/String", Ztring::ToZtring(Average_dB, 2) + __T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "compr_Average/String", "N NTN");
-            Fill(Stream_Audio, 0, "compr_Minimum", Minimum_dB, 2);
-            Fill_SetOptions(Stream_Audio, 0, "compr_Minimum", "N NT");
-            Fill(Stream_Audio, 0, "compr_Minimum/String", Ztring::ToZtring(Minimum_dB, 2) + __T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "compr_Minimum/String", "N NTN");
-            Fill(Stream_Audio, 0, "compr_Maximum", Maximum_dB, 2);
-            Fill_SetOptions(Stream_Audio, 0, "compr_Maximum", "N NT");
-            Fill(Stream_Audio, 0, "compr_Maximum/String", Ztring::ToZtring(Maximum_dB, 2) + __T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "compr_Maximum/String", "N NTN");
-            Fill(Stream_Audio, 0, "compr_Count", Count);
-            Fill_SetOptions(Stream_Audio, 0, "compr_Count", "N NT");
-        }
-    }
-    if (dynrnge_Exists && !dynrngs.empty())
-    {
-        float64 Minimum_dB=23.95;
-        float64 Maximum_dB=-24.08;
-        float64 Sum_Intensity=0;
-        int64u Count=0;
-        for (size_t Pos=0; Pos<dynrngs.size(); Pos++)
-            if (dynrngs[Pos])
-            {
-                float64 Value;
-                if (Pos==0)
-                    Value=0; //Special case in the formula
-                else
-                    Value=AC3_dynrng[Pos>>5]+20*std::log10(((float)(0x20+(Pos&0x1F)))/64);
-                if (Minimum_dB>Value)
-                    Minimum_dB=Value;
-                if (Maximum_dB<Value)
-                    Maximum_dB=Value;
-                Sum_Intensity+=dynrngs[Pos]*pow(10, Value/10);
-                Count+=dynrngs[Pos];
-            }
-        if (Count)
-        {
-            float64 Average_dB = log10(Sum_Intensity / Count) * 10;
-            Fill(Stream_Audio, 0, "dynrng_Average", Average_dB, 2);
-            Fill_SetOptions(Stream_Audio, 0, "dynrng_Average", "N NT");
-            Fill(Stream_Audio, 0, "dynrng_Average/String", Ztring::ToZtring(Average_dB, 2) + __T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "dynrng_Average/String", "N NTN");
-            Fill(Stream_Audio, 0, "dynrng_Minimum", Minimum_dB, 2);
-            Fill_SetOptions(Stream_Audio, 0, "dynrng_Minimum", "N NT");
-            Fill(Stream_Audio, 0, "dynrng_Minimum/String", Ztring::ToZtring(Minimum_dB, 2) + __T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "dynrng_Minimum/String", "N NTN");
-            Fill(Stream_Audio, 0, "dynrng_Maximum", Maximum_dB, 2);
-            Fill_SetOptions(Stream_Audio, 0, "dynrng_Maximum", "N NT");
-            Fill(Stream_Audio, 0, "dynrng_Maximum/String", Ztring::ToZtring(Maximum_dB, 2) + __T(" dB"));
-            Fill_SetOptions(Stream_Audio, 0, "dynrng_Maximum/String", "N NTN");
-            Fill(Stream_Audio, 0, "dynrng_Count", Count);
-            Fill_SetOptions(Stream_Audio, 0, "dynrng_Count", "N NT");
         }
     }
 
+    #if MEDIAINFO_CONFORMANCE
+        if (Core_IsPresent && !dec3_substreams.empty())
+            dec3_Crosscheck();
+    #endif //MEDIAINFO_CONFORMANCE
+
+    //Per program
+    const size_t Programs_StreamCount=Programs.empty()?1:Programs.size(); //AC-3 or no program description: only one stream
+    for (size_t StreamPos=0; StreamPos<Programs_StreamCount; StreamPos++)
+        Streams_Finish_PerProgram(StreamPos, Programs.empty()?0:Programs[StreamPos]);
+
     //Duration
+    const bool IsEac3=bsid_Max>0x0A && bsid_Max<=0x10 && numblkscod!=(int8u)-1;
     if (!IsSub)
     {
+        //The generic frame count is the count of HD access units, as without core and as below, not a mix of access units and core frames
+        if (Frame_Count_HD && Frame_Count_NotParsedIncluded!=(int64u)-1 && Frame_Count_NotParsedIncluded>=Frame_Count-Frame_Count_HD)
+            Frame_Count_NotParsedIncluded-=Frame_Count-Frame_Count_HD;
+
         int64u Frame_Count_ForDuration=0;
         if (Config->ParseSpeed>=1)
         {
             Frame_Count_ForDuration=Frame_Count; //We have the exact count of frames
-            Fill(Stream_Audio, 0, Audio_StreamSize, File_Offset+Buffer_Offset+Element_Size-File_Offset_FirstSynched);
+            if (Programs_StreamCount==1) //Else computed from the bit rate of each program
+                Fill(Stream_Audio, 0, Audio_StreamSize, File_Offset+Buffer_Offset+Element_Size-File_Offset_FirstSynched);
         }
-        else if (bsid_Max<=9 && frmsizecods.size()==1 && fscods.size()==1 && Frame_Count_HD==0)
+        else if (bsid_Max<=9 && frmsizecods.size()==1 && fscods.size()==1 && Frame_Count_HD==0 && File_Size!=(int64u)-1 && File_Size>File_Offset_FirstSynched) //Unknown file size (e.g. stdin stopped before its end): the count of frames is not known
         {
             int16u Size=AC3_FrameSize_Get(frmsizecods.begin()->first, fscods.begin()->first);
             if (Size)
@@ -1719,7 +1967,8 @@ void File_Ac3::Streams_Finish()
         }
         if (Frame_Count_ForDuration)
         {
-            Clear(Stream_Audio, 0, Audio_BitRate);
+            if (!IsEac3) //The E-AC-3 bit rate is kept
+                Clear(Stream_Audio, 0, Audio_BitRate);
 
             //HD part
             if (Frame_Count_HD)
@@ -1743,42 +1992,88 @@ void File_Ac3::Streams_Finish()
                         int64u SamplingCount=Frame_Count_HD*FrameDuration;
                         Fill(Stream_Audio, 0, Audio_Duration, SamplingCount/(((float64)HD_SamplingRate)/1000), 0);
                         Fill(Stream_Audio, 0, Audio_SamplingCount, SamplingCount);
-                        Fill(Stream_Audio, 0, Audio_BitRate, (File_Size-File_Offset_FirstSynched)/(SamplingCount/(((float64)HD_SamplingRate)/1000))*8, 0);
+                        Fill(Stream_Audio, 0, Audio_BitRate, ((float64)(File_Size-File_Offset_FirstSynched))*8*HD_SamplingRate/SamplingCount, 0);
                     }
                     Fill(Stream_Audio, 0, Audio_FrameCount, Frame_Count_HD);
                 }
             }
-            if (Core_IsPresent)
+            else if (Core_IsPresent) //With the HD part, the core frames are not the frames of the stream
             {
-                Fill(Stream_Audio, 0, Audio_FrameCount, Frame_Count_ForDuration);
-                if (AC3_SamplingRate[fscod])
+                if (IsEac3)
                 {
-                    float64 FrameDuration;
-                    if (bsid_Max<=0x08)
-                        FrameDuration=32;
-                    else if (bsid_Max<=0x09)
-                        FrameDuration=16; // Unofficial hack for low sample rate (e.g. 22.05 kHz)
-                    else
-                        FrameDuration=0;
-                    if (FrameDuration)
+                    int32u SamplingRate=fscod!=3?AC3_SamplingRate[fscod]:AC3_SamplingRate2[fscod2];
+                    int16u SamplesPerFrame=256*(numblkscod==3?6:(numblkscod+1));
+                    for (size_t StreamPos=0; StreamPos<Programs_StreamCount; StreamPos++)
                     {
-                        FrameDuration*=((float64)48000)/AC3_SamplingRate[fscod]; //32 ms for 48 KHz, else proportional (34.83 for 44.1 KHz, 48 ms for 32 KHz)
-                        Fill(Stream_Audio, 0, Audio_SamplingCount, Frame_Count_ForDuration*1536);
-                        Fill(Stream_Audio, 0, Audio_Duration, Frame_Count_ForDuration*FrameDuration, 0);
-                        if (frmsizecod/2<19)
+                        //With several programs, a program may start or end at another frame
+                        int64u Frame_Count_Program=Frame_Count_ForDuration;
+                        int64u Frame_First_Program=0;
+                        if (Programs_StreamCount>1)
                         {
-                            int32u BitRate=AC3_BitRate[frmsizecod/2]*1000;
-                            int32u Divider=bsid_Max == 9?2:1; // Unofficial hack for low sample rate (e.g. 22.05 kHz)
-                            Fill(Stream_Audio, 0, Audio_BitRate, BitRate/Divider);
+                            Frame_Count_Program=Programs_Frame_Count[Programs[StreamPos]];
+                            Frame_First_Program=Programs_Frame_First[Programs[StreamPos]];
+                        }
+                        Fill(Stream_Audio, StreamPos, Audio_FrameCount, Frame_Count_Program);
+                        if (SamplingRate)
+                        {
+                            int64u SamplingCount=Frame_Count_Program*SamplesPerFrame;
+                            Fill(Stream_Audio, StreamPos, Audio_SamplingCount, SamplingCount);
+                            Fill(Stream_Audio, StreamPos, Audio_Duration, ((float64)SamplingCount)*1000/SamplingRate, 0);
+                            if (Frame_First_Program && Frame_First_Program!=(int64u)-1 && Retrieve_IsEmpty(Stream_Audio, StreamPos, Audio_Delay))
+                            {
+                                Fill(Stream_Audio, StreamPos, Audio_Delay, ((float64)Frame_First_Program)*SamplesPerFrame*1000/SamplingRate, 0);
+                                Fill(Stream_Audio, StreamPos, Audio_Delay_Source, "Stream");
+                            }
+                        }
+                    }
+                }
+                else
+                {
+                    Fill(Stream_Audio, 0, Audio_FrameCount, Frame_Count_ForDuration);
+                    if (AC3_SamplingRate[fscod])
+                    {
+                        float64 FrameDuration;
+                        if (bsid_Max<=0x08)
+                            FrameDuration=32;
+                        else if (bsid_Max<=0x09)
+                            FrameDuration=16; // Unofficial hack for low sample rate (e.g. 22.05 kHz)
+                        else
+                            FrameDuration=0;
+                        if (FrameDuration)
+                        {
+                            FrameDuration*=((float64)48000)/AC3_SamplingRate[fscod]; //32 ms for 48 KHz, else proportional (34.83 for 44.1 KHz, 48 ms for 32 KHz)
+                            Fill(Stream_Audio, 0, Audio_SamplingCount, Frame_Count_ForDuration*1536);
+                            Fill(Stream_Audio, 0, Audio_Duration, Frame_Count_ForDuration*FrameDuration, 0);
+                            if (frmsizecod/2<19)
+                            {
+                                int32u BitRate=AC3_BitRate[frmsizecod/2]*1000;
+                                int32u Divider=bsid_Max == 9?2:1; // Unofficial hack for low sample rate (e.g. 22.05 kHz)
+                                Fill(Stream_Audio, 0, Audio_BitRate, BitRate/Divider);
+                            }
                         }
                     }
                 }
             }
         }
+        else if (Programs_StreamCount>1)
+        {
+            //The programs share the stream, the duration is from the bit rate of all of them
+            int64u BitRate_Total=0;
+            for (size_t StreamPos=0; StreamPos<Programs_StreamCount; StreamPos++)
+            {
+                const Variant BitRate_Encoded=Retrieve_Value(Stream_Audio, StreamPos, Audio_BitRate_Encoded);
+                BitRate_Total+=(BitRate_Encoded.empty()?Retrieve_Value(Stream_Audio, StreamPos, Audio_BitRate):BitRate_Encoded).To_int64u();
+            }
+            if (BitRate_Total && File_Size!=(int64u)-1 && File_Size>File_Offset_FirstSynched)
+            {
+                float64 Duration=((float64)(File_Size-File_Offset_FirstSynched))*8*1000/BitRate_Total;
+                for (size_t StreamPos=0; StreamPos<Programs_StreamCount; StreamPos++)
+                    Fill(Stream_Audio, StreamPos, Audio_Duration, Duration, 0);
+            }
+        }
     }
     else if (FrameInfo.PTS!=(int64u)-1 && FrameInfo.PTS>PTS_Begin)
     {
-        Fill(Stream_Audio, 0, Audio_Duration, float64_int64s(((float64)(FrameInfo.PTS-PTS_Begin))/1000000));
         float64 FrameDuration;
         if (bsid_Max<=0x08)
             FrameDuration=32;
@@ -1791,8 +2086,133 @@ void File_Ac3::Streams_Finish()
         }
         else
             FrameDuration=0;
-        if (FrameDuration)
-            Fill(Stream_Audio, 0, Audio_FrameCount, float64_int64s(((float64)(FrameInfo.PTS-PTS_Begin))/1000000/FrameDuration));
+        for (size_t StreamPos=0; StreamPos<Programs_StreamCount; StreamPos++)
+        {
+            Fill(Stream_Audio, StreamPos, Audio_Duration, float64_int64s(((float64)(FrameInfo.PTS-PTS_Begin))/1000000));
+            if (FrameDuration)
+                Fill(Stream_Audio, StreamPos, Audio_FrameCount, float64_int64s(((float64)(FrameInfo.PTS-PTS_Begin))/1000000/FrameDuration));
+        }
+    }
+}
+
+//---------------------------------------------------------------------------
+void File_Ac3::Streams_Finish_PerProgram(size_t StreamPos, int8u Program)
+{
+    const std::vector<int64u>& dialnorms_Program=dialnorms[Program];
+    const std::vector<int64u>& comprs_Program=comprs[Program];
+    const std::vector<int64u>& dynrngs_Program=dynrngs[Program];
+
+    //Stats
+    if (!dialnorms_Program.empty())
+    {
+        int8u Minimum_Raw=1;
+        int8u Maximum_Raw=31;
+        float64 Sum_Intensity=0;
+        int64u Count=0;
+        for (int8u Pos=0; (size_t)Pos<dialnorms_Program.size(); Pos++)
+            if (dialnorms_Program[Pos])
+            {
+                if (Minimum_Raw<(Pos==0?31:Pos))
+                    Minimum_Raw=(Pos==0?31:Pos);
+                if (Maximum_Raw>(Pos==0?31:Pos))
+                    Maximum_Raw=(Pos==0?31:Pos);
+                Sum_Intensity+=dialnorms_Program[Pos]*pow(10, -((float64)Pos)/10);
+                Count+=dialnorms_Program[Pos];
+            }
+        if (Count)
+        {
+            float64 Average_dB = log10(Sum_Intensity / Count) * 10;
+            Fill(Stream_Audio, StreamPos, "dialnorm_Average", Average_dB, 0);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dialnorm_Average", "N NT");
+            Fill(Stream_Audio, StreamPos, "dialnorm_Average/String", Ztring::ToZtring(Average_dB, 0) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "dialnorm_Average/String", "Y NTN");
+            Fill(Stream_Audio, StreamPos, "dialnorm_Minimum", -Minimum_Raw);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dialnorm_Minimum", "N NT");
+            Fill(Stream_Audio, StreamPos, "dialnorm_Minimum/String", Ztring::ToZtring(-Minimum_Raw) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "dialnorm_Minimum/String", "Y NTN");
+            Fill(Stream_Audio, StreamPos, "dialnorm_Maximum", -Maximum_Raw);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dialnorm_Maximum", "N NTN");
+            Fill(Stream_Audio, StreamPos, "dialnorm_Maximum/String", Ztring::ToZtring(-Maximum_Raw) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "dialnorm_Maximum/String", "Y NTN");
+            Fill(Stream_Audio, StreamPos, "dialnorm_Count", Count);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dialnorm_Count", "N NTN");
+        }
+    }
+    if (!comprs_Program.empty())
+    {
+        float64 Minimum_dB=47.89;
+        float64 Maximum_dB=-48.16;
+        float64 Sum_Intensity=0;
+        int64u Count=0;
+        for (size_t Pos=0; Pos<comprs_Program.size(); Pos++)
+            if (comprs_Program[Pos])
+            {
+                float64 Value=AC3_compr[Pos>>4]+20*std::log10(((float)(0x10+(Pos&0x0F)))/32);
+                if (Minimum_dB>Value)
+                    Minimum_dB=Value;
+                if (Maximum_dB<Value)
+                    Maximum_dB=Value;
+                Sum_Intensity+=comprs_Program[Pos]*pow(10, Value/10);
+                Count+=comprs_Program[Pos];
+            }
+        if (Count)
+        {
+            float64 Average_dB = log10(Sum_Intensity / Count) * 10;
+            Fill(Stream_Audio, StreamPos, "compr_Average", Average_dB, 2);
+            Fill_SetOptions(Stream_Audio, StreamPos, "compr_Average", "N NT");
+            Fill(Stream_Audio, StreamPos, "compr_Average/String", Ztring::ToZtring(Average_dB, 2) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "compr_Average/String", "N NTN");
+            Fill(Stream_Audio, StreamPos, "compr_Minimum", Minimum_dB, 2);
+            Fill_SetOptions(Stream_Audio, StreamPos, "compr_Minimum", "N NT");
+            Fill(Stream_Audio, StreamPos, "compr_Minimum/String", Ztring::ToZtring(Minimum_dB, 2) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "compr_Minimum/String", "N NTN");
+            Fill(Stream_Audio, StreamPos, "compr_Maximum", Maximum_dB, 2);
+            Fill_SetOptions(Stream_Audio, StreamPos, "compr_Maximum", "N NT");
+            Fill(Stream_Audio, StreamPos, "compr_Maximum/String", Ztring::ToZtring(Maximum_dB, 2) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "compr_Maximum/String", "N NTN");
+            Fill(Stream_Audio, StreamPos, "compr_Count", Count);
+            Fill_SetOptions(Stream_Audio, StreamPos, "compr_Count", "N NT");
+        }
+    }
+    if (dynrnge_Exists[Program] && !dynrngs_Program.empty())
+    {
+        float64 Minimum_dB=23.95;
+        float64 Maximum_dB=-24.08;
+        float64 Sum_Intensity=0;
+        int64u Count=0;
+        for (size_t Pos=0; Pos<dynrngs_Program.size(); Pos++)
+            if (dynrngs_Program[Pos])
+            {
+                float64 Value;
+                if (Pos==0)
+                    Value=0; //Special case in the formula
+                else
+                    Value=AC3_dynrng[Pos>>5]+20*std::log10(((float)(0x20+(Pos&0x1F)))/64);
+                if (Minimum_dB>Value)
+                    Minimum_dB=Value;
+                if (Maximum_dB<Value)
+                    Maximum_dB=Value;
+                Sum_Intensity+=dynrngs_Program[Pos]*pow(10, Value/10);
+                Count+=dynrngs_Program[Pos];
+            }
+        if (Count)
+        {
+            float64 Average_dB = log10(Sum_Intensity / Count) * 10;
+            Fill(Stream_Audio, StreamPos, "dynrng_Average", Average_dB, 2);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dynrng_Average", "N NT");
+            Fill(Stream_Audio, StreamPos, "dynrng_Average/String", Ztring::ToZtring(Average_dB, 2) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "dynrng_Average/String", "N NTN");
+            Fill(Stream_Audio, StreamPos, "dynrng_Minimum", Minimum_dB, 2);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dynrng_Minimum", "N NT");
+            Fill(Stream_Audio, StreamPos, "dynrng_Minimum/String", Ztring::ToZtring(Minimum_dB, 2) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "dynrng_Minimum/String", "N NTN");
+            Fill(Stream_Audio, StreamPos, "dynrng_Maximum", Maximum_dB, 2);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dynrng_Maximum", "N NT");
+            Fill(Stream_Audio, StreamPos, "dynrng_Maximum/String", Ztring::ToZtring(Maximum_dB, 2) + __T(" dB"));
+            Fill_SetOptions(Stream_Audio, StreamPos, "dynrng_Maximum/String", "N NTN");
+            Fill(Stream_Audio, StreamPos, "dynrng_Count", Count);
+            Fill_SetOptions(Stream_Audio, StreamPos, "dynrng_Count", "N NT");
+        }
     }
 }
 
@@ -1800,6 +2220,7 @@ void File_Ac3::Streams_Finish()
 void File_Ac3::Read_Buffer_Unsynched()
 {
     delete[] Save_Buffer; Save_Buffer=NULL;
+    HD_AccessUnit_Next=(int64u)-1;
 
     if (File_GoTo==0)
         Synched_Init();
@@ -1807,7 +2228,7 @@ void File_Ac3::Read_Buffer_Unsynched()
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_SEEK
-size_t File_Ac3::Read_Buffer_Seek (size_t Method, int64u Value, int64u /*ID*/)
+size_t File_Ac3::Read_Buffer_Seek (size_t /*Method*/, int64u /*Value*/, int64u /*ID*/)
 {
     GoTo(0);
     Open_Buffer_Unsynch();
@@ -1826,19 +2247,8 @@ bool File_Ac3::FileHeader_Begin()
     if (MustParse_dac3 || MustParse_dec3)
         return true;
 
-    //Must have enough buffer for having header
-    if (Buffer_Size<4)
-        return false; //Must wait for more data
-
     //False positives detection: detect Matroska files, AC-3 parser is not smart enough
-    if (!FileHeader_Begin_0x000001())
-    {
-        Finish("AC-3");
-        return false;
-    }
-
-    //All should be OK...
-    return true;
+    return FileHeader_Begin_0x000001();
 }
 
 //***************************************************************************
@@ -1851,6 +2261,22 @@ bool File_Ac3::Synchronize()
     //Specific cases
     if (MustParse_dac3 || MustParse_dec3)
         return true;
+
+    //Before the first major sync, TrueHD/MLP access units are not synchronization points, but their chain tells if they are between core frames
+    while (HD_AccessUnit_Next!=(int64u)-1 && HD_AccessUnit_Next>=Buffer_TotalBytes+Buffer_Offset && HD_AccessUnit_Next+2<=Buffer_TotalBytes+Buffer_Size)
+    {
+        const int16u AccessUnit_Header=BigEndian2int16u(Buffer+(size_t)(HD_AccessUnit_Next-Buffer_TotalBytes));
+        if (AccessUnit_Header==0x0B77)
+            break; //Next core frame
+        const int16u AccessUnit_Size=(AccessUnit_Header&0x0FFF)*2;
+        if (AccessUnit_Size<4)
+        {
+            HD_AccessUnit_Next=(int64u)-1; //Not an access unit
+            break;
+        }
+        HD_AccessUnit_Next+=AccessUnit_Size;
+        HD_AccessUnit_Skipped=true;
+    }
 
     //Synchronizing
     while (Buffer_Offset+8<=Buffer_Size)
@@ -1874,6 +2300,8 @@ bool File_Ac3::Synchronize()
                 Buffer_Offset=0;
             return false;
         }
+        if (HD_AccessUnit_Next!=(int64u)-1 && HD_AccessUnit_Next>=Buffer_TotalBytes+Buffer_Offset && HD_AccessUnit_Next<Buffer_TotalBytes+Buffer_Size)
+            return false; //The size of the next access unit is not complete
 
         if (Buffer_Offset+7==Buffer_Size && CC3(Buffer+Buffer_Offset+4)!=0xF8726F && CC2(Buffer+Buffer_Offset)!=0x0B77 && CC2(Buffer+Buffer_Offset)!=0x770B)
             Buffer_Offset++;
@@ -1889,6 +2317,17 @@ bool File_Ac3::Synchronize()
             Buffer_Offset++;
         if (Buffer_Offset+1==Buffer_Size && CC1(Buffer+Buffer_Offset)!=0x0B && CC1(Buffer+Buffer_Offset)!=0x77)
             Buffer_Offset++;
+        return false;
+    }
+
+    //Testing if the frame is in a SMPTE ST 337 data burst, such stream has its own parser
+    if (!IsSub && !Status[IsAccepted]
+     && ((Buffer_Offset>= 8 && (CC4(Buffer+Buffer_Offset- 8)==0xF8724E1F || CC4(Buffer+Buffer_Offset- 8)==0x72F81F4E)) //16-bit words, big or little endian
+      || (Buffer_Offset>=10 &&  CC5(Buffer+Buffer_Offset-10)==0x6F87254E1FLL)                                          //20-bit words, big endian
+      || (Buffer_Offset>=12 &&  CC6(Buffer+Buffer_Offset-12)==0x96F872A54E1FLL)))                                      //24-bit words, big endian
+    {
+        delete[] Save_Buffer; Save_Buffer=NULL; //Byte swapped copy of a little endian frame
+        Reject("AC-3");
         return false;
     }
 
@@ -1991,16 +2430,8 @@ bool File_Ac3::Synched_Test()
     if (TimeStamp_IsPresent && !TimeStamp_Parsed)
     {
         Buffer_Offset-=16;
-        if (Synched)
-        {
-            TimeStamp_IsParsing=true;
-            TimeStamp_Parsed=false;
-        }
-        else
-        {
-            TimeStamp_IsParsing=false;
-            TimeStamp_Parsed=false;
-        }
+        TimeStamp_IsParsing=true;
+        TimeStamp_Parsed=false;
     }
 
     //We continue
@@ -2206,10 +2637,10 @@ void File_Ac3::Header_Parse()
     //MLP or TrueHD specific
     int16u Size;
     BS_Begin();
-    Skip_S1( 4,                                                 "CRC?");
-    Get_S2 (12, Size,                                           "Size");
+    Skip_S1( 4,                                                 "check_nibble");
+    Get_S2 (12, Size,                                           "access_unit_length");
     BS_End();
-    Skip_B2(                                                    "Timestamp?");
+    Skip_B2(                                                    "input_timing");
 
     //Little Endian management
     if (Save_Buffer)
@@ -2274,6 +2705,9 @@ void File_Ac3::Data_Parse()
 //---------------------------------------------------------------------------
 void File_Ac3::Core()
 {
+    if (!Save_Buffer && HD_AccessUnit_Skipped && HD_AccessUnit_Next==Buffer_TotalBytes+Buffer_Offset)
+        HD_IsPresent_BetweenCores=true;
+
     while (Element_Offset<Element_Size)
     {
         if (substreams_Count)
@@ -2285,6 +2719,9 @@ void File_Ac3::Core()
         if (substreams_Count)
             Element_End0();
     }
+
+    HD_AccessUnit_Next=(!Save_Buffer && !HD_MajorSync_Parsed)?(Buffer_TotalBytes+Buffer_Offset+Element_Size):(int64u)-1;
+    HD_AccessUnit_Skipped=false;
 
     if (acmod_Max[0][0]==(int8u)-1)
         return; //Waiting for the first sync frame
@@ -2322,7 +2759,7 @@ void File_Ac3::Core()
         //Filling
         if (!Status[IsAccepted])
             Accept("AC-3");
-        if (!Status[IsFilled] && Frame_Count>=Frame_Count_Valid)
+        if (!Status[IsFilled] && Frame_Count>=Frame_Count_Valid && (Frame_Count>1 || File_Offset+Buffer_Offset+Element_Size==File_Size) && (Frame_Count_HD || !HD_IsPresent_BetweenCores)) //HD access units of the stream may be in the next packets of the container (e.g. Blu-ray TrueHD) and are not counted before the first major sync, so the core frames alone are not enough to know what to fill
         {
             Fill("AC-3");
 
@@ -2368,17 +2805,28 @@ void File_Ac3::Core_Frame()
                 |(         Buffer[Buffer_Offset+(Element_Size)-3] >>2);
     else
         auxdatal=(int16u)-1; //auxdata is empty
-    BitStream_Fast Search(Buffer+Buffer_Offset+Element_Offset, Element_Size-Element_Offset);
-    while(Search.Remain()>18)
+
+    //EMDF: first syncword with a valid container and more than 18 bits from the syncword to the end
+    //A syncword contains the whole byte after its first byte, so each byte gives the only syncword position to test in the byte before it
+    const int8u* Search_Buffer=Buffer+Buffer_Offset+(size_t)Element_Offset;
+    size_t Search_Size=(size_t)(Element_Size-Element_Offset);
+    BitStream_Fast Search(Search_Buffer, Search_Size);
+    EMDF_RemainPos=(size_t)-1;
+    for (size_t i=1; i+1<Search_Size; i++)
     {
+        int8u BitsBefore=Ac3_EMDF_Sync_BitsBefore[Search_Buffer[i]];
+        if (!BitsBefore)
+            continue;
+        size_t Remain=(Search_Size-i)*8+BitsBefore; //Remaining bits from the syncword
+        if (Remain<=18)
+            break; //The next positions are nearer to the end
+        Search.Skip(Search.Remain()-Remain);
         if (Search.Peek2(16)==0x5838 && Ac3_EMDF_Test(Search))
+        {
+            EMDF_RemainPos=Remain;
             break;
-        Search.Skip(1);
+        }
     }
-    if (Search.Remain()>18)
-        EMDF_RemainPos=Search.Remain();
-    else
-        EMDF_RemainPos=(size_t)-1;
 
     //Parsing
     int16u frmsiz=0, chanmap=0;
@@ -2402,12 +2850,12 @@ void File_Ac3::Core_Frame()
             Get_S1 (5, bsid,                                        "bsid - Bit Stream Identification");
             Get_S1 (3, bsmod,                                       "bsmod - Bit Stream Mode"); Param_Info1(AC3_Mode[bsmod]);
             Get_S1 (3, acmod,                                       "acmod - Audio Coding Mode"); Param_Info1(AC3_ChannelPositions[acmod]);
-            if ((acmod&1) && acmod!=1) //central present
-                Get_S1 (2, cmixlev,                                 "cmixlev - Center Mix Level");
-            if (acmod&4) //back present
-                Get_S1 (2, surmixlev,                               "surmixlev - Surround Mix Level");
-            if (acmod==2)
-                Get_S1 (2, dsurmod,                                 "dsurmod - Dolby Surround Mode"); Param_Info1(AC3_Surround[dsurmod]);
+            if ((acmod&1) && acmod!=1) { //central present
+                Get_S1 (2, cmixlev,                                 "cmixlev - Center Mix Level"); Param_Info2(-3 - cmixlev * 1.5, " dB"); }
+            if (acmod&4) { //back present
+                Get_S1 (2, surmixlev,                               "surmixlev - Surround Mix Level"); Param_Info2(surmixlev == 2 ? "-inf" : to_string(-3 - surmixlev * 3), " dB"); }
+            if (acmod==2) {
+                Get_S1 (2, dsurmod,                                 "dsurmod - Dolby Surround Mode"); Param_Info1(AC3_Surround[dsurmod]); }
             Get_SB (   lfeon,                                       "lfeon - Low Frequency Effects");
             Get_S1 (5, dialnorm,                                    "dialnorm - Dialogue Normalization");
             Get_SB (   compre,                                      "compre - Compression Gain Word Exists");
@@ -2535,7 +2983,6 @@ void File_Ac3::Core_Frame()
         Element_End0();
         Element_Begin1("bsi");
             BS_Begin();
-            size_t Bits_Begin=Data_BS_Remain();
             Get_S1 ( 2, strmtyp,                                    "strmtyp");
             Get_S1 ( 3, substreamid,                                "substreamid");
             Get_S2 (11, frmsiz,                                     "frmsiz");
@@ -2714,7 +3161,7 @@ void File_Ac3::Core_Frame()
                 TEST_SB_SKIP(                                       "audprodie");
                     Get_S1 (5, mixlevel,                            "mixlevel");
                     Get_S1 (2, roomtyp,                             "roomtyp");
-                    Skip_S1(1,                                      "adconvtyp");
+                    Get_SB (   adconvtyp,                           "adconvtyp");
                 TEST_SB_END();
                 if (acmod==0x0)
                 {
@@ -2745,7 +3192,7 @@ void File_Ac3::Core_Frame()
             TEST_SB_GET (addbsie,                                   "addbsie");
                 int8u addbsil;
                 Get_S1 (6, addbsil,                                 "addbsil");
-                if (addbsil+1!=addbsi_Buffer_Size)
+                if ((size_t)addbsil+1!=addbsi_Buffer_Size)
                 {
                     delete[] addbsi_Buffer;
                     addbsi_Buffer_Size=addbsil+1;
@@ -3901,63 +4348,78 @@ void File_Ac3::Core_Frame()
         if (strmtyp>1)
             strmtyp=0; //TODO: check a file with strmtyp==2
         if (strmtyp==0)
+        {
             substreamid_Independant_Current=substreamid;
+            if (Programs_Frame_First[substreamid]==(int64u)-1)
+                Programs_Frame_First[substreamid]=Frame_Count;
+            Programs_Frame_Count[substreamid]++;
+        }
         if (bsid_Max==(int8u)-1 || bsid>bsid_Max)
             bsid_Max=bsid;
 
         //Specific to first frame
-        if (!frmsizplus1_Max[substreamid_Independant_Current][strmtyp+substreamid])
+        const int8u substream_Pos=strmtyp?(1+substreamid):0; //The independent substream then its dependent substreams
+        if (!frmsizplus1_Max[substreamid_Independant_Current][substream_Pos])
         {
-            frmsizplus1_Max[substreamid_Independant_Current][strmtyp+substreamid]=((bsid<=0x09)?(frmsizecod/2<19?AC3_BitRate[frmsizecod/2]*4:0):((frmsiz+1)*2));
-            acmod_Max[substreamid_Independant_Current][strmtyp+substreamid]=acmod;
-            lfeon_Max[substreamid_Independant_Current][strmtyp+substreamid]=lfeon;
-            bsmod_Max[substreamid_Independant_Current][strmtyp+substreamid]=bsmod;
-            cmixlev_Max[substreamid_Independant_Current][strmtyp+substreamid]=cmixlev;
-            surmixlev_Max[substreamid_Independant_Current][strmtyp+substreamid]=surmixlev;
-            mixlevel_Max[substreamid_Independant_Current][strmtyp+substreamid]=mixlevel;
-            roomtyp_Max[substreamid_Independant_Current][strmtyp+substreamid]=roomtyp;
-            dmixmod_Max[substreamid_Independant_Current][strmtyp+substreamid]=dmixmod;
-            ltrtcmixlev_Max[substreamid_Independant_Current][strmtyp+substreamid]=ltrtcmixlev;
-            ltrtsurmixlev_Max[substreamid_Independant_Current][strmtyp+substreamid]=ltrtsurmixlev;
-            lorocmixlev_Max[substreamid_Independant_Current][strmtyp+substreamid]=lorocmixlev;
-            lorosurmixlev_Max[substreamid_Independant_Current][strmtyp+substreamid]=lorosurmixlev;
-            adconvtyp_Max[substreamid_Independant_Current][strmtyp+substreamid]=adconvtyp;
-            dsurmod_Max[substreamid_Independant_Current][strmtyp+substreamid]=dsurmod;
-            chanmape_Max[substreamid_Independant_Current][strmtyp+substreamid]=chanmape;
-            chanmap_Max[substreamid_Independant_Current][strmtyp+substreamid]=chanmap;
+            frmsizplus1_Max[substreamid_Independant_Current][substream_Pos]=((bsid<=0x09)?(frmsizecod/2<19?AC3_BitRate[frmsizecod/2]*4:0):((frmsiz+1)*2));
+            if (!substream_Pos)
+            {
+                bsid_Program[substreamid_Independant_Current]=bsid;
+                fscod_Program[substreamid_Independant_Current]=fscod;
+            }
+            acmod_Max[substreamid_Independant_Current][substream_Pos]=acmod;
+            lfeon_Max[substreamid_Independant_Current][substream_Pos]=lfeon;
+            bsmod_Max[substreamid_Independant_Current][substream_Pos]=bsmod;
+            cmixlev_Max[substreamid_Independant_Current][substream_Pos]=cmixlev;
+            surmixlev_Max[substreamid_Independant_Current][substream_Pos]=surmixlev;
+            mixlevel_Max[substreamid_Independant_Current][substream_Pos]=mixlevel;
+            roomtyp_Max[substreamid_Independant_Current][substream_Pos]=roomtyp;
+            dmixmod_Max[substreamid_Independant_Current][substream_Pos]=dmixmod;
+            ltrtcmixlev_Max[substreamid_Independant_Current][substream_Pos]=ltrtcmixlev;
+            ltrtsurmixlev_Max[substreamid_Independant_Current][substream_Pos]=ltrtsurmixlev;
+            lorocmixlev_Max[substreamid_Independant_Current][substream_Pos]=lorocmixlev;
+            lorosurmixlev_Max[substreamid_Independant_Current][substream_Pos]=lorosurmixlev;
+            adconvtyp_Max[substreamid_Independant_Current][substream_Pos]=adconvtyp;
+            dsurmod_Max[substreamid_Independant_Current][substream_Pos]=dsurmod;
+            chanmape_Max[substreamid_Independant_Current][substream_Pos]=chanmape;
+            chanmap_Max[substreamid_Independant_Current][substream_Pos]=chanmap;
 
-            FirstFrame_Dolby.dialnorm=dialnorm;
+            dolby& FirstFrame=FirstFrame_Dolby[substreamid_Independant_Current];
+            FirstFrame.dialnorm=dialnorm;
             if (compre)
-                FirstFrame_Dolby.compr=compr;
+                FirstFrame.compr=compr;
             if (dynrnge)
-                FirstFrame_Dolby.dynrng=dynrng;
-            FirstFrame_Dolby.compre=compre;
-            FirstFrame_Dolby.dynrnge=dynrnge;
+                FirstFrame.dynrng=dynrng;
+            FirstFrame.compre=compre;
+            FirstFrame.dynrnge=dynrnge;
         }
 
         //Stats
-        if (dialnorms.empty())
-            dialnorms.resize(32);
+        std::vector<int64u>& dialnorms_Program=dialnorms[substreamid_Independant_Current];
+        std::vector<int64u>& comprs_Program=comprs[substreamid_Independant_Current];
+        std::vector<int64u>& dynrngs_Program=dynrngs[substreamid_Independant_Current];
+        if (dialnorms_Program.empty())
+            dialnorms_Program.resize(32);
         if (dialnorm!=(int8u)-1)
-            dialnorms[dialnorm]++;
+            dialnorms_Program[dialnorm]++;
         if (compre)
         {
-            if (comprs.empty())
-                comprs.resize(256);
+            if (comprs_Program.empty())
+                comprs_Program.resize(256);
             if (compr!=(int8u)-1)
-                comprs[compr]++;
+                comprs_Program[compr]++;
         }
         if (dynrnge)
         {
             //Saving new value
-            dynrnge_Exists=true;
+            dynrnge_Exists[substreamid_Independant_Current]=true;
         }
         if (!dynrnge)
             dynrng=0;
-        if (dynrngs.empty())
-            dynrngs.resize(256);
+        if (dynrngs_Program.empty())
+            dynrngs_Program.resize(256);
         if (dynrng!=(int8u)-1)
-            dynrngs[dynrng]++;
+            dynrngs_Program[dynrng]++;
     FILLING_END();
 }
 
@@ -3990,7 +4452,6 @@ void File_Ac3::emdf_sync()
 //---------------------------------------------------------------------------
 void File_Ac3::emdf_container()
 {
-    size_t Start = Data_BS_Remain();
     int32u version, key_id;
     Element_Begin1("emdf_container");
     Get_S4 (2, version,                                         "emdf_version");
@@ -4039,32 +4500,21 @@ void File_Ac3::emdf_container()
 
         int32u emdf_payload_size = 0;
         Get_V4 (8, emdf_payload_size,                           "emdf_payload_size");
-        size_t emdf_payload_End=Data_BS_Remain()-emdf_payload_size*8; //emdf_payload_size coherency was already tested in sync layer
 
         Element_Begin1("emdf_payload_bytes");
+            auto B=BS_Bookmark(emdf_payload_size*8); //emdf_payload_size coherency was already tested in sync layer
             switch (emdf_payload_id)
             {
+                case  1: loudness_data(); break;
+                case  2: programme_information(); break;
                 case 11: object_audio_metadata_payload(); break;
                 case 14: joc(); break;
                 default: Skip_BS(emdf_payload_size*8,           "(Unknown)");
             }
-            size_t RemainginBits=Data_BS_Remain();
-            if (RemainginBits>=emdf_payload_End)
-            {
-                if (RemainginBits>emdf_payload_End)
-                    Skip_BS(RemainginBits-emdf_payload_End,     "(Unparsed bits)");
-            }
-            else
-            {
-                //There is a problem, too many bits were consumed by the parser. //TODO: prevent the parser to consume more bits than count of bits in this element
-                if (Data_BS_Remain() >= RemainAfterEMDF)
-                    Skip_BS(Data_BS_Remain() - RemainAfterEMDF, "(Problem during emdf_payload parsing)");
-                else
-                    Skip_BS(Data_BS_Remain(),                   "(Problem during emdf_payload parsing, going to end directly)");
-                Element_End0();
-                Element_End0();
-                break;
-            }
+            if (Data_BS_Remain()>B.BitsNotIncluded)
+                Skip_BS(Data_BS_Remain()-B.BitsNotIncluded,     "(Unparsed bits)");
+            if (BS_Bookmark(B))
+                Element_Info1("Problem during parsing");
         Element_End0();
 
         Element_End0();
@@ -4146,8 +4596,188 @@ void File_Ac3::emdf_protection()
     };
     Skip_BS(len_primary,                                        "protection_bits_primary");
     if (len_second)
-        Skip_BS(len_primary,                                    "protection_bits_secondary");
+        Skip_BS(len_second,                                     "protection_bits_secondary");
 
+    Element_End0();
+}
+
+//---------------------------------------------------------------------------
+void File_Ac3::loudness_data()
+{
+#if MEDIAINFO_TRACE
+
+    Element_Begin1("loudness_data");
+    auto RemainingBitsBegin = Data_BS_Remain();
+
+    int8u version, loudpractyp;
+    bool loudcorrdialgat{}, loudrelgate, loudspchgate, loudstrm3se, truepke;
+    Get_S1(2, version,                                          "version");
+    if (version == 0x3) {
+        int8u extended_version;
+        Get_S1(4, extended_version,                             "extended_version");
+        version += extended_version;
+    }
+    TEST_SB_SKIP(                                               "dialchane");
+        Skip_S1(3,                                              "dialchan");
+    TEST_SB_END();
+    Get_S1(4, loudpractyp,                                      "loudpractyp");
+    if (loudpractyp != 0x0) {
+        Get_SB (loudcorrdialgat,                                "loudcorrdialgat");
+        Skip_S1(1,                                              "loudcorrtyp");
+    }
+    TEST_SB_GET(loudrelgate,                                    "loudrelgate");
+        Skip_S1(7,                                              "loudrelgat");
+    TEST_SB_END();
+    TEST_SB_GET(loudspchgate,                                   "loudspchgate");
+        Skip_S1(7,                                              "loudspchgat");
+    TEST_SB_END();
+    TEST_SB_GET(loudstrm3se,                                    "loudstrm3se");
+        Skip_S1(8,                                              "loudstrm3s");
+    TEST_SB_END();
+    TEST_SB_GET(truepke,                                        "truepke");
+        Skip_S1(8,                                              "truepk");
+    TEST_SB_END();
+    TEST_SB_SKIP(                                               "dmixloudoffste");
+        Skip_S1(5,                                              "dmixloudoffst");
+    TEST_SB_END();
+    TEST_SB_SKIP(                                               "prgmbndye");
+        bool prgmbndy_bit = 0;
+        while (prgmbndy_bit == 0 && Data_BS_Remain()) { //Unary code, a bit read after the end of the data is 0
+            Get_SB(prgmbndy_bit,                                "prgmbndy_bit");
+        }
+        Skip_SB(                                                "end_or_start");
+        TEST_SB_SKIP(                                           "prgmbndyoffste");
+            Skip_S2(11,                                         "prgmbndyoffst");
+        TEST_SB_END();
+    TEST_SB_END();
+    auto RemainingBitsEnd = Data_BS_Remain();
+    auto size = RemainingBitsBegin - RemainingBitsEnd;
+    Skip_BS((8 - (size & 7)) & 7,                               "fill bits = 0");
+
+    if (version >= 1) {
+        bool extloudspchgate;
+        if (loudrelgate) {
+            TEST_SB_SKIP(                                       "hrloudrelgate");
+                Skip_S1(3,                                      "hrloudrelgat");
+            TEST_SB_END();
+        }
+        if (loudspchgate) {
+            TEST_SB_SKIP(                                       "hrloudspchgate");
+                Skip_S1(3,                                      "hrloudspchgat");
+            TEST_SB_END();
+        }
+        if (loudstrm3se) {
+            TEST_SB_SKIP(                                       "hrloudstrm3se");
+                Skip_S1(3,                                      "hrloudstrm3s");
+            TEST_SB_END();
+        }
+        if (truepke) {
+            TEST_SB_SKIP(                                       "hrtruepke");
+                Skip_S1(3,                                      "hrtruepk");
+            TEST_SB_END();
+        }
+        TEST_SB_SKIP(                                           "hrtruepke");
+            Skip_S1(3,                                          "hrtruepk");
+        TEST_SB_END();
+        if (loudcorrdialgat)
+            Skip_S1(3,                                          "loudcorrdialgattyp");
+        if (loudrelgate == 0) {
+            TEST_SB_SKIP(                                       "extloudrelgate");
+                Skip_S2(11,                                     "extloudrelgat");
+            TEST_SB_END();
+        }
+        if (loudspchgate == 0) {
+            TEST_SB_GET(extloudspchgate,                        "extloudspchgate");
+                Skip_S2(11,                                     "extloudspchgat");
+            TEST_SB_END();
+        }
+        if (loudspchgate || extloudspchgate)
+            Skip_S1(3,                                          "loudspchdialgattyp");
+        if (loudstrm3se == 0) {
+            TEST_SB_SKIP(                                       "extloudstrm3se");
+                Skip_S2(11,                                     "extloudstrm3s");
+            TEST_SB_END();
+        }
+        if (truepke == 0) {
+            TEST_SB_SKIP(                                       "exttruepke");
+                Skip_S2(11,                                     "exttruepk");
+            TEST_SB_END();
+        }
+        TEST_SB_SKIP(                                           "maxloudstrm3se");
+            Skip_S2(11,                                         "maxloudstrm3s");
+        TEST_SB_END();
+        TEST_SB_SKIP(                                           "maxtruepke");
+            Skip_S2(11,                                         "maxtruepk");
+        TEST_SB_END();
+        TEST_SB_SKIP(                                           "lrae");
+            Skip_S2(10,                                         "lra");
+            Skip_S1(3,                                          "lrapractyp");
+        TEST_SB_END();
+        TEST_SB_SKIP(                                           "loudmntrye");
+            Skip_S2(11,                                         "loudmntry");
+        TEST_SB_END();
+        TEST_SB_SKIP(                                           "maxloudmntrye");
+            Skip_S2(11,                                         "maxloudmntry");
+        TEST_SB_END();
+        RemainingBitsEnd = Data_BS_Remain();
+        size = RemainingBitsBegin - RemainingBitsEnd;
+        Skip_BS((8 - (size & 7)) & 7,                           "fill bits = 0");
+    }
+
+    Element_End0();
+
+#endif // MEDIAINFO_TRACE
+}
+
+//---------------------------------------------------------------------------
+void File_Ac3::programme_information()
+{
+    Element_Begin1("programme_information");
+    auto RemainingBitsBegin = Data_BS_Remain();
+    int8u version;
+    Get_S1(2, version,                                          "version");
+    if (version == 0x3) {
+        int8u extended_version;
+        Get_S1(4, extended_version,                             "extended_version");
+        version += extended_version;
+    }
+    TEST_SB_SKIP(                                               "activechane");
+        Skip_S2(16,                                             "activechan");
+    TEST_SB_END();
+    bool dmixtype;
+    Get_SB(dmixtype,                                            "dmixtype");
+    if (!dmixtype) {
+        TEST_SB_SKIP(                                           "upmixtype");
+            Skip_S1(4,                                          "upmixtyp");
+        TEST_SB_END();
+    }
+    else {
+        Skip_S1(4,                                              "dmixtyp");
+    }
+    TEST_SB_SKIP(                                               "preproinfoe");
+        Skip_SB(                                                "suratten");
+        Skip_SB(                                                "ph90filt");
+        Skip_SB(                                                "lfefilt");
+        Skip_S1(2,                                              "lfemonlevcod");
+    TEST_SB_END();
+    TEST_SB_SKIP(                                               "drcprofinfoe");
+        Get_S1(3, dynrngprof,                                   "dynrngprof"); Param_Info1(AC3_dynrngprof_Get(dynrngprof));
+        Get_S1(3, comprprof,                                    "comprprof"); Param_Info1(AC3_dynrngprof_Get(comprprof));
+    TEST_SB_END();
+    TEST_SB_SKIP(                                               "specprocinfoe");
+        Skip_S1(3,                                              "specprocstartf");
+        Skip_S1(3,                                              "specprocendf");
+    TEST_SB_END();
+    TEST_SB_SKIP(                                               "chancplinfoe");
+        Skip_S1(5,                                              "chancplstartf");
+        Skip_S1(5,                                              "chancplendf");
+    TEST_SB_END();
+    TEST_SB_SKIP(                                               "enhncrnge");
+        Skip_S1(2,                                              "enhncrng");
+    TEST_SB_END();
+    auto RemainingBitsEnd = Data_BS_Remain();
+    auto size = RemainingBitsBegin - RemainingBitsEnd;
+    Skip_BS((8 - (size & 7)) & 7,                               "fill bits = 0");
     Element_End0();
 }
 
@@ -4155,6 +4785,9 @@ void File_Ac3::emdf_protection()
 void File_Ac3::object_audio_metadata_payload()
 {
     Element_Begin1("object_audio_metadata_payload");
+    #if MEDIAINFO_TRACE
+    auto RemainingBitsBegin = Data_BS_Remain();
+    #endif // MEDIAINFO_TRACE
     int8u oa_md_version_bits;
     Get_S1 (2, oa_md_version_bits,                              "oa_md_version_bits");
     if (oa_md_version_bits == 0x3)
@@ -4173,10 +4806,338 @@ void File_Ac3::object_audio_metadata_payload()
         Get_S1 (7, object_count_bits_ext,                       "object_count_bits_ext");
         num_dynamic_objects += object_count_bits_ext;
     }
+    #if MEDIAINFO_TRACE
+    int8u object_count{ num_dynamic_objects };
+    #endif // MEDIAINFO_TRACE
 
     program_assignment();
 
-    //TODO: next
+    #if MEDIAINFO_TRACE
+
+    bool b_alternate_object_data_present;
+    Get_SB(b_alternate_object_data_present,                     "b_alternate_object_data_present");
+    
+    int8u oa_element_count_bits;
+    int8u num_obj_info_blocks = 0; //No block info if there is no object_element before an extended_object_element
+    std::vector<std::vector<bool>> b_obj_not_active_Vec;
+    Get_S1(4, oa_element_count_bits,                            "oa_element_count_bits");
+    if (oa_element_count_bits == 0xF)
+    {
+        int8u oa_element_count_bits_ext;
+        Get_S1(3, oa_element_count_bits_ext,                    "oa_element_count_bits_ext");
+        oa_element_count_bits += oa_element_count_bits_ext;
+    }
+    for (int8u i = 0; i < oa_element_count_bits; ++i) {
+        Element_Begin1("oa_element_md");
+        int8u oa_element_id_idx;
+        int32u oa_element_size_bits;
+        Get_S1 (4, oa_element_id_idx,                           "oa_element_id_idx");
+        Get_V4 (4, oa_element_size_bits,                        "oa_element_size_bits");
+        auto oa_element_EndRemain = Data_BS_Remain() - (oa_element_size_bits + 1LL) * 8;
+        if (b_alternate_object_data_present)
+            Skip_S1(4,                                          "alternate_object_data_id_idx");
+        Skip_SB(                                                "b_discard_unknown_element");
+        switch (oa_element_id_idx)
+        {
+        case 1:                                                 // object_element
+        {
+            Element_Begin1("object_element");
+            Element_Begin1("md_update_info");
+            int8u sample_offset_code;
+            Get_S1(2, sample_offset_code,                       "sample_offset_code");
+            if (sample_offset_code == 0b01)
+                Skip_S1(2,                                      "sample_offset_idx");
+            else
+                if (sample_offset_code == 0b10)
+                    Skip_S1(5,                                  "sample_offset_bits");
+            int8u num_obj_info_blocks_bits;
+            Get_S1(3, num_obj_info_blocks_bits,                 "num_obj_info_blocks_bits");
+            num_obj_info_blocks = num_obj_info_blocks_bits + 1;
+            for (int8u blk = 0; blk < num_obj_info_blocks; ++blk) {
+                Element_Begin1("block_update_info");
+                Skip_S1(6,                                      "block_offset_factor_bits");
+                int8u ramp_duration_code;
+                Get_S1(2, ramp_duration_code,                   "ramp_duration_code");
+                if (ramp_duration_code == 0b11) {
+                    bool b_use_ramp_duration_idx;
+                    Get_SB(b_use_ramp_duration_idx,             "b_use_ramp_duration_idx");
+                        if (b_use_ramp_duration_idx)
+                            Skip_S1(4,                          "ramp_duration_idx");
+                        else
+                            Skip_S2(11,                         "ramp_duration_bits");
+                }
+                Element_End0(); //block_update_info
+            }
+            Element_End0(); //md_update_info
+            bool b_reserved_data_not_present;
+            Get_SB(b_reserved_data_not_present,                 "b_reserved_data_not_present");
+            if (!b_reserved_data_not_present)
+                Skip_S1(5,                                      "reserved");
+            
+            b_obj_not_active_Vec.clear(); //Only the info of the last object_element, matching num_obj_info_blocks
+            for (int8u j = 0; j < object_count; ++j) {
+                b_obj_not_active_Vec.push_back(std::vector<bool>());
+                Element_Begin1("object_data");
+                for (int8u blk = 0; blk < num_obj_info_blocks; ++blk) {
+                    Element_Begin1("object_info_block");
+                    bool b_object_not_active;
+                    int8u object_basic_info_status_idx;
+                    Get_SB(b_object_not_active,                 "b_object_not_active");
+                    b_obj_not_active_Vec[j].push_back(b_object_not_active);
+                    if (b_object_not_active)
+                        object_basic_info_status_idx = 0b00;
+                    else {
+                        if (blk == 0)
+                            object_basic_info_status_idx = 0b01;
+                        else
+                            Get_S1(2, object_basic_info_status_idx, "object_basic_info_status_idx");
+                    }
+                    if ((object_basic_info_status_idx == 0b01) || (object_basic_info_status_idx == 0b11)) {
+                        Element_Begin1("object_basic_info");
+                        bool object_basic_info[2]{};
+                        if (object_basic_info_status_idx == 0b01) {
+                            object_basic_info[1] = true;
+                            object_basic_info[0] = true;
+                        }
+                        else {
+                            Get_SB(object_basic_info[1],        "object_basic_info[1]");
+                            Get_SB(object_basic_info[0],        "object_basic_info[0]");
+                        }
+                        if (object_basic_info[1]) {
+                            int8u object_gain_idx;
+                            Get_S1(2, object_gain_idx,          "object_gain_idx");
+                            if (object_gain_idx == 0b10)
+                                Skip_S1(6,                      "object_gain_bits");
+                        }
+                        if (object_basic_info[0]) {
+                            bool b_default_object_priority;
+                            Get_SB(b_default_object_priority,   "b_default_object_priority");
+                            if (!b_default_object_priority)
+                                Skip_S1(5,                      "object_priority_bits");
+                        }
+                        Element_End0(); //object_basic_info
+                    }
+                    int8u object_render_info_status_idx{};
+                    if (b_object_not_active) {
+                        object_render_info_status_idx = 0b00;
+                    }
+                    else {
+                        bool b_object_in_bed_or_isf = j < (num_bed_objects + num_isf_objects);
+                        if (!b_object_in_bed_or_isf) {
+                            if (blk == 0) {
+                                object_render_info_status_idx = 0b01;
+                            }
+                            else {
+                                Get_S1(2, object_render_info_status_idx, "object_render_info_status_idx");
+                            }
+                        }
+                        else {
+                            object_render_info_status_idx = 0b00;
+                        }
+                    }
+                    if ((object_render_info_status_idx == 0b01) || (object_render_info_status_idx == 0b11)) {
+                        Element_Begin1("object_render_info");
+                        int8u obj_render_info{};
+                        if (object_render_info_status_idx == 0b01)
+                            obj_render_info = 0b1111;
+                        else
+                            Get_S1(4, obj_render_info,          "obj_render_info");
+                        if (obj_render_info & 0b0001) {
+                            bool b_differential_position_specified{};
+                            if (blk == 0)
+                                b_differential_position_specified = false;
+                            else
+                                Get_SB(b_differential_position_specified, "b_differential_position_specified");
+                            if (b_differential_position_specified) {
+                                Skip_S1(3,                      "diff_pos3D_X_bits");
+                                Skip_S1(3,                      "diff_pos3D_Y_bits");
+                                Skip_S1(3,                      "diff_pos3D_Z_bits");
+                            }
+                            else {
+                                Skip_S1(6,                      "pos3D_X_bits");
+                                Skip_S1(6,                      "pos3D_Y_bits");
+                                Skip_SB(                        "pos3D_Z_sign_bits");
+                                Skip_S1(4,                      "pos3D_Z_bits");
+                            }
+                            bool b_object_distance_specified;
+                            Get_SB(b_object_distance_specified, "b_object_distance_specified");
+                            if (b_object_distance_specified) {
+                                bool b_object_at_infinity;
+                                Get_SB(b_object_at_infinity,    "b_object_at_infinity");
+                                if (b_object_at_infinity) {
+                                    // object_distance = inf
+                                }
+                                else
+                                    Skip_S1(4,                  "distance_factor_idx");
+                            }
+                        }
+                        if (obj_render_info & 0b0010) {
+                            Skip_S1(3,                          "zone_constraints_idx");
+                            Skip_SB(                            "b_enable_elevation");
+                        }
+                        if (obj_render_info & 0b0100) {
+                            int8u object_size_idx;
+                            Get_S1(2, object_size_idx,          "object_size_idx");
+                            if (object_size_idx == 0b01)
+                                Skip_S1(5,                      "object_size_bits");
+                            else {
+                                if (object_size_idx == 0b10) {
+                                    Skip_S1(5,                  "object_width_bits");
+                                    Skip_S1(5,                  "object_depth_bits");
+                                    Skip_S1(5,                  "object_height_bits");
+                                }
+                            }
+                        }
+                        if (obj_render_info & 0b1000) {
+                            bool b_object_use_screen_ref;
+                            Get_SB(b_object_use_screen_ref,     "b_object_use_screen_ref");
+                            if (b_object_use_screen_ref) {
+                                Skip_S1(3,                      "screen_factor_bits");
+                                Skip_S1(2,                      "depth_factor_idx");
+                            }
+                            else {
+                                // screen_factor_bits = 0;
+                            }
+                        }
+                        Skip_SB(                                "b_object_snap");
+                        Element_End0(); //object_render_info
+                    }
+                    bool b_additional_table_data_exists;
+                    Get_SB(b_additional_table_data_exists,      "b_additional_table_data_exists");
+                    if (b_additional_table_data_exists) {
+                        int8u additional_table_data_size_bits;
+                        Get_S1(4, additional_table_data_size_bits, "additional_table_data_size_bits");
+                        Skip_BS((additional_table_data_size_bits+1LL)*8, "additional_table_data");
+                    }
+                    Element_End0(); //object_info_block
+                }
+                Element_End0(); //object_data
+            }
+            
+            Element_End0(); //object_element
+            break;
+        }
+        case 2:                                                 // trim_element
+        {
+            Element_Begin1("trim_element");
+            const int8u NUM_TRIM_CONFIGS{ 9 };
+            Skip_S1(2,                                          "warp_mode");
+            Skip_S1(2,                                          "reserved");
+            int8u global_trim_mode;
+            Get_S1(2, global_trim_mode,                         "global_trim_mode"); Param_Info1(global_trim_mode == 0 ? "default_trim" : global_trim_mode == 1 ? "disable_trim" : global_trim_mode == 2 ? "custom_trim" : "");
+            if (global_trim_mode == 0b10) {
+                for (int8u cfg = 0; cfg < NUM_TRIM_CONFIGS; ++cfg) {
+                    bool b_default_trim;
+                    Get_SB(b_default_trim,                      "b_default_trim");
+                    if (b_default_trim == 0) {
+                        bool b_disable_trim;
+                        Get_SB(b_disable_trim,                  "b_disable_trim");
+                        if (b_disable_trim == 0) {
+                            int8u trim_balance_presence;
+                            Get_S1(5, trim_balance_presence,    "trim_balance_presence");
+                            if (trim_balance_presence & 0b10000)
+                                Skip_S1(4,                      "trim_centre");
+                            if (trim_balance_presence & 0b01000)
+                                Skip_S1(4,                      "trim_surround");
+                            if (trim_balance_presence & 0b00100)
+                                Skip_S1(4,                      "trim_height");
+                            if (trim_balance_presence & 0b00010) {
+                                Skip_SB(                        "bal3D_Y_sign_tb_code");
+                                Skip_S1(4,                      "bal3D_Y_amount_tb");
+                            }
+                            if (trim_balance_presence & 0b00010) {
+                                Skip_SB(                        "bal3D_Y_sign_lis_code");
+                                Skip_S1(4,                      "bal3D_Y_amount_lis");
+                            }
+                        }
+                    }
+                }
+            }
+            TEST_SB_SKIP(                                       "b_disable_trim_per_obj");
+                for (int8u obj = 0; obj < object_count; obj++)
+                    Skip_SB(                                    "b_disable_trim");
+            TEST_SB_END();
+            Element_End0(); // trim_element
+            break;
+        }
+        case 5:                                                 // extended_object_element
+        {
+            Element_Begin1("extended_object_element");
+            TEST_SB_SKIP(                                       "b_obj_div_block");
+                for (int8u obj = 0; obj < object_count; ++obj) {
+                    for (int8u blk = 0; blk < num_obj_info_blocks; ++blk) {
+                        Element_Begin1("obj_div_block");
+                        if (b_obj_not_active_Vec[obj][blk]) {
+                            // object_divergence = 0;
+                        }
+                        else {
+                            bool obj_type_DYNAMIC = obj >= (num_bed_objects + num_isf_objects);
+                            if (obj_type_DYNAMIC) {
+                                TEST_SB_SKIP(                   "b_object_divergence");
+                                    int8u object_div_mode;
+                                    Get_S1(2, object_div_mode,  "object_div_mode");
+                                    if (object_div_mode == 0)
+                                        Skip_S1(2,              "object_div_table");
+                                    if (object_div_mode == 2 || object_div_mode == 3) {
+                                        Skip_S1(6,              "object_div_code");
+                                    }
+                                    else {
+                                        // object_divergence = 0;
+                                    }
+                                TEST_SB_END();
+                            }
+                        }
+                        Element_End0(); // obj_div_block
+                    }
+                }
+            TEST_SB_END();
+            TEST_SB_SKIP(                                       "b_ext_prec_pos_block");
+                for (int8u obj = 0; obj < object_count; ++obj) {
+                    for (int8u blk = 0; blk < num_obj_info_blocks; ++blk) {
+                        Element_Begin1("ext_prec_pos_block");
+                        if (b_obj_not_active_Vec[obj][blk]) {
+                            // b_ext_prec_pos = false;
+                        }
+                        else {
+                            bool obj_type_DYNAMIC = obj >= (num_bed_objects + num_isf_objects);
+                            if (obj_type_DYNAMIC) {
+                                TEST_SB_SKIP(                   "b_ext_prec_pos");
+                                    int8u ext_prec_pos_presence;
+                                    Get_S1(3, ext_prec_pos_presence, "ext_prec_pos_presence");
+                                    if (ext_prec_pos_presence & 0b100)
+                                        Skip_S1(2,              "ext_prec_pos3D_X");
+                                    if (ext_prec_pos_presence & 0b010)
+                                        Skip_S1(2,              "ext_prec_pos3D_Y");
+                                    if (ext_prec_pos_presence & 0b001)
+                                        Skip_S1(2,              "ext_prec_pos3D_Z");
+                                TEST_SB_END();
+                            }
+                        }
+                        Element_End0(); // ext_prec_pos_block
+                    }
+                }
+            TEST_SB_END();
+            Element_End0(); // extended_object_element
+            break;
+        }
+        default:                                                // reserved
+        {
+            auto RemainingBits = Data_BS_Remain();
+            if (RemainingBits > oa_element_EndRemain)
+                Skip_BS(RemainingBits - oa_element_EndRemain,   "(Not parsed)");
+            break;
+        }
+        }
+        auto RemainingBits = Data_BS_Remain();
+        if (RemainingBits > oa_element_EndRemain)
+            Skip_BS(RemainingBits - oa_element_EndRemain,       "padding");
+        Element_End0(); //oa_element_md
+    }
+    auto RemainingBitsEnd = Data_BS_Remain();
+    auto size = RemainingBitsBegin - RemainingBitsEnd;
+    Skip_BS((8 - (size & 7)) & 7,                               "padding");
+
+    #endif // MEDIAINFO_TRACE
 
     Element_End0();
 }
@@ -4238,8 +5199,12 @@ void File_Ac3::program_assignment()
             }
         }
 
-        if (content_description_mask & 0x2)
-            Skip_S1(3,                                          "intermediate_spatial_format_idx");
+        if (content_description_mask & 0x2) {
+            const int8u num_isf_objects_lookup[] = {4, 8, 10, 14, 15, 30};
+            int8u intermediate_spatial_format_idx;
+            Get_S1(3, intermediate_spatial_format_idx,          "intermediate_spatial_format_idx");
+            num_isf_objects = num_isf_objects_lookup[intermediate_spatial_format_idx];
+        }
 
         if (content_description_mask & 0x4)
         {
@@ -4260,11 +5225,15 @@ void File_Ac3::program_assignment()
         {
             int8u reserved_data_size_bits;
             Get_S1 (4, reserved_data_size_bits,                 "reserved_data_size_bits");
-            int8u padding = 8 - (reserved_data_size_bits % 8);
-            Skip_S2(reserved_data_size_bits,                    "reserved_data()");
-            if (padding)
-                Skip_S1(padding,                                "padding");
+            Skip_BS((reserved_data_size_bits + 1LL) * 8,        "reserved_data() + padding");
         }
+    }
+
+    num_bed_objects = 0;
+    int32u n{ nonstd_bed_channel_assignment_mask };
+    while (n) {
+        n &= (n - 1);
+        ++num_bed_objects;
     }
 
     Element_End0();
@@ -4299,15 +5268,16 @@ void File_Ac3::joc_header()
 void File_Ac3::joc_info()
 {
     Element_Begin1("joc_info");
-    int8u joc_clipgain_x_bits, joc_clipgain_y_bits;
-    int16u joc_seq_count_bits;
-    Get_S1 (3, joc_clipgain_x_bits,                                 "joc_clipgain_x_bits");
-    Get_S1 (5, joc_clipgain_y_bits,                                 "joc_clipgain_y_bits");
-    Get_S2 (10, joc_seq_count_bits,                                 "joc_seq_count_bits");
-    for (int8u obj = 0; obj < joc_num_objects; obj++)
+    Skip_S1(3,                                                  "joc_clipgain_x_bits");
+    Skip_S1(5,                                                  "joc_clipgain_y_bits");
+    Skip_S2(10,                                                 "joc_seq_count_bits");
+    for (int8u obj = 0; obj < joc_num_objects; ++obj)
     {
-        TEST_SB_SKIP("b_joc_obj_present[obj]");
-            //TODO
+        TEST_SB_SKIP(                                           "b_joc_obj_present[obj]");
+            Skip_S1(3,                                          "joc_num_bands_idx[obj]");
+            Skip_SB(                                            "b_joc_sparse[obj]");
+            Skip_S1(1,                                          "joc_num_quant_idx[obj]");
+            joc_data_point_info();
         TEST_SB_END();
     }
     Element_End0();
@@ -4317,7 +5287,14 @@ void File_Ac3::joc_info()
 void File_Ac3::joc_data_point_info()
 {
     Element_Begin1("joc_data_point_info");
-    //TODO
+    int8u joc_slope_idx_obj, joc_num_dpoints_bits_obj;
+    Get_S1(1, joc_slope_idx_obj,                                "joc_slope_idx[obj]");
+    Get_S1(1, joc_num_dpoints_bits_obj,                         "joc_num_dpoints_bits[obj]");
+    if (joc_slope_idx_obj == 1) {
+        for (int8u dp = 0; dp <= joc_num_dpoints_bits_obj; ++dp) {
+            Skip_S1(5,                                          "joc_offset_ts_bits[obj,dp]");
+        }
+    }
     Element_End0();
 }
 
@@ -4343,6 +5320,7 @@ void File_Ac3::HD()
     //Parsing
     int32u Synch;
     Peek_B3(Synch);
+    bool major_sync_info_CRC_IsOK=false;
     if (Synch==0xF8726F)
     {
         if (Buffer_Offset+28>Buffer_Size)
@@ -4351,25 +5329,10 @@ void File_Ac3::HD()
             return; //Need more data
         }
 
-        //Testing
-        /* Not working
-        int16u CRC_16_Table_HD[256];
-        CRC16_Init(CRC_16_Table_HD, 0x002D);
-
-        int16u CRC_16=0x0000;
-        const int8u* CRC_16_Buffer=Buffer+Buffer_Offset;
-        while(CRC_16_Buffer<Buffer+Buffer_Offset+24)
-        {
-            CRC_16=(CRC_16<<8) ^ CRC_16_Table_HD[(CRC_16>>8)^(*CRC_16_Buffer)];
-            CRC_16_Buffer++;
-        }
-        CRC_16^=LittleEndian2int16u(Buffer+Buffer_Offset+24);
-        */
-
         Element_Info1("major_sync");
         Element_Begin1("major_sync_info");
         int32u format_sync;
-        Get_B4(format_sync,                                     "major_sync");
+        Get_B4(format_sync,                                     "format_sync");
         HD_StreamType=(int8u)format_sync; Param_Info1(AC3_HD_StreamType(HD_StreamType));
 
         if ((HD_StreamType&0xFE)!=0xBA)
@@ -4377,48 +5340,55 @@ void File_Ac3::HD()
             Skip_XX(Element_Size-Element_Offset,                "Data");
             return;
         }
+        HD_flags=BigEndian2int16u(Buffer+Buffer_Offset+(size_t)Element_Offset+6); //Before the format information, the meaning of its 8-channel assignment depends on them
         HD_format_info();
         Skip_B2(                                                "signature");
         Get_B2 (HD_flags,                                       "flags");
         Skip_B2(                                                "reserved");
         BS_Begin();
         Get_SB (    HD_IsVBR,                                   "variable_rate");
-        Get_S2 (15, HD_BitRate_Max,                             "peak_data_rate"); Param_Info2((HD_BitRate_Max*(AC3_HD_SamplingRate(HD_SamplingRate2)?AC3_HD_SamplingRate(HD_SamplingRate2):AC3_HD_SamplingRate(HD_SamplingRate1))+8)>>4, " bps");
+        Get_S2 (15, HD_BitRate_Max,                             "peak_data_rate"); Param_Info2((HD_BitRate_Max*AC3_HD_SamplingRate(HD_SamplingRate1)+8)>>4, " bps");
         Get_S1 ( 4, HD_SubStreams_Count,                        "substreams");
         Skip_S1( 2,                                             "reserved");
-        Skip_S1( 2,                                             "extended_substream_info");
+        Get_S1 ( 2, presentations[p_16ch].presentation,         "extended_substream_info"); Param_Info1C(HD_StreamType == 0xBA, AC3_TrueHD_ExtendedSubstreamInfo(presentations[p_16ch].presentation));
+        presentations[p_2ch].presentation = 1;
         if (HD_StreamType==0xBA)
         {
             Element_Begin1("substream_info");
                 Get_SB (    HD_HasAtmos,                        "16-channel presentation is present");
-                Skip_S1(3,                                      "8-ch presentation");
-                Skip_S1(2,                                      "6-ch presentation");
-                Skip_S1(2,                                      "reserved");
+                Get_S1 ( 3, presentations[p_8ch].presentation,  "8-ch presentation"); Param_Info1(AC3_TrueHD_SubstreamInfo8ch(presentations[p_8ch].presentation));
+                Get_S1 ( 2, presentations[p_6ch].presentation,  "6-ch presentation"); Param_Info1(AC3_TrueHD_SubstreamInfo6ch(presentations[p_6ch].presentation));
+                Skip_S1( 2,                                     "reserved");
             Element_End0();
         }
         else
             Skip_S1(8,                                          "Unknown");
         BS_End();
         Element_Begin1("channel_meaning");
-            Skip_B1(                                            "Unknown");
-            Skip_B1(                                            "Unknown");
-            Skip_B1(                                            "Unknown");
-            Skip_B1(                                            "Unknown");
-            Skip_B1(                                            "Unknown");
-            Skip_B1(                                            "Unknown");
-            Skip_B1(                                            "Unknown");
             if (HD_StreamType==0xBA)
             {
-                BS_Begin();
-                Skip_S1( 7,                                     "Unknown");
                 bool HasExtend;
+                BS_Begin();
+                Skip_S1( 6,                                     "reserved");
+                Get_SB (  presentations[p_2ch].control_enabled, "2ch_control_enabled");
+                Get_SB (  presentations[p_6ch].control_enabled, "6ch_control_enabled");
+                Get_SB (  presentations[p_8ch].control_enabled, "8ch_control_enabled");
+                Skip_S1( 1,                                     "reserved");
+                Skip_S1( 7,                                     "drc_start_up_gain");
+                Get_S1 ( 6, presentations[p_2ch].dialogue_norm, "2ch_dialogue_norm"); Param_Info2(presentations[p_2ch].dialogue_norm == 0 ? -31 : -presentations[p_2ch].dialogue_norm, " dB");
+                Get_S1 ( 6, presentations[p_2ch].mix_level,     "2ch_mix_level");     Param_Info2(70 + presentations[p_2ch].mix_level, " dB");
+                Get_S1 ( 5, presentations[p_6ch].dialogue_norm, "6ch_dialogue_norm"); Param_Info2(presentations[p_6ch].dialogue_norm == 0 ? -31 : -presentations[p_6ch].dialogue_norm, " dB");
+                Get_S1 ( 6, presentations[p_6ch].mix_level,     "6ch_mix_level");     Param_Info2(70 + presentations[p_6ch].mix_level, " dB");
+                Skip_S1( 5,                                     "6ch_source_format");
+                Get_S1 ( 5, presentations[p_8ch].dialogue_norm, "8ch_dialogue_norm"); Param_Info2(presentations[p_8ch].dialogue_norm == 0 ? -31 : -presentations[p_8ch].dialogue_norm, " dB");
+                Get_S1 ( 6, presentations[p_8ch].mix_level,     "8ch_mix_level");     Param_Info2(70 + presentations[p_8ch].mix_level, " dB");
+                Skip_S1( 6,                                     "8ch_source_format");
+                Skip_S1( 1,                                     "reserved");
                 Get_SB (    HasExtend,                          "extra_channel_meaning_present");
                 BS_End();
                 if (HasExtend)
                 {
-                    unsigned char Extend = 0;
-                    unsigned char Unknown = 0;
-                    bool HasContent = false;
+                    int8u Extend;
                     BS_Begin();
                     Get_S1( 4, Extend,                          "extra_channel_meaning_length");
                     size_t After=(((size_t)Extend)+1)*16-4;
@@ -4429,23 +5399,50 @@ void File_Ac3::HD()
                     if (HD_HasAtmos)
                     {
                         Element_Begin1("16ch_channel_meaning");
-                        Skip_S1(5,                              "16ch_dialogue_norm");
-                        Skip_S1(6,                              "16ch_mix_level");
-                        Get_S1 (5, num_dynamic_objects,         "16ch_channel_count");
-                        num_dynamic_objects++;
+                        Get_S1 (5, presentations[p_16ch].dialogue_norm, "16ch_dialogue_norm");  Param_Info2(presentations[p_16ch].dialogue_norm == 0 ? -31 : -presentations[p_16ch].dialogue_norm, " dB");
+                        Get_S1 (6, presentations[p_16ch].mix_level,     "16ch_mix_level");      Param_Info2(70 + presentations[p_16ch].mix_level, " dB");
+                        Get_S1 (5, num_dynamic_objects,                 "16ch_channel_count");
+                        num_dynamic_objects++;                                                  Param_Info2(num_dynamic_objects, " channels");
+                        presentations[p_16ch].elements = num_dynamic_objects;
                         program_assignment();
                         Element_End0();
                     }
                     size_t RemainginBits=Data_BS_Remain();
                     if (RemainginBits>After)
-                        Skip_BS(RemainginBits-After,            "(Unparsed bits)");
+                        Skip_BS(RemainginBits-After,            HD_HasAtmos ? "reserved" : "(Unparsed bits)");
                     BS_End();
                 }
             }
             else
-                Skip_B1(                                        "Unknown");
+                Skip_B8(                                        "Unknown");
         Element_End0();
-        Skip_B2(                                                "major_sync_info_CRC");
+
+        int16u major_sync_info_CRC;
+        Get_B2 (major_sync_info_CRC,                            "major_sync_info_CRC");
+
+        FILLING_BEGIN();
+        if (Element_Offset >= 4 && Element_Offset <= Element_Size)
+        {
+            // major_sync_info CRC check
+            // CRC-16 (polynomial 0x002D) of the major sync except its last 4 bytes, XORed with the 2 bytes before the CRC
+            //  MLP uses checksums that seem to be based on the standard CRC algorithm, but are not (in implementation terms, the table lookup and XOR are reversed).
+            //  This behavior can be implemented using standard CRC on all but the last element, then XOR that with the last element. -FFmpeg
+            if (!CRC_16_Table_HD) {
+                CRC_16_Table_HD.reset(new int16u[256]);
+                CRC16_Init(CRC_16_Table_HD.get(), 0x002D);
+            }
+            int16u CRC_16 = 0x0000;
+            const int8u* CRC_16_Buffer = Buffer + Buffer_Offset;
+            const int8u* CRC_16_Buffer_End = Buffer + Buffer_Offset + (size_t)Element_Offset - 4;
+            while (CRC_16_Buffer < CRC_16_Buffer_End) {
+                CRC_16 = (CRC_16 << 8) ^ CRC_16_Table_HD[(CRC_16 >> 8) ^ (*CRC_16_Buffer++)];
+            }
+            CRC_16 ^= BigEndian2int16u(CRC_16_Buffer);
+            major_sync_info_CRC_IsOK = (CRC_16 == major_sync_info_CRC);
+            Param_Info1(major_sync_info_CRC_IsOK ? "OK" : "NOK");
+        }
+        FILLING_END();
+
         Element_End0();
     }
     else if (!HD_MajorSync_Parsed)
@@ -4454,11 +5451,14 @@ void File_Ac3::HD()
     }
 
     int64u PosBeforeDirectory=Element_Offset;
+    bool crc_present{};
+    std::vector<int16u> substream_end_ptrs;
     BS_Begin();
     for (int8u i=0; i<HD_SubStreams_Count; i++)
     {
         Element_Begin1("substream_directory");
         bool extra_substream_word, restart_nonexistent;
+        int16u substream_end_ptr;
         Get_SB (extra_substream_word,                           "extra_substream_word");
         Get_SB (restart_nonexistent,                            "restart_nonexistent");
         if ((!restart_nonexistent && Synch!=0xF8726F) || (restart_nonexistent && Synch==0xF8726F))
@@ -4467,9 +5467,9 @@ void File_Ac3::HD()
             BS_End();
             return;
         }
-        Skip_SB(                                                "crc_present");
-        Skip_SB(                                                "reserved");
-        Skip_S2(12,                                             "substream_end_ptr");
+        Get_SB (crc_present,                                    "crc_present");
+        Skip_S1( 1,                                             "reserved");
+        Get_S2 (12, substream_end_ptr,                          "substream_end_ptr");
         if (extra_substream_word)
         {
             Skip_S2(9,                                          "drc_gain_update");
@@ -4477,6 +5477,7 @@ void File_Ac3::HD()
             Skip_S1(4,                                          "reserved");
         }
         Element_End0();
+        substream_end_ptrs.push_back(substream_end_ptr);
     }
     BS_End();
 
@@ -4504,13 +5505,257 @@ void File_Ac3::HD()
         }
         HD_MajorSync_Parsed=true;
 
+        //Description from the most complete presentation found (e.g. Dolby Atmos content after a 5.1 introduction), a major sync with a wrong CRC is the least complete one
+        if (Synch==0xF8726F && HD_StreamType==0xBA)
+        {
+            int8u Rank=major_sync_info_CRC_IsOK?((HD_HasAtmos?0x10:0x00)|HD_SubStreams_Count):0x00;
+            if (Rank<HD_Best.Rank)
+            {
+                //Less complete presentation (e.g. 5.1 end credits after Dolby Atmos content), values of the most complete one are kept
+                nonstd_bed_channel_assignment_mask=HD_Best.nonstd_bed_channel_assignment_mask;
+                HD_BitRate_Max=HD_Best.BitRate_Max;
+                HD_Channels2=HD_Best.Channels2;
+                HD_flags=HD_Best.flags;
+                num_dynamic_objects=HD_Best.num_dynamic_objects;
+                dsurexmod=HD_Best.dsurexmod;
+                HD_HasAtmos=HD_Best.HasAtmos;
+                presentations=HD_Best_presentations;
+            }
+            else
+            {
+                if (Rank>HD_Best.Rank && Status[IsFilled])
+                {
+                    //Description already filled with a less complete presentation, cleared for being filled again
+                    Stream_Erase(Stream_Audio, 0);
+                    Clear(Stream_General, 0, General_Format_Profile);
+                    Clear(Stream_General, 0, General_Format_Commercial_IfAny);
+                    Status[IsFilled]=false;
+                }
+                HD_Best.nonstd_bed_channel_assignment_mask=nonstd_bed_channel_assignment_mask;
+                HD_Best.BitRate_Max=HD_BitRate_Max;
+                HD_Best.Channels2=HD_Channels2;
+                HD_Best.flags=HD_flags;
+                HD_Best.num_dynamic_objects=num_dynamic_objects;
+                HD_Best.dsurexmod=dsurexmod;
+                HD_Best.Rank=Rank;
+                HD_Best.HasAtmos=HD_HasAtmos;
+                HD_Best_presentations=presentations;
+                HD_Best_SubStreams_Count=HD_SubStreams_Count;
+            }
+
+            //The 16-channel presentation may start later in the stream, more content is needed while it is not found
+            MustExtendParsingDuration=!HD_Best.HasAtmos;
+        }
+
         if (HD_SubStreams_Count==1 && HD_StreamType==0xBB) //MLP with only 1 stream
         {
             HD_Resolution2=HD_Resolution1;
             HD_SamplingRate2=HD_SamplingRate1;
         }
+        if (HD_StreamType==0xBB && HD_SamplingRate2==0xF)
+            HD_SamplingRate2=HD_SamplingRate1; //No sampling rate for the second group
     FILLING_END();
 
+    if (HD_MajorSync_Parsed && HD_StreamType == 0xBA) {
+        auto substreams_begin_ptr = Element_Offset;
+        for (int8u i = 0; i < HD_SubStreams_Count; ++i) {
+            Element_Begin1("substream_segment");
+            #if MEDIAINFO_TRACE
+            auto substream_segment_begin = Element_Offset;
+            #endif // MEDIAINFO_TRACE
+            BS_Begin();
+            //bool last_block_in_segment;
+            //do {
+                Element_Begin1("block");
+                bool block_header_exists;
+                Get_SB(block_header_exists,                     "block_header_exists");
+                if (block_header_exists) {
+                    TEST_SB_SKIP(                               "restart_header");
+                        #if MEDIAINFO_TRACE
+                        auto restart_BeginRemain = Data_BS_Remain();
+                        #endif // MEDIAINFO_TRACE
+                        int8u max_matrix_chan{};
+                        Skip_S2(14,                             "restart_sync_word");
+                        Skip_S2(16,                             "output_timing");
+                        Skip_S1( 4,                             "min_chan");
+                        Skip_S1( 4,                             "max_chan");
+                        Get_S1 ( 4, max_matrix_chan,            "max_matrix_chan");
+                        Skip_S1( 4,                             "dither_shift");
+                        Skip_S3(23,                             "dither_seed");
+                        Skip_S1( 4,                             "max_shift");
+                        Skip_S1( 5,                             "max_lsbs");
+                        Skip_S1( 5,                             "max_bits");
+                        Skip_S1( 5,                             "max_bits");
+                        Skip_SB(                                "error_protect");
+                        Skip_S1( 8,                             "lossless_check");
+                        Skip_S2(16,                             "reserved");
+                        for (int8u ch = 0; ch <= max_matrix_chan; ++ch) {
+                            Skip_S1(6,                          ("ch_assign[" + std::to_string(ch) + "]").c_str());
+                        }
+                        #if MEDIAINFO_TRACE
+                        auto restart_size = restart_BeginRemain - Data_BS_Remain();
+                        #endif // MEDIAINFO_TRACE
+                        int8u restart_header_CRC;
+                        Get_S1 (8, restart_header_CRC,          "restart_header_CRC");
+                        #if MEDIAINFO_TRACE
+                        FILLING_BEGIN();
+                        if (Trace_Activated) {
+                            if (!CRC_8_1D_Table_HD) {
+                                CRC_8_1D_Table_HD.reset(new int8u[256]);
+                                CRC8_Init(CRC_8_1D_Table_HD.get(), 0x1D);
+                            }
+                            const int8u* CRC_8_Buffer = Buffer + Buffer_Offset + substream_segment_begin;
+                            int8u CRC_8 = CRC_8_1D_Table_HD[*CRC_8_Buffer & 0x3F];
+                            auto aligned_size = restart_size + 2;
+                            auto num_bytes = aligned_size / 8;
+                            for (int8u c = 1; c < num_bytes - 1; ++c) {
+                                CRC_8 = CRC_8_1D_Table_HD[CRC_8 ^ CRC_8_Buffer[c]];
+                            }
+                            CRC_8 ^= CRC_8_Buffer[num_bytes - 1];
+                            for (int8u c = 0; c < (aligned_size & 7); ++c) {
+                                if (CRC_8 & 0x80)
+                                    CRC_8 = (CRC_8 << 1) ^ 0x1D;
+                                else
+                                    CRC_8 <<= 1;
+                                CRC_8 ^= (CRC_8_Buffer[num_bytes] >> (7 - c)) & 1;
+                            }
+                            Param_Info1(CRC_8 == restart_header_CRC ? "OK" : "NOK");
+                        }
+                        FILLING_END();
+                        #endif // MEDIAINFO_TRACE
+                    TEST_SB_END();
+                    Element_Begin1("block_header");
+                    // Not parsed, too much data
+                    Element_End0();
+                }
+                //if (error_protect) {
+                //    Skip_S2(16,                               "block_data_bits");
+                //}
+                //Element_Begin1("block_data");
+                //Element_End0();
+                //if (error_protect) {
+                //    Skip_S1( 8,                               "block_header_CRC");
+                //}
+                //Get_SB(last_block_in_segment,                 "last_block_in_segment");
+                Element_End0();
+            //} while (!last_block_in_segment);
+
+            // padding
+
+            // if (last_access_unit_in_stream) {
+            // ...
+            // }
+
+            BS_End();
+            Skip_XX(substreams_begin_ptr + substream_end_ptrs[i] * 2LL - (crc_present ? 2 : 0) - Element_Offset, "(Not parsed)");
+            Element_End0();
+            if (crc_present) {
+                int8u substream_parity;
+                Get_B1 (substream_parity,                       "substream_parity");
+                #if MEDIAINFO_TRACE
+                FILLING_BEGIN();
+                if (Trace_Activated) {
+                    auto size = Element_Offset - 1 - substream_segment_begin;
+                    // The 8-bit substream_parity field is a parity check. The value of the substream_parity field is equal
+                    // to the exclusive - OR of all the bytes in the expansion of substream_segment(), exclusive - ORed with
+                    // the constant 0xA9 (the purpose of the latter being to force the check to fail in the event of the
+                    // stream consisting entirely of zeroes).
+                    int8u parity{};
+                    for (int16u j = 0; j < size; ++j) {
+                        int8u Value = Buffer[Buffer_Offset + substream_segment_begin + j];
+                        parity ^= Value;
+                    }
+                    parity ^= 0xA9;
+                    Param_Info1(parity == substream_parity ? "OK" : "NOK");
+                }
+                FILLING_END();
+                #endif // MEDIAINFO_TRACE
+                int8u substream_CRC;
+                Get_B1(substream_CRC,                           "substream_CRC");
+                #if MEDIAINFO_TRACE
+                FILLING_BEGIN();
+                if (Trace_Activated) {
+                    if (!CRC_8_Table_HD) {
+                        CRC_8_Table_HD.reset(new int8u[256]);
+                        CRC8_Init(CRC_8_Table_HD.get(), 0x63);
+                    }
+                    int8u CRC_8 = CRC_8_Table_HD[0xA2];
+                    const int8u* CRC_8_Buffer = Buffer + Buffer_Offset + substream_segment_begin;
+                    while (CRC_8_Buffer < Buffer + Buffer_Offset + Element_Offset - 3) {
+                        CRC_8 = CRC_8_Table_HD[CRC_8 ^ *CRC_8_Buffer++];
+                    }
+                    CRC_8 ^= BigEndian2int8u(Buffer + Buffer_Offset + Element_Offset - 3);
+                    Param_Info1(CRC_8 == substream_CRC ? "OK" : "NOK");
+                }
+                FILLING_END();
+                #endif // MEDIAINFO_TRACE
+            }
+        }
+        if (Element_Size - Element_Offset >= 2) {
+            Element_Begin1("EXTRA_DATA");
+            int8u length_check_nibble;
+            int16u EXTRA_DATA_length;
+            BS_Begin();
+            Get_S1( 4, length_check_nibble,                     "length_check_nibble");
+            Get_S2(12, EXTRA_DATA_length,                       "EXTRA_DATA_length");
+            BS_End();
+            if (length_check_nibble == 0 && EXTRA_DATA_length == 0) {
+                Skip_XX(Element_Size - Element_Offset,          "EXTRA_DATA_padding");
+            }
+            else if (((length_check_nibble ^ (EXTRA_DATA_length & 0x000F) ^ ((EXTRA_DATA_length >> 4) & 0x000F) ^ ((EXTRA_DATA_length >> 8) & 0x000F)) == 0xF)
+                && (Element_Offset + EXTRA_DATA_length * 2LL) <= Element_Size) {
+                int32u extra_data_size = EXTRA_DATA_length * 2 - 1;
+                auto extra_data_end = Element_Offset + extra_data_size;
+                bool ExtraDataParityOK{};
+                int8u parity{};
+                FILLING_BEGIN();
+                    // The 8-bit EXTRA_DATA_parity field is a parity check. The value of the field is equal to the exclusive-
+                    // OR of all the bytes calculated over all the bytes in the expansion of EXTRA_DATA(excluding
+                    // length_check_nibble, EXTRA_DATA_length, and the EXTRA_DATA_parity fields), exclusive - ORed
+                    // with the constant 0xA9 (the purpose of the latter being to force the check to fail in the event of the
+                    // stream consisting entirely of zeroes).
+                    for (int16u i = 0; i < extra_data_size; ++i) {
+                        int8u Value = Buffer[Buffer_Offset + Element_Offset + i];
+                        parity ^= Value;
+                    }
+                    parity ^= 0xA9;
+                    if (parity == Buffer[Buffer_Offset + extra_data_end])
+                        ExtraDataParityOK = true;
+                FILLING_END();
+                if (ExtraDataParityOK && (HD_flags & 0x1000)) {
+                    Element_Begin1("emdf_frame");
+                    int16u length;
+                    BS_Begin();
+                    Skip_S1( 4,                                 "reserved");
+                    Get_S2 (12, length,                         "length");
+                    BS_End();
+                    if (length <= extra_data_size - 2) {
+                        auto frame_begin = Element_Offset;
+                        BS_Begin();
+                        RemainAfterEMDF=Data_BS_Remain()-length*8; //emdf_sync() is not used for this container
+                        emdf_container();
+                        BS_End(); 
+                        Skip_XX(frame_begin + length - Element_Offset, "(Not parsed)");
+                    }
+                    Element_End0();
+                    if (extra_data_end - Element_Offset == 1)
+                        Skip_XX(1,                              "EXTRA_DATA_padding");
+                    else
+                        Skip_XX(extra_data_end - Element_Offset, "(Not parsed)");
+                }
+                else {
+                    Skip_XX(extra_data_size,                    "data");
+                }
+                int8u EXTRA_DATA_parity;
+                Get_B1 (EXTRA_DATA_parity,                      "EXTRA_DATA_parity");
+                Param_Info1(parity == EXTRA_DATA_parity ? "OK" : "NOK");
+            }
+            else {
+                Skip_XX(Element_Size - Element_Offset,          "(Data)");
+            }
+            Element_End0();
+        }
+    }
 
     /*
     if (HD_MajorSync_Parsed)
@@ -4582,6 +5827,7 @@ void File_Ac3::HD()
         if (Frame_Count==0)
             PTS_Begin=FrameInfo.PTS;
         Frame_Count++;
+        Frame_Count_HD++;
         Frame_Count_InThisBlock++;
         if (Frame_Count_NotParsedIncluded!=(int64u)-1)
             Frame_Count_NotParsedIncluded++;
@@ -4620,21 +5866,30 @@ void File_Ac3::HD_format_info()
     if (HD_StreamType==0xBA)
     {
         Element_Begin1("format_info");
+        int8u dsurexmod_6ch;
         BS_Begin();
         Get_S1 ( 4, HD_SamplingRate1,                           "audio_sampling_frequency"); Param_Info2(AC3_HD_SamplingRate(HD_SamplingRate1), " Hz");
         Skip_SB(                                                "6ch_multichannel_type");
-        Skip_SB(                                                "8ch_multichannel_typ");
+        Skip_SB(                                                "8ch_multichannel_type");
         Skip_S1( 2,                                             "reserved");
-        Skip_S1( 2,                                             "2ch_presentation_channel_modifier");
-        Skip_S1( 2,                                             "6ch_presentation_channel_modifier");
+        Get_S1 ( 2, presentations[p_2ch].modifier,              "2ch_presentation_channel_modifier");
+        Get_S1 ( 2, dsurexmod_6ch,                              "6ch_presentation_channel_modifier");
         Get_S1 ( 5, HD_Channels1,                               "6ch_presentation_channel_assignment"); Param_Info1(AC3_TrueHD_Channels(HD_Channels1)); Param_Info1(Ztring().From_UTF8(AC3_TrueHD_Channels_Positions(HD_Channels1)));
         Get_S1 ( 2, dsurexmod,                                  "8ch_presentation_channel_modifier");
-        Get_S2 (13, HD_Channels2,                               "8ch_presentation_channel_assignment"); Param_Info1(AC3_TrueHD_Channels(HD_Channels2)); Param_Info1(Ztring().From_UTF8(AC3_TrueHD_Channels_Positions(HD_Channels2)));
+        Get_S2 (13, HD_Channels2,                               "8ch_presentation_channel_assignment"); Param_Info1(AC3_TrueHD_Channels(HD_Channels2)); Param_Info1(Ztring().From_UTF8(AC3_TrueHD_Channels_Positions(HD_Channels2, HD_flags&(1<<11))));
         BS_End();
-        HD_Resolution2=HD_Resolution1=24; //Not sure
         HD_SamplingRate2=HD_SamplingRate1;
+        if (dsurexmod_6ch && !(HD_Channels2 & (1 << 3)))
+            dsurexmod_6ch = 0; //Only if Ls/Rs
         if (dsurexmod && !(HD_Channels2&(1<<3)))
             dsurexmod=0; //Only if Ls/Rs
+        presentations[p_2ch].ch_assign = 1;
+        presentations[p_6ch].ch_assign = HD_Channels1;
+        presentations[p_8ch].ch_assign = HD_Channels2;
+        presentations[p_6ch].modifier = dsurexmod_6ch;
+        presentations[p_8ch].modifier = dsurexmod;
+        if (!HD_Channels2)
+            HD_Channels2=HD_Channels1; //Without 8-channel presentation, the 6-channel one is the most complete
         Element_End0();
     }
     if (HD_StreamType==0xBB)
@@ -4685,7 +5940,9 @@ void File_Ac3::TimeStamp()
     Skip_B2(                                                    "User private");
 
     FILLING_BEGIN();
-        TimeCode Temp(H1*10+H2, M1*10+M2, S1*10+S2, F1*10+F2, (int32u)(float64_int64s(Mpegv_frame_rate[FrameRate])-1), TimeCode::DropFrame(DropFrame).FPS1001(float64_int64s(Mpegv_frame_rate[FrameRate])!=Mpegv_frame_rate[FrameRate]));
+        TimeCode Temp;
+        if (Mpegv_frame_rate[FrameRate]) //Else the time code can not be used
+            Temp=TimeCode(H1*10+H2, M1*10+M2, S1*10+S2, F1*10+F2, (int32u)(float64_int64s(Mpegv_frame_rate[FrameRate])-1), TimeCode::DropFrame(DropFrame).FPS1001(float64_int64s(Mpegv_frame_rate[FrameRate])!=Mpegv_frame_rate[FrameRate]));
         #if MEDIAINFO_TRACE
         if (Trace_Activated)
         {
@@ -4727,31 +5984,36 @@ void File_Ac3::dac3()
 void File_Ac3::dec3()
 {
     //Parsing
+    dec3_Offset=File_Offset+Buffer_Offset;
     BS_Begin();
     int8u num_ind_sub;
-    Skip_S2(13,                                                 "data_rate");
+    Get_S2 (13, dec3_data_rate,                                 "data_rate");
     Get_S1 ( 3, num_ind_sub,                                    "num_ind_sub");
     for (int8u Pos=0; Pos<=num_ind_sub; Pos++)
     {
         Element_Begin1("independent substream");
-        int8u num_dep_sub;
-        Get_S1 (2, fscod,                                       "fscod");
-        Get_S1 (5, bsid,                                        "bsid");
-        if (bsid_Max<bsid || bsid_Max==(int8u)-1)
-            bsid_Max=bsid;
+        dec3_substream Substream;
+        Get_S1 (2, Substream.fscod,                             "fscod");
+        Get_S1 (5, Substream.bsid,                              "bsid");
         Skip_SB(                                                "reserved");
         Skip_SB(                                                "asvc");
-        Get_S1 (3, bsmod_Max[Pos][0],                           "bsmod");
-        Get_S1 (3, acmod_Max[Pos][0],                           "acmod");
-        Get_SB (   lfeon_Max[Pos][0],                           "lfeon");
+        Get_S1 (3, Substream.bsmod,                             "bsmod");
+        Get_S1 (3, Substream.acmod,                             "acmod");
+        Get_SB (   Substream.lfeon,                             "lfeon");
         Skip_S1(3,                                              "reserved");
-        Get_S1 (4, num_dep_sub,                                 "num_dep_sub");
-        if (num_dep_sub>0)
-            Skip_S2(9,                                          "chan_loc");
+        Get_S1 (4, Substream.num_dep_sub,                       "num_dep_sub");
+        if (Substream.num_dep_sub>0)
+            Get_S2 (9, Substream.chan_loc,                      "chan_loc");
         else
+        {
             Skip_SB(                                            "reserved");
+            Substream.chan_loc=0;
+        }
         Element_End0();
+        dec3_substreams.push_back(Substream); //Used if no frame is parsed, else the values of the frames are kept
     }
+    if (!Element_IsOK())
+        dec3_substreams.clear(); //Truncated box, its values are not read
     if (Data_BS_Remain())
     {
         Skip_S1( 7,                                             "reserved");
@@ -4763,6 +6025,12 @@ void File_Ac3::dec3()
     if (Element_Offset<Element_Size)
         Skip_XX(Element_Size-Element_Offset,                    "reserved");
 
+    //No bit rate code in the box, its data rate is used if it is an AC-3 bit rate
+    frmsizecod=(int8u)-1;
+    for (int8u Pos=0; Pos<19; Pos++)
+        if (AC3_BitRate[Pos]==dec3_data_rate)
+            frmsizecod=Pos*2;
+
     MustParse_dec3=false;
     dxc3_Parsed=true;
 
@@ -4772,13 +6040,92 @@ void File_Ac3::dec3()
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_CONFORMANCE
+void File_Ac3::dec3_Crosscheck()
+{
+    //Errors are about the box, its offset is provided
+    const auto File_Offset_Save=File_Offset;
+    File_Offset=dec3_Offset-(Buffer_Offset+Element_Offset);
+
+    //The values of the frames are the ones shown
+    size_t num_ind_sub=0;
+    for (int8u Pos=0; Pos<8; Pos++)
+        if (acmod_Max[Pos][0]!=(int8u)-1)
+            num_ind_sub=Pos;
+    if (num_ind_sub+1!=dec3_substreams.size())
+        Fill_Conformance(conformance::Ac3_num_ind_sub_MismatchSubstreamid, {{"actual", dec3_substreams.size()-1}, {"expected", num_ind_sub}}, {}, Stream_Audio, 0);
+
+    //data_rate is the one of all the substreams, the maximum one if it is variable
+    int64u BitRate=0;
+    if (numblkscod!=(int8u)-1)
+    {
+        int8u numblks=numblkscod==3?6:numblkscod+1;
+        int32u SamplingRate=fscod!=3?AC3_SamplingRate[fscod]:AC3_SamplingRate2[fscod2];
+        int64u frmsiz_Total=0;
+        for (int8u Pos=0; Pos<8; Pos++)
+            for (int8u Pos2=0; Pos2<9; Pos2++)
+                frmsiz_Total+=frmsizplus1_Max[Pos][Pos2];
+        BitRate=frmsiz_Total*SamplingRate/32/numblks;
+    }
+    else if (frmsizecod/2<19)
+        BitRate=AC3_BitRate[frmsizecod/2]*1000/(bsid_Max==9?2:1);
+    if (dec3_data_rate<BitRate/1000)
+        Fill_Conformance(conformance::Ac3_data_rate_LessThanBitRate, {{"actual", dec3_data_rate}, {"expected", BitRate/1000}}, {}, Stream_Audio, 0);
+
+    for (size_t Pos=0; Pos<dec3_substreams.size(); Pos++)
+    {
+        if (acmod_Max[Pos][0]==(int8u)-1)
+            continue; //Independent substream not in the frames
+        const dec3_substream& Substream=dec3_substreams[Pos];
+        const auto Program=find(Programs.begin(), Programs.end(), Pos);
+        const size_t StreamPos=Program==Programs.end()?0:(Program-Programs.begin());
+        const char* Format=bsid_Program[Pos]<=0x09?"AC-3":"E-AC-3";
+        auto Crosscheck=[&](const char* Name, int16u Actual, int16u Expected, const char* Frame_Name)
+        {
+            if (Actual!=Expected)
+                Fill_Conformance(conformance::Ac3_EC3SpecificBox_MismatchFrame, {{"name", Name}, {"format", Format}, {"frame_item", Frame_Name}, {"actual", Actual}, {"expected", Expected}}, {}, Stream_Audio, StreamPos);
+        };
+        Crosscheck("fscod", Substream.fscod, fscod_Program[Pos], "fscod");
+        Crosscheck("bsid", Substream.bsid, bsid_Program[Pos], "bsid");
+        Crosscheck("bsmod", Substream.bsmod, bsmod_Max[Pos][0], "bsmod");
+        Crosscheck("acmod", Substream.acmod, acmod_Max[Pos][0], "acmod");
+        Crosscheck("lfeon", Substream.lfeon, lfeon_Max[Pos][0], "lfeon");
+
+        //Dependent substreams, chan_loc made from their chanmap (inverse of the mapping in Streams_Fill)
+        //num_dep_sub is compared to their count, as written in the Dolby samples (the specification text says the substreamid of the last one)
+        int8u num_dep_sub=0;
+        int16u chan_loc=0;
+        for (int8u Pos2=1; Pos2<9; Pos2++)
+            if (acmod_Max[Pos][Pos2]!=(int8u)-1)
+            {
+                num_dep_sub++;
+                if (chanmape_Max[Pos][Pos2])
+                {
+                    if (chanmap_Max[Pos][Pos2]&0x0002)
+                        chan_loc|=0x100;
+                    for (int8u Pos3=0; Pos3<8; Pos3++)
+                        if (chanmap_Max[Pos][Pos2]&(1<<(10-Pos3)))
+                            chan_loc|=1<<Pos3;
+                }
+            }
+        Crosscheck("num_dep_sub", Substream.num_dep_sub, num_dep_sub, "dependent substream count");
+        if (Substream.num_dep_sub && num_dep_sub)
+            Crosscheck("chan_loc", Substream.chan_loc, chan_loc, "dependent substream chanmap");
+    }
+
+    Merge_Conformance(true);
+    File_Offset=File_Offset_Save;
+}
+#endif //MEDIAINFO_CONFORMANCE
+
+//---------------------------------------------------------------------------
 void File_Ac3::dmlp()
 {
     //Parsing
     HD_StreamType=0xBA;
     HD_format_info();
     BS_Begin();
-    Get_S2 (15, HD_BitRate_Max,                                 "peak_data_rate"); Param_Info2((HD_BitRate_Max*(AC3_HD_SamplingRate(HD_SamplingRate2)?AC3_HD_SamplingRate(HD_SamplingRate2):AC3_HD_SamplingRate(HD_SamplingRate1))+8)>>4, " bps");
+    Get_S2 (15, HD_BitRate_Max,                                 "peak_data_rate"); Param_Info2((HD_BitRate_Max*AC3_HD_SamplingRate(HD_SamplingRate1)+8)>>4, " bps");
     Skip_S8(33,                                                 "reserved");
     BS_End();
     if (Element_Offset<Element_Size)
@@ -4849,8 +6196,8 @@ bool File_Ac3::FrameSynchPoint_Test()
         if (Size>=6)
         {
             size_t Size_Total=Core_Size_Get();
-            if (Element_IsWaitingForMoreData() || Buffer_Offset+Size_Total>=Buffer_Size)
-                return false; //Need more data
+            if (Element_IsWaitingForMoreData() || Buffer_Offset+Size_Total>Buffer_Size || (Buffer_Offset+Size_Total==Buffer_Size && File_Offset+Buffer_Size<File_Size))
+                return false; //Need more data, the frame may also be the last one of the file
 
             Save_Buffer=Buffer;
             Save_Buffer_Offset=Buffer_Offset;
@@ -5005,15 +6352,20 @@ size_t File_Ac3::Core_Size_Get()
             if (bsid<=0x09 || bsid>0x10)
                 break; //Not E-AC-3
 
-            int8u substreamid=(Buffer[Buffer_Offset+Size+2+IsLE]>>3)&0x07;
-            if (substreamid!=substreams_Count_Independant)
-                break; //Problem
-            if (substreamid!=substreams_Count_Dependant)
-                break; //Problem
-
             int8u strmtyp = Buffer[Buffer_Offset+Size+2+IsLE]>>6;
-            if (substreamid==0 && strmtyp==0)
-                break; //Next block
+            int8u substreamid=(Buffer[Buffer_Offset+Size+2+IsLE]>>3)&0x07;
+            if (strmtyp==0) //Independent substream (program)
+            {
+                if (substreamid!=substreams_Count_Independant+1)
+                    break; //Next block (substream 0) or problem
+            }
+            else if (strmtyp==1) //Dependent substream of the last independent substream
+            {
+                if (substreamid!=substreams_Count_Dependant)
+                    break; //Problem
+            }
+            else
+                break; //Next block (converted from AC-3) or reserved
 
             int16u frmsiz =((int16u)(Buffer[(size_t)(Buffer_Offset+Size+2+IsLE)]&0x07)<<8)
                           | (         Buffer[(size_t)(Buffer_Offset+Size+3-IsLE)]         );
@@ -5046,6 +6398,9 @@ size_t File_Ac3::HD_Size_Get()
 //---------------------------------------------------------------------------
 void File_Ac3::Get_V4(int8u  Bits, int32u  &Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info = 0;
 
 #if MEDIAINFO_TRACE
@@ -5079,6 +6434,9 @@ void File_Ac3::Get_V4(int8u  Bits, int32u  &Info, const char* Name)
 //---------------------------------------------------------------------------
 void File_Ac3::Skip_V4(int8u  Bits, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
 #if MEDIAINFO_TRACE
     if (Trace_Activated)
     {

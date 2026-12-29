@@ -227,6 +227,7 @@ const char* Mpeg4v_vop_coding_type[]=
 //---------------------------------------------------------------------------
 const char* Mpegv_colour_primaries(int8u colour_primaries);
 const char* Mpegv_transfer_characteristics(int8u transfer_characteristics);
+std::string Mpegv_colour_description(const char* Name, int64u Value);
 const char* Mpegv_matrix_coefficients(int8u matrix_coefficients);
 const char* Mpegv_matrix_coefficients_ColorSpace(int8u matrix_coefficients);
 
@@ -529,9 +530,9 @@ void File_Mpeg4v::Streams_Fill()
     if (colour_description)
     {
         Fill(Stream_Video, 0, Video_colour_description_present, "Yes");
-        Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_primaries(colour_primaries));
-        Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_transfer_characteristics(transfer_characteristics));
-        Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_matrix_coefficients(matrix_coefficients));
+        Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_description(Mpegv_colour_primaries(colour_primaries), colour_primaries).c_str());
+        Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_colour_description(Mpegv_transfer_characteristics(transfer_characteristics), transfer_characteristics).c_str());
+        Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_colour_description(Mpegv_matrix_coefficients(matrix_coefficients), matrix_coefficients).c_str());
         Fill(Stream_Video, 0, Video_ColorSpace, Mpegv_matrix_coefficients_ColorSpace(matrix_coefficients), Unlimited, true, true);
     }
     if (low_delay)
@@ -632,20 +633,21 @@ void File_Mpeg4v::Streams_Fill()
         }
         if (user_data_start_SNC_Data[Pos][0]==__T("CamPos") && user_data_start_SNC_Data[Pos][1].size()==16)
         {
-            Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", Ztring(user_data_start_SNC_Data[Pos][1].substr( 3, 4)).To_int8u(16));
-            Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", Ztring(user_data_start_SNC_Data[Pos][1].substr( 7, 4)).To_int8u(16));
-            Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", Ztring(user_data_start_SNC_Data[Pos][1].substr(11, 4)).To_int8u(16));
+            //16-bit hexadecimal values, 0 is the center for pan and tilt
+            Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", (int16s)Ztring(user_data_start_SNC_Data[Pos][1].substr( 3, 4)).To_int16u(16));
+            Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", (int16s)Ztring(user_data_start_SNC_Data[Pos][1].substr( 7, 4)).To_int16u(16));
+            Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", Ztring(user_data_start_SNC_Data[Pos][1].substr(11, 4)).To_int16u(16));
             if (user_data_start_SNC_Data[Pos][1][15]==__T('M'))
                 Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", __T("Move"));
             else if (user_data_start_SNC_Data[Pos][1][15]==__T('S'))
                 Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", __T("Stop"));
             else
-                Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", user_data_start_SNC_Data[Pos][1][15]);
+                Fill(Stream_Video, 0, "Pan / Tilt / Zoom / Status", Ztring(user_data_start_SNC_Data[Pos][1].substr(15)));
         }
         if (user_data_start_SNC_Data[Pos][0]==__T("AlmEvent") && user_data_start_SNC_Data[Pos][1].size()==16)
             Fill(Stream_Video, 0, "Alarm event", user_data_start_SNC_Data[Pos][1]);
     }
-    if (!(profile_and_level_indication >= B8(11100001) && profile_and_level_indication <= B8(11101000)) && video_object_layer_start_IsParsed && shape!=2 && !complexity_estimation_disable)
+    if (!(profile_and_level_indication >= B8(11100001) && profile_and_level_indication <= B8(11101000)) && video_object_layer_start_IsParsed && shape!=2)
     {
         Fill(Stream_Video, 0, "data_partitioned", data_partitioned?"Yes":"No");
         Fill_SetOptions(Stream_Video, 0 ,"data_partitioned", "N NT");
@@ -813,15 +815,7 @@ bool File_Mpeg4v::Header_Parser_Fill_Size()
     //Look for next Sync word
     if (Buffer_Offset_Temp==0) //Buffer_Offset_Temp is not 0 if Header_Parse_Fill_Size() has already parsed first frames
         Buffer_Offset_Temp=Buffer_Offset+4;
-    while (Buffer_Offset_Temp+4<=Buffer_Size
-        && CC3(Buffer+Buffer_Offset_Temp)!=0x000001)
-    {
-        Buffer_Offset_Temp+=2;
-        while(Buffer_Offset_Temp<Buffer_Size && Buffer[Buffer_Offset_Temp]!=0x00)
-            Buffer_Offset_Temp+=2;
-        if (Buffer_Offset_Temp>=Buffer_Size || Buffer[Buffer_Offset_Temp-1]==0x00)
-            Buffer_Offset_Temp--;
-    }
+    Buffer_Offset_Temp=Search_0x000001(Buffer_Offset_Temp, 4);
 
     //Must wait more data?
     if (Buffer_Offset_Temp+4>Buffer_Size)
@@ -1037,8 +1031,8 @@ void File_Mpeg4v::video_object_layer_start()
             Mark_1 ();
             Skip_S2(15,                                         "latter_half_vbv_occupancy");
             Mark_1 ();
-            bit_rate=first_half_bit_rate*0x8+latter_half_bit_rate;
-            vbv_buffer_size=first_half_vbv_buffer_size*0x8000+latter_half_vbv_buffer_size;
+            bit_rate=first_half_bit_rate*0x8000+latter_half_bit_rate;
+            vbv_buffer_size=first_half_vbv_buffer_size*0x8+latter_half_vbv_buffer_size;
         TEST_SB_END();
     TEST_SB_END();
     Get_S1 (2, shape,                                           "video_object_layer_shape");
@@ -1210,42 +1204,54 @@ void File_Mpeg4v::video_object_layer_start()
             Get_S1 (2, estimation_method,                       "estimation_method");
             if (estimation_method==0 || estimation_method==1)
             {
-                TEST_SB_SKIP(                                   "shape_complexity_estimation_disable");
+                //The flags of a set are present when the set is not disabled
+                bool disable;
+                Get_SB (disable,                                "shape_complexity_estimation_disable");
+                if (!disable)
+                {
                     Get_SB (opaque,                             "opaque");
                     Get_SB (transparent,                        "transparent");
                     Get_SB (intra_cae,                          "intra_cae");
                     Get_SB (inter_cae,                          "inter_cae");
                     Get_SB (no_update,                          "no_update");
                     Get_SB (upsampling,                         "upsampling");
-                TEST_SB_END();
-                TEST_SB_SKIP(                                   "texture_complexity_estimation_set_1_disable");
+                }
+                Get_SB (disable,                                "texture_complexity_estimation_set_1_disable");
+                if (!disable)
+                {
                     Get_SB (intra_blocks,                       "intra_blocks");
                     Get_SB (inter_blocks,                       "inter_blocks");
                     Get_SB (inter4v_blocks,                     "inter4v_blocks");
                     Get_SB (not_coded_blocks,                   "not_coded_blocks");
-                TEST_SB_END();
+                }
                 Mark_1 ();
-                TEST_SB_SKIP(                                   "texture_complexity_estimation_set_2_disable");
+                Get_SB (disable,                                "texture_complexity_estimation_set_2_disable");
+                if (!disable)
+                {
                     Get_SB (dct_coefs,                          "dct_coefs");
                     Get_SB (dct_lines,                          "dct_lines");
                     Get_SB (vlc_symbols,                        "vlc_symbols");
                     Get_SB (vlc_bits,                           "vlc_bits");
-                TEST_SB_END();
-                TEST_SB_SKIP(                                   "motion_compensation_complexity_disable");
+                }
+                Get_SB (disable,                                "motion_compensation_complexity_disable");
+                if (!disable)
+                {
                     Get_SB (apm,                                "apm");
                     Get_SB (npm,                                "npm");
                     Get_SB (interpolate_mc_q,                   "interpolate_mc_q");
                     Get_SB (forw_back_mc_q,                     "forw_back_mc_q");
                     Get_SB (halfpel2,                           "halfpel2");
                     Get_SB (halfpel4,                           "halfpel4");
-                TEST_SB_END();
+                }
                 Mark_1 ();
                 if (estimation_method==1)
                 {
-                    TEST_SB_SKIP(                               "version2_complexity_estimation_disable");
+                    Get_SB (disable,                            "version2_complexity_estimation_disable");
+                    if (!disable)
+                    {
                         Get_SB (sadct,                          "sadct");
                         Get_SB (quarterpel,                     "quarterpel");
-                    TEST_SB_END();
+                    }
                 }
             }
         }
@@ -1317,7 +1323,7 @@ void File_Mpeg4v::video_object_layer_start()
         NextCode_Add(0xB2); //user_data
         NextCode_Add(0xB3); //group_of_vop_start
         NextCode_Add(0xB6); //vop_start
-        for (int8u Pos=0x00; Pos<0x1F; Pos++)
+        for (int8u Pos=0x00; Pos<=0x1F; Pos++)
             NextCode_Add(Pos); //video_object_start
 
         //Autorisation of other streams
@@ -1565,7 +1571,7 @@ void File_Mpeg4v::group_of_vop_start()
         //NextCode
         NextCode_Test();
         NextCode_Clear();
-        for (int8u Pos=0x00; Pos<0x1F; Pos++)
+        for (int8u Pos=0x00; Pos<=0x1F; Pos++)
             NextCode_Add(Pos); //video_object_start
         NextCode_Add(0xB6); //vop_start
     FILLING_END();
@@ -1623,12 +1629,12 @@ void File_Mpeg4v::visual_object_start()
         //NextCode
         NextCode_Clear();
         NextCode_Add(0xB2); //user_data
-        for (int8u Pos=0x00; Pos<0x2F; Pos++)
+        for (int8u Pos=0x00; Pos<=0x2F; Pos++)
             NextCode_Add(Pos); //video_object_start and video_object_layer_start
 
         //Autorisation of other streams
         Streams[0xB2].Searching_Payload=true;
-        for (int8u Pos=0x00; Pos<0x25; Pos++)
+        for (int8u Pos=0x00; Pos<=0x2F; Pos++)
             Streams[Pos].Searching_Payload=true; //video_object_start and video_object_layer_start
     FILLING_END();
 }
@@ -1652,7 +1658,7 @@ void File_Mpeg4v::vop_start()
         Frame_Count_NotParsedIncluded++;
 
     //Parsing
-    int32u vop_time_increment;
+    int32u vop_time_increment=0;
     int8u vop_coding_type;
     bool  vop_coded;
     int8u modulo_time_base=0;
@@ -1934,7 +1940,7 @@ void File_Mpeg4v::vop_start()
             Accept("MPEG-4 Visual");
 
         //Duration
-        if (!Mpeg4v_visual_object_type[visual_object_type][0] && vop_time_increment_resolution)
+        if (vop_time_increment_resolution)
         {
             int16u Time=modulo_time_base*1000+(int16u)vop_time_increment*1000/vop_time_increment_resolution;
             while (Time_End_MilliSeconds!=(int16u)-1 && Time+500<Time_End_MilliSeconds)
@@ -1957,7 +1963,7 @@ void File_Mpeg4v::vop_start()
         //NextCode
         NextCode_Test();
         NextCode_Clear();
-        for (int8u Pos=0x00; Pos<0x2F; Pos++)
+        for (int8u Pos=0x00; Pos<=0x2F; Pos++)
             NextCode_Add(Pos); //video_object_start and video_object_layer_start
         NextCode_Add(0xB1); //visual_object_sequence_end
         NextCode_Add(0xB3); //group_of_vop_start_code

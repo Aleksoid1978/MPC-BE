@@ -1,4 +1,11 @@
   Language_ISO639;hr
+  Config_Text_PluralRules;1
+  Config_Text_PluralRule.zero;
+  Config_Text_PluralRule.one;(v == 0 && i % 10 == 1 && i % 100 != 11) || (v != 0 && f % 10 == 1 && f % 100 != 11)
+  Config_Text_PluralRule.two;
+  Config_Text_PluralRule.few;(v == 0 && i % 10 >= 2 && i % 10 <= 4 && (i % 100 < 12 || i % 100 > 14)) || (v != 0 && f % 10 >= 2 && f % 10 <= 4 && (f % 100 < 12 || f % 100 > 14))
+  Config_Text_PluralRule.many;
+  Config_Text_PluralLegacy;one=1,few=2,other=3
   Author_Email;domazd@mail.ru
   Author_Name;Dominko Aždajić
   Author_OldNames;Dominko Aždajić
@@ -7,191 +14,228 @@
   Config_Text_Separator; : 
   Config_Text_NumberTag; #
   Config_Text_FloatSeparator;,
-  Config_Text_ThousandsSeparator; .
+  Config_Text_ThousandsSeparator;.
  audio stream1; protok zvuka
  audio stream2; protoka zvuka
- audio stream3; protoci zvuka
+ audio stream3; protoka zvuka
+ audio stream4;
  bit1; bit
  bit2; bita
- bit3; bita
+ bit3; bitova
+ bit4;
  Bps; B/s
  bps; b/s
  Byte1; bajt
  Byte2; bajta
- Byte3; bajta
+ Byte3; bajtova
+ Byte4;
  channel1; kanal
  channel2; kanala
  channel3; kanala
+ channel4;
  chapter1; poglavlje
  chapter2; poglavlja
  chapter3; poglavlja
+ chapter4;
  chapters stream1; tok poglavlja
  chapters stream2; toka poglavlja
  chapters stream3; tokova poglavlja
- character1;
- character2;
- character3;
+ chapters stream4;
+ character1; znak
+ character2; znaka
+ character3; znakova
+ character4;
  day1; dan
  day2; dana
  day3; dana
- dB0;
+ day4;
+ dB0;0 dB
  dB1; dB
  dB2; dB
  dB3; dB
  file1; datoteka
  file2; datoteke
- file3; datoteke
+ file3; datoteka
+ file4;
  fps1; FPS
  fps2; FPS
  fps3; FPS
+ fps4;
  frame1; sličica
  frame2; sličice
- frame3; sličice
+ frame3; sličica
+ frame4;
  GB; GB
  Gb; Gb
  GBps; GB/s
  Gbps; Gb/s
  GHz; GHz
  GiB; GiB
- GibiByte1; GibiBytes
- GibiByte2; GibiBytes
- GibiByte3; GibiBytes
+ GibiByte1; gibibajt
+ GibiByte2; gibibajta
+ GibiByte3; gibibajta
+ GibiByte4;
  GiBps; GiB/s
- GigaBit1; GigaBit
- GigaBit2; GigaBits
- GigaBit3; GigaBits
- GigaByte1; GigaByte
- GigaByte2; GigaBytes
- GigaByte3; GigaBytes
+ GigaBit1; gigabit
+ GigaBit2; gigabita
+ GigaBit3; gigabita
+ GigaBit4;
+ GigaByte1; gigabajt
+ GigaByte2; gigabajta
+ GigaByte3; gigabajta
+ GigaByte4;
  hour1; sat
  hour2; sata
- hour3; sata
+ hour3; sati
+ hour4;
  Hz; Hz
  image stream1; tok slike
  image stream2; toka slike
- image stream3; toka slike
+ image stream3; tokova slike
+ image stream4;
  KB; kB
  Kb; kb
  KBps; kB/s
  Kbps; kb/s
  KHz; kHz
  KiB; KiB
- KibiBit1; KibiBit
- KibiBit2; KibiBits
- KibiBit3; KibiBits
- KibiByte1; KibiByte
- KibiByte2; KibiBytes
- KibiByte3; KibiBytes
+ KibiBit1; kibibit
+ KibiBit2; kibibita
+ KibiBit3; kibibita
+ KibiBit4;
+ KibiByte1; kibibajt
+ KibiByte2; kibibajta
+ KibiByte3; kibibajta
+ KibiByte4;
  KiBps; KiB/s
- KiloBit1; KiloBit
- KiloBit2; KiloBits
- KiloBit3; KiloBits
- KiloByte1; KiloByte
- KiloByte2; KiloBytes
- KiloByte3; KiloBytes
+ KiloBit1; kilobit
+ KiloBit2; kilobita
+ KiloBit3; kilobita
+ KiloBit4;
+ KiloByte1; kilobajt
+ KiloByte2; kilobajta
+ KiloByte3; kilobajta
+ KiloByte4;
  MB; MB
  Mb; Mb
- MBps; MebiBytes
+ MBps; MB/s
  Mbps; Mb/s
- MebiBit1; MebiBit
- MebiBit2; MebiBits
- MebiBit3; MebiBits
- MebiByte1; MebiByte
- MebiByte2; MebiBytes
- MebiByte3; MebiBytes
- MegaBit1; MegaBit
- MegaBit2; MegaBits
- MegaBit3; MegaBits
- MegaByte1; MegaByte
- MegaByte2; MegaBytes
- MegaByte3; MegaBytes
+ MebiBit1; mebibit
+ MebiBit2; mebibita
+ MebiBit3; mebibita
+ MebiBit4;
+ MebiByte1; mebibajt
+ MebiByte2; mebibajta
+ MebiByte3; mebibajta
+ MebiByte4;
+ MegaBit1; megabit
+ MegaBit2; megabita
+ MegaBit3; megabita
+ MegaBit4;
+ MegaByte1; megabajt
+ MegaByte2; megabajta
+ MegaByte3; megabajta
+ MegaByte4;
  MHz; MHz
  MiB; MiB
  Mib; Mib
  MiBps; MiB/s
- millisecond1; millisecond
- millisecond2; milliseconds
- millisecond3; milliseconds
+ millisecond1; milisekunda
+ millisecond2; milisekunde
+ millisecond3; milisekundi
+ millisecond4;
  minute1; minuta
  minute2; minute
- minute3; minute
+ minute3; minuta
+ minute4;
  month1; mjesec
  month2; mjeseca
- month3; mjeseca
- object1;
- object2;
- object3;
+ month3; mjeseci
+ month4;
+ object1; objekt
+ object2; objekta
+ object3; objekata
+ object4;
  pixel1; piksel
  pixel2; piksela
  pixel3; piksela
+ pixel4;
  second1; sekunda
- second2; seekunde
- second3; sekunde
- slice per frame1;
- slice per frame2;
- slice per frame3;
+ second2; sekunde
+ second3; sekundi
+ second4;
+ slice per frame1; odsječak po sličici
+ slice per frame2; odsječka po sličici
+ slice per frame3; odsječaka po sličici
+ slice per frame4;
  text stream1; protok teksta
  text stream2; protoka teksta
- text stream3; protoci teksta
+ text stream3; protoka teksta
+ text stream4;
  video frames1; video-sličica
  video frames2; video-sličice
- video frames3; video-sličice
+ video frames3; video-sličica
+ video frames4;
  video stream1; tok slike
  video stream2; toka slike
- video stream3; toka slike
- warppoint0;Nema točki izobličavanja
+ video stream3; tokova slike
+ video stream4;
+ warppoint0;Nema točaka izobličavanja
  warppoint1; točka izobličavanja
  warppoint2; točke izobličavanja
- warppoint3; točke izobličavanja
+ warppoint3; točaka izobličavanja
+ warppoint4;
  week1; tjedan
  week2; tjedna
- week3; tjedna
+ week3; tjedana
+ week4;
  year1; godina
  year2; godine
- year3; godine
+ year3; godina
+ year4;
 , ;, 
 : ;: 
 3D;
-3DType;
+3DType;Vrsta 3D-a
 5.1.2ch;
 5.1.4ch;
 5.1ch;
-608_Mode;
+608_Mode;Način pretvorbe EIA-608
 7.1.2ch;
 7.1ch;
 About;O programu...
 About_Hint;Kontakt i pronalaženje posljednje inačice
-AC3_Metadata;
+AC3_Metadata;Metapodatci AC-3
 Accompaniment;Pratnja
-acmod;
-Active_DisplayAspectRatio;
-Active_Height;
-Active_Width;
-ActiveFormatDescription;
-ActiveFormatDescription_MuxingMode;
+acmod;Način AC-3 (acmod)
+Active_DisplayAspectRatio;Aktivni omjer slike
+Active_Height;Aktivna visina
+Active_Width;Aktivna širina
+ActiveFormatDescription;Opis aktivnog oblika slike (AFD)
+ActiveFormatDescription_MuxingMode;Opis aktivnog oblika slike (AFD), način rada multipleksera
 Actor;Glumac
 Actor_Character;Uloga
-Add creation date to text output;
-Add version to text output;
+Add creation date to text output;Dodati nadnevak stvaranja u tekstualni izlaz
+Add version to text output;Dodati inačicu u tekstualni izlaz
 Added_Date;Dodano dana
 Address;Adresa
-AdID;
-ADM: Show ChannelFormats;
-ADM: Show TrackUIDs;
-AdmProfile;
-Advanced mode -->;
+AdID;Identifikator Ad-ID
+ADM: Show ChannelFormats;ADM: prikazati ChannelFormats
+ADM: Show TrackUIDs;ADM: prikazati TrackUIDs
+AdmProfile;ADM profil
+Advanced mode -->;Prošireni način -->
 Advanced mode;Prošireni način
 Advanced;Prošireno
 Album;Album
 Album_ReplayGain_Gain;Pojačavanje izvedbe albuma
 Album_ReplayGain_Peak;Vrhunac pojačanog zvuka izvedbe albuma
-Alignment;Usmjerenje
-Alignment_Aligned;Usmjerenje sukladno čimbeniku 'interleave'
+Alignment;Poravnanje
+Alignment_Aligned;Poravnato prema interleaveu
 Alignment_Split;Rasporediti preko interleavea
 All;Sve
-AllFields;
-AlternateGroup;
-AnalyzeServicesMenu;
+AllFields;Sva polja
+AlternateGroup;Alternativna grupa
+AnalyzeServicesMenu;Analiziraj pomoću MediaInfo
 App_About;Više o aplikaciji MediaInfo
 App_Hide;Sakrij MediaInfo
 App_Quit;Zatvori MediaInfo
@@ -200,45 +244,45 @@ Arranger;Aranžer
 ArtDirector;Umjetnički ravnatelj
 AspectRatio;Omjer stranica slike
 AssistantDirector;Pomoćnik ravnatelja
-AssociatedVideo_FrameRate;
+AssociatedVideo_FrameRate;Protok sličica pridruženog videa
 At least one file;(Morate otvoriti bar jednu datoteku)
 at;pri
-Attachments;
+Attachments;Privici
 Audio stream(s);Tokovi zvuka
 Audio;Audio
-Audio_Channels_Total;
+Audio_Channels_Total;Ukupan broj zvučnih kanala
 Audio_Codec_List;Kôdeki zvuka
-Audio_Format_List;
-Audio_Format_WithHint_List;
-Audio_Language_List;
-Audio_No;Nečujno
+Audio_Format_List;Oblici zvuka
+Audio_Format_WithHint_List;Oblici zvuka (s naznakama)
+Audio_Language_List;Jezici zvuka
+Audio_No;Bez zvuka
 Audio1;Prvi zvučni tok
 Audio2;Drugi zvučni tok
-Audio3;
-AudioComments;
+Audio3;Treći zvučni tok
+AudioComments;Komentari uz zvuk
 AudioCount;Broj zvučnih tokova
-AudioDescription;
-AudioDescriptionPresent;
-AudioDescriptionType;
-AudioLoudnessStandard;
-AudioRenderingIndication;
-AudioSceneInfoID;
-AudioTrackLayout;
+AudioDescription;Audiodeskripcija
+AudioDescriptionPresent;Audiodeskripcija prisutna
+AudioDescriptionType;Vrsta audiodeskripcije
+AudioLoudnessStandard;Standard glasnoće zvuka
+AudioRenderingIndication;Naznaka renderiranja zvuka
+AudioSceneInfoID;ID informacija o zvučnoj sceni
+AudioTrackLayout;Raspored zvučnih snimki
 Author;Autor
-Back4ToBack2;
-Balance_FrontBackListener;
-Balance_FrontBackOverheadFloor;
+Back4ToBack2;Četiri stražnja u dva stražnja
+Balance_FrontBackListener;Ravnoteža sprijeda/straga (razina slušatelja)
+Balance_FrontBackOverheadFloor;Ravnoteža sprijeda/straga (gornji/podni kanali)
 BarCode;Crtičasti kôd
 Basic;Osnovno
 Basic_Note;Napomena: za više informacija o ovoj datoteci morate odabrati različite prikaze (tabela, stablo...)
-BedChannelConfiguration;
-BedChannelCount;
-BinauralRenderMode;
-BitDepth;
-BitDepth_Detected;
-BitDepth_Stored;
+BedChannelConfiguration;Konfiguracija bed kanala
+BedChannelCount;Broj bed kanala
+BinauralRenderMode;Način binauralnog renderiranja
+BitDepth;Dubina bita
+BitDepth_Detected;Otkrivena dubina bita
+BitDepth_Stored;Pohranjena dubina bita
 BitRate;Stopa protoka podataka
-BitRate_Encoded;
+BitRate_Encoded;Kodirani protok podataka
 BitRate_Maximum;Maksimum protoka podataka
 BitRate_Minimum;Minimum protoka podataka
 BitRate_Mode;Način protoka podataka
@@ -246,32 +290,32 @@ BitRate_Mode_CBR;Ustaljeno
 BitRate_Mode_VBR;Promjenjivo
 BitRate_Nominal;Nominalni protok podataka
 Bits-(Pixel*Frame);Bita/(piksela*sličica)
-BitstreamLevel;
+BitstreamLevel;Razina toka bitova
 Bring All to Front;Postavi sve naprijed
-bsid;
-BufferSize;
+bsid;ID toka bitova (bsid)
+BufferSize;Veličina međuspremnika
 Cancel;Poništiti
-CaptionServiceName;
-CatalogNumber;
+CaptionServiceName;Naziv usluge titlova
+CatalogNumber;Kataloški broj
 Channel(s);Kanali
-Channel(s)_Original;
+Channel(s)_Original;Izvorni kanali
 ChannelCoded;
-ChannelConfiguration;
-ChannelFormat;
-ChannelLayout;
-ChannelLayout_Original;
-ChannelMode;
+ChannelConfiguration;Konfiguracija kanala
+ChannelFormat;Oblik kanala
+ChannelLayout;Raspored kanala
+ChannelLayout_Original;Izvorni raspored kanala
+ChannelMode;Način kanala
 ChannelPositions;Položaj kanala
-ChannelPositions_Original;
+ChannelPositions_Original;Izvorni položaj kanala
 Chapter(s);Poglavlja
 Chapters stream(s);Tokovi poglavlja
 Chapters;Poglavlja
 Chapters_Codec_List;Kôdeki poglavlja
 Chapters_No;Bez poglavlja
-Chapters_Pos_Begin;
-Chapters_Pos_End;
+Chapters_Pos_Begin;Početak
+Chapters_Pos_End;Svršetak
 ChaptersCount;Broj tokova poglavlja
-CharacterSet;
+CharacterSet;Skup znakova
 CheckNewVersion;Provjeriti dostupnost nove inačice
 Choose custom sheet;Odaberite tabelu
 Choose custom text;Odaberite tekst
@@ -281,23 +325,23 @@ Choose file(s);Odaberite datoteke za otvoriti
 Choose filename;Odaberite naziv datoteke
 Choose language;Odaberite jezik
 Choreographer;Koreograf
-Chroma;Kromatizam
-ChromaSubsampling;
-Classifier;
-ClearList;
+Chroma;Krominancija
+ChromaSubsampling;Poduzorkovanje krominancije
+Classifier;Klasifikator sadržaja
+ClearList;Isprazni spisak
 Close all before open;Prije otvaranja sve ostale zatvoriti
 Close;Zatvoriti
-CloseAll;
-ClosedCaptionsLanguage;
-ClosedCaptionsPresent;
-ClosedCaptionsType;
-CloseFile;
+CloseAll;Zatvori sve datoteke
+ClosedCaptionsLanguage;Jezik skrivenih titlova
+ClosedCaptionsPresent;Skriveni titlovi prisutni
+ClosedCaptionsType;Vrsta skrivenih titlova
+CloseFile;Zatvori datoteku
 CloseWindow;Zatvori prozor
-cmixlev;
+cmixlev;Razina miksa središnjeg kanala (cmixlev)
 Codec;Kôdek
 Codec_Description;Opis kôdeka
 Codec_Info;Pojedinosti o kôdeku
-Codec_Profile;Profili kôdeka
+Codec_Profile;Profil kôdeka
 Codec_Settings;Postavke kôdeka
 Codec_Settings_BVOP;Postavke kôdeka za BVOP
 Codec_Settings_CABAC;Postavke kôdeka za CABAC
@@ -312,52 +356,53 @@ Codec_Settings_PacketBitStream;Postavke kôdeka za usredotočeni protok podataka
 Codec_Settings_QPel;Postavke kôdeka za QPel
 Codec_Settings_Sign;Postavke kôdeka za Sign
 Codec_Url;Spletna poveznica kôdeka
-CodecConfigurationBox;
+CodecConfigurationBox;Konfiguracijski box kôdeka
 CodecID;ID kôdeka
 CodecID_Description;Opis kôdeka
-CoDirector;
+CoDirector;Korežiser
 Collection;Zbirka
 Colorimetry;Kolorimetrija
-ColorSpace;
-ColorTheme;
-ColorTheme_Dark;
-ColorTheme_Light;
-ColorTheme_System;
-colour_description_present;
-colour_description_present_Source;
-colour_primaries;
-colour_primaries_Source;
-colour_range;
-colour_range_Source;
+ColorSpace;Prostor boja
+ColorTheme;Tema
+ColorTheme_Dark;Tamna
+ColorTheme_Light;Svijetla
+ColorTheme_System;Koristiti postavku sustava
+colour_description_present;Opis boja prisutan
+colour_description_present_Source;Opis boja prisutan (izvor)
+colour_primaries;Primarne boje
+colour_primaries_Source;Primarne boje (izvor)
+colour_range;Raspon boja
+colour_range_Source;Raspon boja (izvor)
 Comment;Komentar
 CommissionedBy;Prema nalogu
-Compare;
-CompareView;
-Compilation;
-ComplementaryObject;
+Compare;Usporediti
+CompareView;Usporedni prikaz (Premium značajka)
+Compilation;Kompilacija
+ComplementaryObject;Komplementarni objekt
 CompleteName;Potpuni naziv
-CompletionDate;
-ComplexityIndex;
+CompletionDate;Nadnevak dovršetka
+ComplexityIndex;Indeks složenosti
 Composer;Skladatelj
-Compression_Mode;
-Compression_Mode_Lossless;
-Compression_Mode_Lossy;
+Compression_Mode;Način sažimanja
+Compression_Mode_Lossless;Bez gubitaka
+Compression_Mode_Lossy;S gubicima
 Compression_Ratio;Omjer sažimanja
-comprprof;
+comprprof;RF profil (compr)
 Conductor;Ravnatelj
-ConformanceCheck;
-ConformanceErrors;
-ConformanceInfos;
-ConformanceWarnings;
-ContactEmail;
-ContactTelephoneNumber;
+Conformance_EbuQcCards;HTML: prikazati EBU QC karticu za svaku poruku o sukladnosti
+ConformanceCheck;Provjera sukladnosti
+ConformanceErrors;Pogreške sukladnosti
+ConformanceInfos;Informacije o sukladnosti
+ConformanceWarnings;Upozorenja o sukladnosti
+ContactEmail;E-pošta za kontakt
+ContactTelephoneNumber;Telefonski broj za kontakt
 Container and general information;Oblik spremnika i opće informacije
-Content;
+Content;Sadržaj
 ContentType;Vrsta sadržaja
 CoProducer;Koproducent
 Copy;Kopiraj
 Copyright;Zaštićeno autorsko pravo
-CopyrightYear;
+CopyrightYear;Godina autorskog prava
 CostumeDesigner;Kostimograf
 Count;Broj
 Country;Zemlja
@@ -366,120 +411,121 @@ Cover_Datas;Podatci na omotu
 Cover_Description;Opis omota
 Cover_Mime;MIME omota
 Cover_Type;Vrsta omota
-CoverData;
-CreatedOn;
-Cropped;Omjer reza
+CoverData;Uključiti slike omota u HTML, XML i JSON
+CreatedOn;Stvoreno dana
+Cropped;Dimenzije reza
 Custom;Vlastito
-CustomDownmixTargets;
+CustomDownmixTargets;Vlastita odredišta downmixa
 Customize;Prilagoditi
-DarkMode;
+DarkMode;Tamni način
 Date;Nadnevak
 Debug;Uklanjanje pogreški
 Decimal point;Decimalna točka
-Default translation;
-Default;
-Default_Setting;
-DefaultTargetDeviceConfig;
-DefaultView;
+Default translation;Polazni prijevod
+Default;Polazno
+Default_Setting;Polazna postavka sustava
+DefaultTargetDeviceConfig;Polazna konfiguracija ciljnog uređaja
+DefaultView;Polazni prikaz:
 Delay;Zaostajanje
-Delay_Source;
-Delay_Source_Container;
-Delay_Source_Stream;
+Delay_Source;Zaostajanje, podrijetlo
+Delay_Source_Container;Spremnik
+Delay_Source_Stream;Sirovi tok
 Delete;Izbrisati
 Description;Opis
 Details;
-dialnorm;
-dialnorm_Average;
-dialnorm_Count;
-dialnorm_Maximum;
-dialnorm_Minimum;
-DialogueCorrected;
-DialogueEnhancement;
-DialogueNormalization;
+dialnorm;Normalizacija dijaloga
+dialnorm_Average;Normalizacija dijaloga, prosjek
+dialnorm_Count;Normalizacija dijaloga, broj
+dialnorm_Maximum;Normalizacija dijaloga, maksimum
+dialnorm_Minimum;Normalizacija dijaloga, minimum
+DialogueCorrected;Dijalog ispravljen
+DialogueEnhancement;Poboljšanje dijaloga
+DialogueNormalization;Normalizacija dijaloga
 Digitized_Date;Nadnevak digitaliziranja
 Dimensions;Dimenzije
 Director;Režiser
 DirectorOfPhotography;Ravnatelj fotografije
-Disabled;
+Disabled;Onemogućeno
 DisplayAspectRatio;Omjer slike
-DisplayAspectRatio_CleanAperture;
+DisplayAspectRatio_CleanAperture;Omjer slike (clean aperture)
 DisplayAspectRatio_Original;Izvorni omjer slike
-DisplayCaptions;
-DisplayCaptions_Command;
-DisplayCaptions_Content;
-DisplayCaptions_Stream;
+DisplayCaptions;Postupanje s tokovima 608/708:
+DisplayCaptions_Command;Kada je otkriven sadržaj ili naredba
+DisplayCaptions_Content;Kada je otkriven sadržaj
+DisplayCaptions_Stream;Čak i kada nije otkriven ni sadržaj ni naredba
 DistributedBy;Distribucija
-Distributor;
-Documents;
-Dolby_Atmos_Metadata;
+Distributor;Distributer
+Documents;Dokumenti
+Dolby_Atmos_Metadata;Metapodatci Dolby Atmos
 DolbyAtmos;
 Donate;Potpora razvoju MediaInfo
 DotsPerInch;Točaka po palcu (DPI)
-DownloadFile;
-DownloadFileError;
+DownloadFile;Preuzimanje datoteke %INDEX% od %COUNT% ...
+DownloadFileError;Nije moguće preuzeti %FILE%
 Downmix;
-Downmix_5.1.x;
-Downmix_5to2;
-DrcSets_Count;
-DrcSets_Effects;
+Downmix_5.1.x;Downmix za 5.1 i 5.1.x
+Downmix_5to2;Downmix iz 5.1 u 2.0
+DrcSets_Count;Broj DRC skupova
+DrcSets_Effects;Vrste DRC efekata
 Duration;Trajanje
 Duration_End;Vrijeme svršetka
-Duration_End_Command;
-Duration_Source;
+Duration_End_Command;Vrijeme svršetka (naredbe)
+Duration_Source;Izvor trajanja
 Duration_Start;Vrijeme početka
-Duration_Start_Command;
-Duration_Start2End;
-DynamicObject;
-DynamicRangeControl;
-dynrngprof;
-Eac3DrcProfile;
+Duration_Start_Command;Vrijeme početka (naredbe)
+Duration_Start2End;Trajanje vidljivog sadržaja
+DynamicObject;Dinamički objekt
+DynamicRangeControl;Upravljanje dinamičkim rasponom
+dynrngprof;Line profil (dynrng)
+Eac3DrcProfile;DRC profil E-AC-3
+EbuQcCards;EBU QC kartice
 Edit;Uređivanje
 EditedBy;Uredio
-EditorialClassification;
-ElementaryStream;
-ElementCount;
+EditorialClassification;Urednička klasifikacija
+ElementaryStream;Elementarni tok
+ElementCount;Broj elemenata
 EMail;E-pošta
-Enable FFmpeg plugin;
+Enable FFmpeg plugin;Omogućiti dodatak FFmpeg
 Encoded_Application;Kodirajući program
-Encoded_Application_Name;
-Encoded_Application_Version;
+Encoded_Application_Name;Naziv kodirajućeg programa
+Encoded_Application_Version;Inačica kodirajućeg programa
 Encoded_Date;Nadnevak kodiranja
-Encoded_Hardware;
+Encoded_Hardware;Kodirajući uređaj
 Encoded_Library;Kodirano pomoću knjižnice
-Encoded_Library_Name;
+Encoded_Library_Name;Naziv knjižnice za kodiranje
 Encoded_Library_Settings;Postavke kodiranja
-Encoded_Library_Version;
+Encoded_Library_Version;Inačica knjižnice za kodiranje
 Encoded_Original;Original podržava
 EncodedBy;Kodirao
 EPG_Positions;Položaj EPG-a
-EpisodeTitleNumber;
-Error;
+EpisodeTitleNumber;Broj naslova epizode
+Error;Pogreška
 Error_File;Pogreška tijekom učitavanja datoteke
-Error_File_Write;
-Error_Open;
-Error_Save;
-Events_MinDuration;
-Events_PaintOn;
-Events_PopOn;
-Events_RollUp;
-Events_Total;
+Error_File_Write;Pogreška tijekom zapisivanja datoteke
+Error_Open;Nije moguće otvoriti datoteku(-e)
+Error_Save;Nije moguće pohraniti datoteku
+Events_MinDuration;Najmanje trajanje po događaju
+Events_PaintOn;Broj događaja PaintOn
+Events_PopOn;Broj događaja PopOn
+Events_RollUp;Broj događaja RollUp
+Events_Total;Broj događaja
 ExecutiveProducer;Izvršni producent
 Exit;Svršetak
 Exit_Hint;Okončati program
 Export;Izvoz
 Export_Hint;Izvoz u odabranom obliku
 Extensions;Uobičajeni nastavci naziva datoteke
-External_Media_NotMounted;
+External_Media_NotMounted;Vanjski medij nije dostupan
 Family;Obitelj
 Fax;Faks
-Feature_AdvancedMode;
-Feature_FilesCompare;
-Feature_More;
-Feature_SelectView;
-Field;
+Feature_AdvancedMode;Prošireni način
+Feature_FilesCompare;Usporedba datoteka
+Feature_More;Uskoro još toga
+Feature_SelectView;Odabir polaznog prikaza
+Field;Polje
 File size;Veličina datoteke
 File;Datoteka
-File_Append;Dodati u postojeću datoteku (Pozor: Pripazite na istovjetne parametere!)
+File_Append;Dodati u postojeću datoteku (Pozor: Pripazite na istovjetne parametre!)
 File_Created_Date;Nadnevak stvaranja datoteke
 File_Created_Date_Local;Nadnevak nastanka datoteke (mjesni)
 File_Hint;Odaberite multimedijalnu datoteku za proučiti
@@ -487,83 +533,83 @@ File_Modified_Date;Nadnevak posljednje izmjene datoteke
 File_Modified_Date_Local;Nadnevak zadnje izmjene datoteke (mjesni)
 FileExtension;Nastavak naziva datoteke
 FileName;Naziv datoteke
-FileNameExtension;
+FileNameExtension;Naziv datoteke s nastavkom
 FileSize;Veličina datoteke
-Fill with a Dummy movie;
-Fill with a realistic movie;
-FirstDisplay_Delay_Frames;
-FirstDisplay_Type;
-FirstFrameOfAction;
-FlatPanelTv;
-FlowID;
+Fill with a Dummy movie;Ispuniti izmišljenim filmom
+Fill with a realistic movie;Ispuniti realističnim filmom
+FirstDisplay_Delay_Frames;Broj sličica prije prvog događaja
+FirstDisplay_Type;Vrsta prvog događaja
+FirstFrameOfAction;Prva sličica radnje
+FlatPanelTv;Televizor s ravnim zaslonom
+FlowID;ID tijeka
 Folder (R);Mapa (R)
 Folder (R)_Hint;Odaberite mapu za promatranje (rekurzivno sa svim mapama)
 Folder (Recursively);Mapa (rekurzivno)
 Folder;Mapa
 Folder_Hint;Odaberite mapu za promatranje
 FolderName;Naziv mape
-Forced;
+Forced;Prisilno
 Format;Oblik datoteke
-Format_AdditionalFeatures;
-Format_Commercial;
-Format_Commercial_IfAny;
-Format_Compression;
+Format_AdditionalFeatures;Dodatne značajke
+Format_Commercial;Komercijalni naziv
+Format_Commercial_IfAny;Komercijalni naziv
+Format_Compression;Sažimanje
 Format_Description;Opis oblika datoteke
 Format_Info;Pojedinosti oblika datoteke
-Format_Level;
+Format_Level;Razina oblika datoteke
 Format_Profile;Profil oblika datoteke
 Format_Settings;Postavke oblika datoteke
 Format_Settings_BVOP;Postavke oblika datoteke za BVOP
 Format_Settings_CABAC;Postavke oblika datoteke za CABAC
-Format_Settings_Emphasis;
+Format_Settings_Emphasis;Emfaza
 Format_Settings_Endianness;Postavke oblika datoteke za Endianness
 Format_Settings_Firm;Postavke oblika datoteke za Firm
 Format_Settings_Floor;Postavke oblika datoteke za Floor
-Format_Settings_FrameMode;
+Format_Settings_FrameMode;Način sličice
 Format_Settings_GMC;Postavke oblika datoteke za GMC
-Format_Settings_GOP;
+Format_Settings_GOP;Postavke oblika datoteke za GOP
 Format_Settings_ITU;Postavke oblika datoteke za ITU
 Format_Settings_Law;Postavke oblika datoteke za Law
 Format_Settings_Matrix;Postavke oblika datoteke za Matrix
 Format_Settings_Matrix_Custom;Vlastito
 Format_Settings_Matrix_Default;Polazno
-Format_Settings_Mode;
-Format_Settings_ModeExtension;
+Format_Settings_Mode;Način
+Format_Settings_ModeExtension;Proširenje načina
 Format_Settings_PacketBitStream;Postavke oblika datoteke za paket bitstream
-Format_Settings_PictureStructure;
+Format_Settings_PictureStructure;Postavke oblika datoteke za strukturu slike
 Format_Settings_PS;Postavke oblika datoteke za PS
 Format_Settings_Pulldown;Postavke oblika datoteke za Pulldown
 Format_Settings_QPel;Postavke oblika datoteke za QPel
 Format_Settings_RefFrames;Postavke oblika datoteke za RefFrames
 Format_Settings_SBR;Postavke oblika datoteke za SBR
 Format_Settings_Sign;Postavke oblika datoteke za Sign
-Format_Settings_SliceCount;
-Format_Settings_Wrapping;
-Format_Tier;
+Format_Settings_SliceCount;Postavke oblika datoteke za broj odsječaka
+Format_Settings_Wrapping;Postavke oblika datoteke za način pakiranja
+Format_Tier;Stupanj oblika datoteke
 Format_Url;Spletna poveznica oblika datoteke
 Format_Version;Inačica oblika datoteke
-FormatDefinition;
-FpaManufacturer;
-FpaPass;
-FpaVersion;
+FormatDefinition;Definicija oblika
+FpaManufacturer;Proizvođač FPA
+FpaPass;FPA test položen
+FpaVersion;Inačica FPA
 FrameCount;Broj sličica
-FrameCount_Source;
+FrameCount_Source;Izvor broja sličica
 FrameRate;Protok sličica
-FrameRate_Den;
+FrameRate_Den;Nazivnik protoka sličica
 FrameRate_Maximum;Maksimalna stopa protoka sličica
 FrameRate_Minimum;Minimalna stopa protoka sličica
 FrameRate_Mode;Način protoka sličica
 FrameRate_Mode_CFR;Ustaljeno
 FrameRate_Mode_VFR;Izmjenjivo
 FrameRate_Nominal;Nominalna stopa protoka sličica
-FrameRate_Num;
+FrameRate_Num;Brojnik protoka sličica
 FrameRate_Original;Izvorna stopa protoka sličica
-FrameRate_Real;
-FullParsing;
-FullParsingTips;
-Gallery;
+FrameRate_Real;Stvarni protok sličica
+FullParsing;Potpuna raščlamba
+FullParsingTips;Potpuniji izlaz (sporije)
+Gallery;Galerija
 General;Općenito
-GeneralCompliance;
+GeneralCompliance;Opća sukladnost
 Genre;Glazbeni smjer
 Genre_000;Blues
 Genre_001;Klasični rock
@@ -589,11 +635,11 @@ Genre_020;Alternativa
 Genre_021;Ska
 Genre_022;Death Metal
 Genre_023;Pranks
-Genre_024;Soundtrack
+Genre_024;Filmska glazba
 Genre_025;Euro-Techno
 Genre_026;Ambient
 Genre_027;Trip-Hop
-Genre_028;Vocal
+Genre_028;Vokalno
 Genre_029;Jazz+Funk
 Genre_030;Fusion
 Genre_031;Trance
@@ -602,7 +648,7 @@ Genre_033;Instrumentalno
 Genre_034;Acid
 Genre_035;House
 Genre_036;Igra
-Genre_037;Sound Clip
+Genre_037;Zvučni isječak
 Genre_038;Gospel
 Genre_039;Šum
 Genre_040;AlternRock
@@ -613,7 +659,7 @@ Genre_044;Space
 Genre_045;Meditativno
 Genre_046;Instrumentalni pop
 Genre_047;Instrumentalni rock
-Genre_048;Ethnic
+Genre_048;Etno
 Genre_049;Gothic
 Genre_050;Darkwave
 Genre_051;Techno-Industrial
@@ -621,18 +667,18 @@ Genre_052;Elektroničko
 Genre_053;Pop-Folk
 Genre_054;Eurodance
 Genre_055;Dream
-Genre_056;Southern Rock
+Genre_056;Južnjački rock
 Genre_057;Komedija
 Genre_058;Cult
 Genre_059;Gangsta
 Genre_060;Top 40
-Genre_061;Christian Rap
+Genre_061;Kršćanski rap
 Genre_062;Pop/Funk
 Genre_063;Jungle
-Genre_064;Native American
+Genre_064;Indijanska glazba
 Genre_065;Kabaret
-Genre_066;New Wave
-Genre_067;Psychadelic
+Genre_066;Novi val
+Genre_067;Psychedelic
 Genre_068;Rave
 Genre_069;Priredbene melodije
 Genre_070;Trailer
@@ -642,18 +688,18 @@ Genre_073;Acid Punk
 Genre_074;Acid Jazz
 Genre_075;Polka
 Genre_076;Retro
-Genre_077;Musical
+Genre_077;Mjuzikl
 Genre_078;Rock & Roll
 Genre_079;Hard Rock
 Genre_080;Folk
 Genre_081;Folk-Rock
-Genre_082;National Folk
+Genre_082;Narodna glazba
 Genre_083;Swing
 Genre_084;Fast Fusion
-Genre_085;Bebob
-Genre_086;Latin
+Genre_085;Bebop
+Genre_086;Latino
 Genre_087;Revival
-Genre_088;Celtic
+Genre_088;Keltska glazba
 Genre_089;Bluegrass
 Genre_090;Avantgarda
 Genre_091;Gotični rock
@@ -698,24 +744,24 @@ Genre_129;Hardcore
 Genre_130;Terror
 Genre_131;Indie
 Genre_132;Britpop
-Genre_133;Negerpunk
+Genre_133;Afro-Punk
 Genre_134;Polsk Punk
 Genre_135;Beat
-Genre_136;Christian Gangsta Rap
+Genre_136;Kršćanski gangsta rap
 Genre_137;Heavy Metal
 Genre_138;Black Metal
 Genre_139;Crossover
-Genre_140;Contemporary Christian
-Genre_141;Christian Rock
+Genre_140;Suvremena kršćanska glazba
+Genre_141;Kršćanski rock
 Genre_142;Merengue
 Genre_143;Salsa
-Genre_144;Trash Metal
+Genre_144;Thrash Metal
 Genre_145;Anime
 Genre_146;JPop
 Genre_147;Synthpop
-Genre_148;
+Genre_148;Apstraktno
 Genre_149;
-Genre_150;
+Genre_150;Barok
 Genre_151;
 Genre_152;
 Genre_153;
@@ -723,11 +769,11 @@ Genre_154;
 Genre_155;
 Genre_156;
 Genre_157;
-Genre_158;
+Genre_158;Eklektično
 Genre_159;
 Genre_160;
 Genre_161;
-Genre_162;
+Genre_162;Eksperimentalno
 Genre_163;
 Genre_164;
 Genre_165;
@@ -746,10 +792,10 @@ Genre_177;
 Genre_178;
 Genre_179;
 Genre_180;
-Genre_181;
-Genre_182;
-Genre_183;
-Genre_184;
+Genre_181;Glazba svijeta
+Genre_182;Neoklasično
+Genre_183;Zvučna knjiga
+Genre_184;Radiodrama
 Genre_185;
 Genre_186;
 Genre_187;
@@ -757,59 +803,62 @@ Genre_188;
 Genre_189;
 Genre_190;
 Genre_191;
+Geolocation_Permission_Title;Pristup geolokacijskim podatcima
+Geolocation_Permission_Summary;Za čitanje geolokacijskih metapodataka iz medijskih datoteka potrebno je dopuštenje za fotografije i videozapise.
+Geolocation_Permission_Help;Kako biste omogućili čitanje geolokacijskih metapodataka, na sljedećem zaslonu slijedite ove korake:\n\n1. Otvorite Dopuštenja\n2. Odaberite Fotografije i videozapisi\n3. Odaberite Dopusti.
 Go to WebSite;Prijeći na spletni sadržaj
-Gop_OpenClosed;
-Gop_OpenClosed_Closed;
-Gop_OpenClosed_FirstFrame;Agrupamento
-Gop_OpenClosed_Open;
-Graph;
-Group;
-Grouping;
-GroupPreset;
+Gop_OpenClosed;GOP, otvoren/zatvoren
+Gop_OpenClosed_Closed;Zatvoren
+Gop_OpenClosed_FirstFrame;GOP, otvoren/zatvoren za prvu sličicu
+Gop_OpenClosed_Open;Otvoren
+Graph;Grafikon
+Group;Grupa
+Grouping;Grupiranje
+GroupPreset;Preset grupe
 h; h
-HDR_Format;
+HDR_Format;Oblik HDR-a
 Header file;Kreirati zaglavnu datoteku
 Height;Visina
-Height_CleanAperture;
-Height_Original;
+Height_CleanAperture;Visina (clean aperture)
+Height_Original;Izvorna visina
 Help;Pomoć
 HideOthers;Sakrij ostalo
 Hint;Naznaka
-HomeTheaterAvr;
+HomeTheaterAvr;AV prijamnik kućnog kina
 How many audio streams?;Koliko zvučnih tokova?
 How many chapters streams?;Koliko tokova poglavlja?
 How many text streams?;Koliko tokova teksta?
 How many video streams?;Koliko tokova video-snimke?
 HTML;HTML
 ID;ID
-IdentClockStart;
-IFrameInterval;
+IdentClockStart;Početak identifikacijskog sata
+IFrameInterval;Razmak I-sličica
 Image stream(s);Tokovi slike
 Image;Slika
 Image_Codec_List;Slikovni kôdeki
 ImageCount;Broj slikovnih tokova
-ImmersiveStereo;
+ImmersiveStereo;Imerzivni stereo
 Info;Informacija
 Instruments;Instrumenti
-IntegratedLoudness;
-IntegratedLoudness_Level;
-IntegratedLoudness_Speech;
-InteractivityEnabled;
+IntegratedLoudness;Integrirana glasnoća
+IntegratedLoudness_Level;Integrirana glasnoća (gating prema razini)
+IntegratedLoudness_Speech;Integrirana glasnoća (gating prema govoru)
+InteractivityEnabled;Interaktivnost omogućena
 Interlaced_BFF;Najprije donje polje
-Interlaced_Interlaced;Interlaced
+Interlaced_Interlaced;S proredom
 Interlaced_PPF;Progresivno
 Interlaced_Progressive;Progresivno
 Interlaced_TFF;Najprije gornje polje
 Interlacement;Interlace
 Interleave_Duration;Interleave, trajanje
 Interleave_Preload;Interleave, trajanje predučitavanja
-Interleave_VideoFrames;Interleave, trajanje
-Interleaved;
-InternetMediaType;
+Interleave_VideoFrames;Interleave, trajanje u video-sličicama
+Interleaved;Isprepleteno
+InternetMediaType;Internetska vrsta medija
 IRCA;IRCA
 ISBN;ISBN
 ISRC;ISRC
-IsStreamable;
+IsStreamable;Prikladno za strujanje
 Keywords;Ključne riječi
 Known codecs;Poznati kôdeki
 Known formats;Poznati oblici datoteka
@@ -827,7 +876,7 @@ Language_ar;Arapski
 Language_as;Asamski
 Language_av;Avarski
 Language_ay;Ajmarski
-Language_az;Azerbejđžanski
+Language_az;Azerbajdžanski
 Language_ba;Baškirski
 Language_be;Bjeloruski
 Language_bg;Bugarski
@@ -837,15 +886,15 @@ Language_bm;Bambarski
 Language_bn;Bengalski
 Language_bo;Tibetanski
 Language_br;Bretonski
-Language_bs;Bošnjački
+Language_bs;Bosanski
 Language_ca;Katalanski
 Language_ce;Čečenski
 Language_ch;Čamoro
-Language_cmn;
+Language_cmn;Mandarinski
 Language_co;Korzikanski
-Language_cr;Cree
+Language_cr;Kri
 Language_cs;Češki
-Language_cu;Slavenski
+Language_cu;Crkvenoslavenski
 Language_cv;Čuvaški
 Language_cy;Velški
 Language_da;Danski
@@ -859,13 +908,13 @@ Language_en-gb;Engleski (Velika Britanija)
 Language_en-us;Engleski (Sjedinjene Države)
 Language_eo;Esperanto
 Language_es;Španjolski
-Language_es-419;
+Language_es-419;Španjolski (Latinska Amerika)
 Language_et;Estonski
 Language_eu;Baskijski
 Language_fa;Perzijski
-Language_ff;Fulah
+Language_ff;Fula
 Language_fi;Finski
-Language_fil;
+Language_fil;Filipinski
 Language_fj;Fidži
 Language_fo;Jezik Ovčjih otoka
 Language_fr;Francuski
@@ -874,19 +923,19 @@ Language_ga;Irski
 Language_gd;Galski
 Language_gl;Galicijski
 Language_gn;Gvarani
-Language_gu;Gujarati
-Language_gv;Manx
+Language_gu;Gudžaratski
+Language_gv;Manski
 Language_ha;Hausa
 Language_he;Hebrejski
-Language_hi;Hindu
+Language_hi;Hindski
 Language_ho;Hiri Motu
 Language_hr;Hrvatski
 Language_ht;Haićanski
 Language_hu;Madžarski
 Language_hy;Armenski
-Language_hy-az;
+Language_hy-az;Armenski (Azerbajdžan)
 Language_hz;Herero
-Language_ia;Udruga za pomoćne jezike
+Language_ia;Interlingua
 Language_id;Indonezijski
 Language_ie;Interlingue
 Language_ig;Igbo
@@ -904,9 +953,9 @@ Language_kg;Kongo
 Language_ki;Kikuyu
 Language_kj;Kuanyama
 Language_kk;Kazaški
-Language_kl;Kalaallisut
+Language_kl;Grenlandski
 Language_km;Kmerski
-Language_kn;Kanađanski
+Language_kn;Karnatački
 Language_ko;Korejski
 Language_kr;Kanuri
 Language_ks;Kašmirski
@@ -926,40 +975,40 @@ Language_lv;Latvijski
 Language_mg;Malagaški
 Language_mh;Maršalski
 Language_mi;Maorski
-Language_mis;
+Language_mis;Nekodirani jezici
 Language_mk;Makedonski
-Language_ml;Malayalam
+Language_ml;Malajalamski
 Language_mn;Mongolski
-Language_mn-cn;
+Language_mn-cn;Mongolski (Kina)
 Language_mo;Moldavski
 Language_More;Jezik, podrobnije
-Language_mr;Marathi
+Language_mr;Marathski
 Language_ms;Malajski
-Language_ms-bn;
+Language_ms-bn;Malajski (Brunej)
 Language_mt;Malteški
 Language_mul;Višestruki jezici
 Language_my;Burmeški
 Language_na;Nauru
 Language_nb;Norveški Bokmal
-Language_nd;Ndebele
+Language_nd;Sjeverni ndebele
 Language_ne;Nepalski
 Language_ng;Ndonga
 Language_nl;Nizozemski
-Language_nl-be;
-Language_nn;Norveški Bokmal
+Language_nl-be;Flamanski
+Language_nn;Norveški nynorsk
 Language_no;Norveški
-Language_nr;Ndebele
-Language_nv;Navaho
-Language_ny;Nyanja
-Language_oc;Occitan
+Language_nr;Južni ndebele
+Language_nv;Navajo
+Language_ny;Njandža
+Language_oc;Okcitanski
 Language_oj;Ojibwa
-Language_om;Oromo
-Language_or;Oriya
+Language_om;Oromski
+Language_or;Orijski
 Language_os;Osetijski
 Language_pa;Pandžabski
 Language_pi;Pali
 Language_pl;Poljski
-Language_ps;Pushto
+Language_ps;Paštunski
 Language_pt;Portugalski
 Language_pt-br;Portugalski (Brazil)
 Language_qu;Kečuanski
@@ -970,32 +1019,32 @@ Language_ru;Ruski
 Language_rw;Kinyarwanda
 Language_sa;Sanskrt
 Language_sc;Sardinijski
-Language_sd;Sindhi
+Language_sd;Sindski
 Language_se;Sjevernosâmski
 Language_sg;Sango
 Language_si;Singaleški
 Language_sk;Slovački
 Language_sl;Slovenski
 Language_sm;Samoanski
-Language_smi;
+Language_smi;Samski jezici
 Language_sn;Shona
 Language_so;Somalijski
 Language_sq;Albanski
 Language_sr;Srpski
-Language_ss;Swati
-Language_st;Sotho
+Language_ss;Svati
+Language_st;Sesotski
 Language_su;Sundaneski
 Language_sv;Švedski
-Language_sw;Swahili
+Language_sw;Svahili
 Language_ta;Tamilski
-Language_te;Telugu
+Language_te;Teluški
 Language_tg;Tadžički
 Language_th;Tajski
 Language_ti;Tigrinijski
 Language_tk;Turkmenski
 Language_tl;Tagalog
-Language_tn;Tswana
-Language_to;Tonga
+Language_tn;Cvana
+Language_to;Tonganski
 Language_tr;Turski
 Language_ts;Tsonga
 Language_tt;Tatarski
@@ -1003,122 +1052,122 @@ Language_tw;Twi
 Language_ty;Tahićanski
 Language_ug;Ujgurski
 Language_uk;Ukrajinski
-Language_und;
-Language_ur;Urdu
+Language_und;Neodređeno
+Language_ur;Urdski
 Language_uz;Uzbečki
 Language_ve;Venda
 Language_vi;Vijetnamski
-Language_vo;Volapuk
-Language_wa;Walloon
-Language_wo;Wolof
+Language_vo;Volapük
+Language_wa;Valonski
+Language_wo;Volof
 Language_xh;Xhosa
 Language_yi;Jidiš
-Language_yo;Yoruba
-Language_yue;
+Language_yo;Jorupski
+Language_yue;Kantonski
 Language_za;Zhuang
 Language_zh;Kineski
-Language_zh-cmn;
-Language_zh-CN;
+Language_zh-cmn;Mandarinski
+Language_zh-CN;Kineski (Kina)
 Language_zh-cn;Kineski (Kina)
-Language_zh-Hans;
-Language_zh-Hant;
-Language_zh-TW;
+Language_zh-Hans;Kineski (pojednostavljeni)
+Language_zh-Hant;Kineski (tradicionalni)
+Language_zh-TW;Kineski (Taiwan)
 Language_zh-tw;Kineski (Taiwan)
-Language_zh-yue;
+Language_zh-yue;Kantonski
 Language_zu;Zulu
-Language_zxx;
-LanguageChanges;
-Languages;
+Language_zxx;Bez jezičnog sadržaja ili nije primjenjivo
+LanguageChanges;Promjene stupaju na snagu nakon ponovnog pokretanja aplikacije
+Languages;Jezici
 LawRating;Dopušteno za mladež od
 LCCN;LCCN
-LegacyStreamDisplay;
-LfeAttenuationKnown;
-LfeMixGain;
-lfeon;
+LegacyStreamDisplay;Prikazati informacije o unatražnoj kompatibilnosti za HD/HE zvučne tokove i 3D/HDR tokove video-slike
+LfeAttenuationKnown;Prigušenje LFE kanala poznato
+LfeMixGain;Pojačanje LFE kanala u miksu
+lfeon;LFE uključen
 Library;Knjižnica multipleksera
-Lifetime_Subscribe_Button;
+Lifetime_Subscribe_Button;Doživotna pretplata za %PRICE%
 Lightness;Svjetlina
-Lines_Count;
-Lines_MaxCountPerEvent;
-LineUpStart;
-LinkedTo_Bed_Pos;
-LinkedTo_ChannelFormat_Pos;
-LinkedTo_ComplementaryObject_Pos;
-LinkedTo_Content_Pos;
-LinkedTo_Group_Pos;
-LinkedTo_Object_Pos;
-LinkedTo_PackFormat_Pos;
-LinkedTo_SignalGroup_Pos;
-LinkedTo_StreamFormat_Pos;
-LinkedTo_Substream_Pos;
-LinkedTo_TrackFormat_Pos;
-LinkedTo_TrackUID_Pos;
+Lines_Count;Broj redaka
+Lines_MaxCountPerEvent;Najveći broj redaka po događaju
+LineUpStart;Početak mjernog signala (line-up)
+LinkedTo_Bed_Pos;Redni brojevi bedova
+LinkedTo_ChannelFormat_Pos;Redni brojevi oblika kanala
+LinkedTo_ComplementaryObject_Pos;Redni brojevi komplementarnih objekata
+LinkedTo_Content_Pos;Redni brojevi sadržaja
+LinkedTo_Group_Pos;Redni brojevi grupa
+LinkedTo_Object_Pos;Redni brojevi objekata
+LinkedTo_PackFormat_Pos;Redni brojevi oblika paketa
+LinkedTo_SignalGroup_Pos;Redni brojevi grupa signala
+LinkedTo_StreamFormat_Pos;Redni brojevi oblika toka
+LinkedTo_Substream_Pos;Redni brojevi podtokova
+LinkedTo_TrackFormat_Pos;Redni brojevi oblika snimke
+LinkedTo_TrackUID_Pos;Redni brojevi UID-ova snimki
 List;Spisak
-LongTermLoudness;
-LoRoCenterMixGain;
-LoRoSurroundMixGain;
-Loudness_Anchor;
-Loudness_Anchor_Album;
-Loudness_Count;
-Loudness_Count_Album;
-Loudness_MaximumMomentary;
-Loudness_MaximumMomentary_Album;
-Loudness_MaximumOfRange;
-Loudness_MaximumOfRange_Album;
-Loudness_MaximumShortTerm;
-Loudness_MaximumShortTerm_Album;
-Loudness_ProductionMixingLevel;
-Loudness_ProductionMixingLevel_Album;
-Loudness_Program;
-Loudness_Program_Album;
-Loudness_Range;
-Loudness_Range_Album;
-Loudness_RoomType;
-Loudness_RoomType_Album;
-LtRtCenterMixGain;
-LtRtSurroundMixGain;
+LongTermLoudness;Dugotrajna glasnoća
+LoRoCenterMixGain;Pojačanje središnjeg kanala u LoRo miksu
+LoRoSurroundMixGain;Pojačanje surround kanala u LoRo miksu
+Loudness_Anchor;Referentna (anchor) glasnoća
+Loudness_Anchor_Album;Referentna (anchor) glasnoća (album)
+Loudness_Count;Broj informacija o glasnoći
+Loudness_Count_Album;Broj informacija o glasnoći (album)
+Loudness_MaximumMomentary;Najveća trenutna glasnoća
+Loudness_MaximumMomentary_Album;Najveća trenutna glasnoća (album)
+Loudness_MaximumOfRange;Maksimum raspona
+Loudness_MaximumOfRange_Album;Maksimum raspona (album)
+Loudness_MaximumShortTerm;Najveća kratkotrajna glasnoća
+Loudness_MaximumShortTerm_Album;Najveća kratkotrajna glasnoća (album)
+Loudness_ProductionMixingLevel;Razina miksanja u produkciji
+Loudness_ProductionMixingLevel_Album;Razina miksanja u produkciji (album)
+Loudness_Program;Glasnoća programa
+Loudness_Program_Album;Glasnoća programa (album)
+Loudness_Range;Raspon glasnoće
+Loudness_Range_Album;Raspon glasnoće (album)
+Loudness_RoomType;Vrsta produkcijske prostorije
+Loudness_RoomType_Album;Vrsta produkcijske prostorije (album)
+LtRtCenterMixGain;Pojačanje središnjeg kanala u LtRt miksu
+LtRtSurroundMixGain;Pojačanje surround kanala u LtRt miksu
 Lyricist;Tekstopisac
 Lyrics;Tekst pjesme
-MacCreatedBy;
+MacCreatedBy;Grafičko sučelje izradio Max Pozdeev
 Mastered_Date;Nadnevak glavne snimke
 MasteredBy;Glavnu snimku napravio
-MasteringDisplay_ColorPrimaries;
-MasteringDisplay_Luminance;
-Matrix_Channel(s);
-Matrix_ChannelPositions;
-matrix_coefficients;
-matrix_coefficients_Source;
-Matrix_Format;
-MaxCLL;
-MaxFALL;
-MaxGain;
-MaximumMomentaryLoudness;
-MaxTruePeak;
+MasteringDisplay_ColorPrimaries;Primarne boje zaslona za mastering
+MasteringDisplay_Luminance;Luminancija zaslona za mastering
+Matrix_Channel(s);Matrično kodiranje, kanali
+Matrix_ChannelPositions;Matrično kodiranje, položaj kanala
+matrix_coefficients;Matrični koeficijenti
+matrix_coefficients_Source;Matrični koeficijenti (izvor)
+Matrix_Format;Matrično kodiranje, oblik
+MaxCLL;Najveća razina svjetline sadržaja
+MaxFALL;Najveća prosječna razina svjetline sličice
+MaxGain;Najveće pojačanje
+MaximumMomentaryLoudness;Najveća trenutna glasnoća
+MaxTruePeak;Najveća stvarna vršna razina (true peak)
 MD5;
-MD5_Unencoded;
-MediaInfo_About;Pruža vrlo podrobne informacije\r\no multimedijalnim datotekama:\r\nMatroska, OGG (uključujući OGM)\r\nMPEG1 (uključujući VCD)\r\nMPEG2 (uključujući DVD i SVCD)\r\nMPEG4 (uključujući Itunes M4A)\r\nQuicktime\r\nRealMedia\r\nWindowsMedia (uključujući WMV, WMA)\r\nMicrosoft RIFF (uključujući AVI, WAV)\r\nSamo zvukovnim oblicima (AC3, DTS, AAC, AU, AIFF...)
-MediaInfo_About_About;
-MediaInfo_WebSite;
+MD5_Unencoded;MD5 nekodiranog sadržaja
+MediaInfo_About;MediaInfo pruža jednostavan pristup tehničkim informacijama i oznakama video i zvučnih datoteka.\r\nOsim grafičkog sučelja za Mac App Store, riječ je o softveru otvorenog kôda, što znači da je besplatan za krajnjeg korisnika, a razvijatelji ga smiju slobodno proučavati, poboljšavati i dalje distribuirati (licencija BSD)
+MediaInfo_About_About;MediaInfo v%MI_VERSION% koristi MediaInfoLib v%MIL_VERSION%
+MediaInfo_WebSite;Spletna stranica MediaInfo
 Menu stream(s);Izbornik - tokovi
 Menu;Izbornik
-Menu_Codec_List;Izbornik - kôdeksi
+Menu_Codec_List;Izbornik - kôdeki
 Menu_Hint;Dodatne mogućnosti
 Menu_No;Bez izbornika
 MenuCount;Broj izborničkih tokova
 MenuID;Izbornički ID
-Metadata_Format;
-Metadata_Format_Type;
-Metadata_MuxingMode;
+Metadata_Format;Oblik metapodataka
+Metadata_Format_Type;Vrsta okvira metapodataka
+Metadata_MuxingMode;Način rada multipleksera metapodataka
 Minimize;Smanji
-MixType;
+MixType;Vrsta miksa
 mn; min
 Mood;Raspoloženje
 More;Više...
 Movie;Naslov filma
 ms; ms
 MSDI;MSDI
-MultipleStream;
-MultiView_Count;
+MultipleStream;Višestruki tok
+MultiView_Count;Broj pogleda
 MusicBy;Glazba
 MuxingMode;Način rada multipleksera
 MuxingMode_MoreInfo;Više informacija o radu multipleksera
@@ -1129,48 +1178,48 @@ NetworkName;Naziv mreže
 New;Novo
 Newest version;Provjera dostupnosti nove inačice (iziskuje vezu s Internetom)
 NewVersion_Menu;Raspoloživa je novija inačica
-NewVersion_Question_Content;Raspoloživa je novija inačica (v%Version%)! Da li bi ste je željeli preuzeti?
+NewVersion_Question_Content;Raspoloživa je novija inačica (v%Version%)! Biste li je željeli preuzeti?
 NewVersion_Question_Title;Objavljena je nova inačica!
 No;Ne
 Not yet;Još ne
-NumberOfChannelFormats;
-NumberOfContents;
-NumberOfDynamicObjects;
-NumberOfElementaryStreams;
-NumberOfObjects;
-NumberOfPackFormats;
-NumberOfPresentations;
-NumberOfProgrammes;
-NumberOfStreamFormats;
-NumberOfSubstreams;
-NumberOfTrackFormats;
-NumberOfTrackUIDs;
+NumberOfChannelFormats;Broj oblika kanala
+NumberOfContents;Broj sadržaja
+NumberOfDynamicObjects;Broj dinamičkih objekata
+NumberOfElementaryStreams;Broj elementarnih tokova
+NumberOfObjects;Broj objekata
+NumberOfPackFormats;Broj oblika paketa
+NumberOfPresentations;Broj prezentacija
+NumberOfProgrammes;Broj programa
+NumberOfStreamFormats;Broj oblika toka
+NumberOfSubstreams;Broj podtokova
+NumberOfTrackFormats;Broj oblika snimke
+NumberOfTrackUIDs;Broj UID-ova snimki
 NumColors;Broj boja
-Object;
-ObjectCount;
+Object;Objekt
+ObjectCount;Broj objekata
 OK;U redu
 One output file per input file;Po jedna izlazna datoteka na jednu ulaznu
-OnlyDiffer;
-OnlyIdentical;
+OnlyDiffer;Samo polja s razlikama
+OnlyIdentical;Samo istovjetna polja
 Open;Otvoriti
-OpenCaptionsLanguage;
-OpenCaptionsPresent;
-OpenCaptionsType;
-OpenFile;
-OpenFileError;
-OpenRecent;
+OpenCaptionsLanguage;Jezik otvorenih titlova
+OpenCaptionsPresent;Otvoreni titlovi prisutni
+OpenCaptionsType;Vrsta otvorenih titlova
+OpenFile;Otvaranje datoteke %INDEX% od %COUNT% ...
+OpenFileError;Nije moguće otvoriti %FILE%
+OpenRecent;Otvori nedavno
 Options;Mogućnosti
 Options_Hint;Prilagodbe
 Original;Izvorno
 OriginalNetworkName;Izvorni naziv mreže
 OriginalSourceForm;Prvobitni oblik izvora
 OriginalSourceMedium;Prvobitni medij izvora
-OriginalSourceMedium_ID;
-Originator;
+OriginalSourceMedium_ID;ID u prvobitnom mediju izvora
+Originator;Tvorac
 Other;Ostalo
-OtherIdentifier;
-OtherIdentifierType;
-OtherViews;
+OtherIdentifier;Drugi identifikator
+OtherIdentifierType;Vrsta drugog identifikatora
+OtherViews;Ostali prikazi
 Output format;Izlazni oblik
 Output;Izlaz
 OverallBitRate;Ukupni protok podataka
@@ -1178,113 +1227,121 @@ OverallBitRate_Maximum;Maksimum ukupnog protoka podataka
 OverallBitRate_Minimum;Minimum ukupnog protoka podataka
 OverallBitRate_Mode;Način ukupnog protoka podataka
 OverallBitRate_Nominal;Nominalni ukupni protok podataka
-OverallBitRate_Precision_Max;
-OverallBitRate_Precision_Min;
-PackageName;
-PackFormat;
+OverallBitRate_Precision_Max;Maksimum točnosti ukupnog protoka podataka
+OverallBitRate_Precision_Min;Minimum točnosti ukupnog protoka podataka
+PackageName;Naziv paketa
+PackFormat;Oblik paketa
 Part;Dio
 Part_Count;Ukupni broj
-PartialParsing;
-PartNumber;
-PartTotal;
+PartialParsing;Djelomična raščlamba
+PartNumber;Broj dijela
+PartTotal;Ukupno dijelova
 Performer;Izvođač
 Period;Razdoblje
-Phase90FilterInfo;
-Phase90FilterInfo2ch;
+Phase90FilterInfo;Informacije o filtru Phase 90
+Phase90FilterInfo2ch;Informacije o filtru Phase 90, 2 kanala
 Phone;Telefon
-PictureRatio;
+PictureRatio;Omjer slike
 PixelAspectRatio;Omjer piksela
-PixelAspectRatio_CleanAperture;
+PixelAspectRatio_CleanAperture;Omjer piksela (clean aperture)
 PixelAspectRatio_Original;Izvorni omjer piksela
 PlayCounter;Brojač izvedbi
 Played_Count;puta izvedeno
 Played_First_Date;prvi put izvođeno
 Played_Last_Date;posljednji put izvođeno
 PlayTime;Trajanje izvedbe
-PodcastCategory;
-PortableHeadphones;
-PortableSpeakers;
+PodcastCategory;Kategorija podcasta
+PortableHeadphones;Prijenosne slušalice
+PortableSpeakers;Prijenosni zvučnici
 Position;položaj
-Position_Cartesian;
-Position_Polar;
+Position_Cartesian;Položaj (kartezijev)
+Position_Polar;Položaj (polarni)
 Position_Total;ukupno
 Preferences;Prilagodbe
-PreferredDownmix;
+PreferredDownmix;Preferirani downmix
 Premium;
-Premium_Feature;
-Premium_Summary;
-PreselectionLabel;
-Presentation;
-PresentationConfig;
-PresentationConfig_ContentClassifier;
-PresentationID;
-PresentationLevel;
-PreviousDownmixType5ch;
-PreviousMixType2ch;
-PrimaryAudioLanguage;
+Premium_Feature;Premium značajka MediaInfo
+Premium_Summary;Značajke za Premium pretplatnike
+PreselectionLabel;Oznaka predodabira
+Presentation;Prezentacija
+PresentationConfig;Konfiguracija prezentacije
+PresentationConfig_ContentClassifier;Konfiguracija prezentacije prema klasifikatorima sadržaja
+PresentationID;ID prezentacije
+PresentationLevel;Razina prezentacije
+PreviousDownmixType5ch;Prethodna vrsta downmixa, 5 kanala
+PreviousMixType2ch;Prethodna vrsta miksa, 2 kanala
+PrimaryAudioLanguage;Primarni jezik zvuka
 Producer;Producent
 ProductionDesigner;Designer proizvodnje
-ProductionNumber;
+ProductionNumber;Produkcijski broj
 ProductionStudio;Proizvodni studio
-ProductPlacement;
-Program name;
-Programme;
-ProgrammeHasText;
-ProgrammeTextLanguage;
-ProgrammeTitle;
+ProductPlacement;Plasman proizvoda
+Program name;Naziv programa
+Programme;Program
+ProgrammeHasText;Program sadrži tekst
+ProgrammeTextLanguage;Jezik teksta programa
+ProgrammeTitle;Naslov programa
 Publisher;Nakladnik
 Purchased_Date;Nadnevak kupovine
-PurchaseInformation;
+PurchaseInformation;Informacije o kupnji unutar aplikacije
 Quote character;Znaci navoda
 RadioStation;Radijska postaja
 Rating;Vrjednovanje
-RealtimeLoudnessCorrected;
+RealtimeLoudnessCorrected;Glasnoća ispravljena u stvarnom vremenu
 Recorded_Date;Nadnevak snimanja
 Recorded_Location;Mjesto snimanja
-Reel;
+Reel;Kolut
 Released_Date;Nadnevak objavljivanja
-RemixedBy;Remixed by
-RenderMode;
-Renew;
+RemixedBy;Remiksirao
+RenderMode;Način renderiranja
+Renew;Obnoviti
 ReplayGain_Gain;Pojačavanje zvuka izvedbe
 ReplayGain_Peak;Vrhunac pojačanog zvuka izvedbe
-Report;
-ReportBy;
+Report;Izvješće
+ReportBy;Prijavio
+ReportFontSize;Veličina fonta za izvješća:
+ReportFontSize_ExtraLarge;Iznimno velika
+ReportFontSize_ExtraSmall;Iznimno mala
+ReportFontSize_Large;Velika
+ReportFontSize_Normal;Normalna
+ReportFontSize_Small;Mala
+ReportFontSize_VeryLarge;Vrlo velika
+ReportFont_VerySmall;Vrlo mala
 Resolution;Razlučivost
-RestoreLifetimeSubscription;
-Retry;
-s;s
-Sampled_Height;
-Sampled_Width;
-SamplePeakLevel;
-SamplePeakLevel_Album;
-SamplesPerFrame;
-SamplingCount;
-SamplingCount_Source;
+RestoreLifetimeSubscription;Vratiti doživotnu pretplatu
+Retry;Pokušati ponovno
+s; s
+Sampled_Height;Uzorkovana visina
+Sampled_Width;Uzorkovana širina
+SamplePeakLevel;Vršna razina uzorka
+SamplePeakLevel_Album;Vršna razina uzorka (album)
+SamplesPerFrame;Broj uzoraka po okviru
+SamplingCount;Broj uzoraka
+SamplingCount_Source;Izvor broja uzoraka
 SamplingRate;Učestalost uzorkovanja
 Save;Pohraniti
 ScanOrder;Redoslijed pregledavanja
-ScanOrder_Original;
-ScanOrder_Stored;
-ScanOrder_StoredDisplayedInverted;
-ScanOrder_StoreMethod;
+ScanOrder_Original;Izvorni redoslijed pregledavanja
+ScanOrder_Stored;Pohranjeni redoslijed pregledavanja
+ScanOrder_StoredDisplayedInverted;Redoslijed pregledavanja, obrnut redoslijed pohrane i prikaza
+ScanOrder_StoreMethod;Redoslijed pregledavanja, način pohrane
 ScanType;Vrsta pregledavanja
-ScanType_Original;
-ScanType_StoreMethod;
+ScanType_Original;Izvorna vrsta pregledavanja
+ScanType_StoreMethod;Vrsta pregledavanja, način pohrane
 ScreenplayBy;Scenarij
-ScreenToCenter;
-ScreenToFront;
-Season;Razdoblje
-SecondaryAudioLanguage;
+ScreenToCenter;Kanali zaslona u središnji
+ScreenToFront;Kanali zaslona u prednje
+Season;Sezona
+SecondaryAudioLanguage;Sekundarni jezik zvuka
 see below;pogledati dolje
-Select your directory;
+Select your directory;Odaberite mapu
 SelectAll;Odaberi sve
 Send HeaderFile;Molim zaglavnu datoteku poslati ovamo: http://sourceforge.net/projects/mediainfo/ (Bug section)
-Separator_Columns;Razdjelnik redaka
-Separator_Lines;Razdjelnik crta
-SeriesTitle;
+Separator_Columns;Razdjelnik stupaca
+Separator_Lines;Razdjelnik redaka
+SeriesTitle;Naslov serije
 ServiceChannel;Broj uslužnog kanala
-ServiceKind;
+ServiceKind;Tip usluge
 ServiceName;Naziv usluge
 ServiceProvider;Pružatelj usluge
 Services;Usluge
@@ -1296,216 +1353,216 @@ Sharpness;Oštrost
 Sheet (Complete);Tablica (potpuna)
 Sheet;Tablica
 Shell extension, folder;Za mape također
-Shell extension, separate instance;
+Shell extension, separate instance;Svaku stavku otvoriti u zasebnoj instanci
 Shell extension;Proširenje ljuske sustava (desnim klikom u Pregledniku će se pojaviti mogućnosti Media Info)
 Shell InfoTip;Info-naznaka (prelaskom miša preko neke datoteke u Pregledniku će se prikazati informacije o njoj)
-ShimName;
-ShimVersion;
+ShimName;Naziv shima
+ShimVersion;Inačica shima
 Show menu;Prikazati izbornik
 Show toolbar;Prikazati alatnu traku
-Show;
+Show;Prikazati:
 ShowAll;Prikaži sve
-ShowMore;
-SignalGroup;
-SigningPresent;
-SignLanguage;
+ShowMore;Prikazati više u izlazu, uključujući različite oblike vremena ili trajanja
+SignalGroup;Grupa signala
+SigningPresent;Znakovni jezik prisutan
+SignLanguage;Znakovni jezik
 Sort;Poređano prema
-SoundCategory;
+SoundCategory;Kategorija zvuka
 SoundEngineer;Tonski tehničar
-Source;
-Source_Duration;
-Source_FrameCount;
-Source_SamplingCount;
-Source_StreamSize;
-Source_StreamSize_Encoded;
-SpokenSubtitles;
+Source;Izvor
+Source_Duration;Trajanje izvora
+Source_FrameCount;Broj sličica izvora
+Source_SamplingCount;Broj uzoraka izvora
+Source_StreamSize;Veličina toka izvora
+Source_StreamSize_Encoded;Kodirana veličina toka izvora
+SpokenSubtitles;Govoreni titlovi
 Standard;Standardno
-Stored_Height;
-StoreMethod_InterleavedFields;
-StoreMethod_SeparatedFields;
-StoreMethod_SeparatedFields_1;
-StoreMethod_SeparatedFields_2;
+Stored_Height;Pohranjena visina
+StoreMethod_InterleavedFields;Isprepletena polja
+StoreMethod_SeparatedFields;Odvojena polja
+StoreMethod_SeparatedFields_1;Odvojena polja (1 polje po bloku)
+StoreMethod_SeparatedFields_2;Odvojena polja (2 polja po bloku)
 Stream;Tok
 Stream_MoreInfo;Više informacija o tom toku
 StreamCount;Broj tokova te vrste
-StreamFormat;
-StreamID;Prepoznavanje toka
-streamIdentifier;
+StreamFormat;Oblik toka
+StreamID;ID toka
+streamIdentifier;Identifikator toka
 StreamKind;Vrsta toka
 StreamKindID;Prepoznavatelj toka
 StreamKindPos;Položaj prepoznavatelja toka
-StreamOrder;
-Streams;
+StreamOrder;Redoslijed tokova
+Streams;Tokovi
 StreamSize;Veličina toka
-StreamSize_Demuxed;
-StreamSize_Encoded;
+StreamSize_Demuxed;Veličina toka nakon demultipleksiranja
+StreamSize_Encoded;Kodirana veličina toka
 StreamSize_Proportion;Omjeri dotičnog toka
 Subject;Sadržaj
-Subscribe;
-Subscribe_Button;
-Subscribe_Failed;
-Subscribe_Manage;
-Subscribe_Premium;
-Subscribe_Renew;
-Subscribe_Renew_Price;
-Subscribe_Unaviable;
-Subscribe_Waiting;
-Subscription_Active;
-Subscription_Android;
-Subscription_Ended;
-Subscription_Expired;
-Subscription_Lifetime;
-Subscription_Thanks;
-Substream;
+Subscribe;Pretplatiti se
+Subscribe_Button;Pretplatiti se (%PRICE% za jednu godinu)
+Subscribe_Failed;Kupnja je otkazana ili nije uspjela
+Subscribe_Manage;Upravljanje pretplatom
+Subscribe_Premium;Pretplatite se na Premium značajke
+Subscribe_Renew;Obnoviti pretplatu?
+Subscribe_Renew_Price;Obnoviti pretplatu (%PRICE% za jednu godinu)
+Subscribe_Unaviable;Nije moguće dohvatiti pojedinosti o pretplati.
+Subscribe_Waiting;Kupnja čeka odobrenje roditelja
+Subscription_Active;Pretplata je aktivna do %DATE%
+Subscription_Android;Besplatno probno razdoblje od 3 dana.
+Subscription_Ended;Vaša je pretplata upravo istekla.
+Subscription_Expired;Pretplata je istekla %DATE%
+Subscription_Lifetime;Otkrivena je doživotna pretplata
+Subscription_Thanks;Pretplata je otkrivena. Hvala Vam na potpori!
+Substream;Podtok
 SubTrack;Podsnimka
-SubtstreamIdChannel;
+SubtstreamIdChannel;Početni ID podtoka i indeks kanala
 Summary;Sveukupno
 Supported formats;Podržavani oblici datoteka
 Supported?;Podržavano?
-SupportUs;
-SupportUs2;
-surmixlev;
-SurroundAttenuationKnown;
-SwitchGroup;
+SupportUs;Podržite nas. Dobit ćete tamnu temu i druge značajke koje tek dolaze.
+SupportUs2;Podržite nas pretplatom i dobit ćete ekskluzivne značajke.
+surmixlev;Razina miksa surround kanala (surmixlev)
+SurroundAttenuationKnown;Prigušenje surround kanala poznato
+SwitchGroup;Grupa za prebacivanje
 Synopsis;Sažetak
 SystemId;ID
 Tagged_Application;Označeno aplikacijom
 Tagged_Date;Nadnevak označavanja
-TargetDeviceConfig;
+TargetDeviceConfig;Konfiguracija ciljnog uređaja
 Technician;Tehničar
 TermsOfUse;Uvjeti korištenja
-TertiaryAudioLanguage;
-TestContinuousFileNames;
+TertiaryAudioLanguage;Tercijarni jezik zvuka
+TestContinuousFileNames;Otkrivati uzastopne nazive datoteka
 Text - Custom;Vlastiti tekst
 Text (HTML);Tekst (HTML)
 Text stream(s);Tokovi teksta
 Text streams;Tokovi teksta
 Text;Tekst
 Text_Codec_List;Kôdeki teksta
-Text_Format_List;
-Text_Format_WithHint_List;
-Text_Language_List;
+Text_Format_List;Oblici teksta
+Text_Format_WithHint_List;Oblici teksta (s naznakama)
+Text_Language_List;Jezici teksta
 Text_No;Bez teksta
 Text1;Prvi tok teksta
 Text2;Drugi tok teksta
 Text3;Treći tok teksta
-TextCount;Broj tok teksta
-TextlessElementsExist;
+TextCount;Broj tokova teksta
+TextlessElementsExist;Postoje elementi bez teksta
 ThanksTo;Zahvala
 Thousands separator;Razdjelnik tisuća
-TimeCode;
-TimeCode_FirstFrame;
-TimeCode_LastFrame;
-TimeCode_MaxFrameNumber;
-TimeCode_MaxFrameNumber_Theory;
-TimeCode_Settings;
-TimeCode_Source;
-TimeCode_Stripped;
-TimeStamp;
-TimeZone;
+TimeCode;Vremenski kôd
+TimeCode_FirstFrame;Vremenski kôd prve sličice
+TimeCode_LastFrame;Vremenski kôd posljednje sličice
+TimeCode_MaxFrameNumber;Najveći broj sličice u vremenskim kôdovima
+TimeCode_MaxFrameNumber_Theory;Teoretski najveći broj sličice u vremenskim kôdovima
+TimeCode_Settings;Postavke vremenskog kôda
+TimeCode_Source;Izvor vremenskog kôda
+TimeCode_Stripped;Vremenski kôd, skraćen
+TimeStamp;Vremenska oznaka
+TimeZone;Vremenska zona
 Title;Naslov
 Title_More;Više podataka o naslovu
-Top4ToTop2;
-TopBackToFront;
-TopBackToSide;
-TopFrontToBack;
-TopFrontToFront;
-TopFrontToSide;
+Top4ToTop2;Četiri gornja u dva gornja
+TopBackToFront;Gornji stražnji u prednje
+TopBackToSide;Gornji stražnji u bočne
+TopFrontToBack;Gornji prednji u stražnje
+TopFrontToFront;Gornji prednji u prednje
+TopFrontToSide;Gornji prednji u bočne
 Total;Ukupno
-TotalNumberOfParts;
-TotalProgrammeDuration;
-TraceLevel0;
-TraceLevel5;
-TraceLevel9;
-TraceLevel10;
+TotalNumberOfParts;Ukupan broj dijelova
+TotalProgrammeDuration;Ukupno trajanje programa
+TraceLevel0;Razina praćenja - 0
+TraceLevel5;Razina praćenja - 5
+TraceLevel9;Razina praćenja - 9
+TraceLevel10;Razina praćenja - 10
 Track;Naziv snimke
-Track_Count;Broj snimke
-TrackFormat;
-TrackIndex;
-TrackUID;
-transfer_characteristics;
-transfer_characteristics_Source;
-Translate_Reports;
+Track_Count;Broj snimki
+TrackFormat;Oblik snimke
+TrackIndex;Indeks snimke
+TrackUID;UID snimke
+transfer_characteristics;Prijenosne karakteristike
+transfer_characteristics_Source;Prijenosne karakteristike (izvor)
+Translate_Reports;Prevoditi izvješća
 Translator;Prevoditelj
-Transport;
+Transport;Prijenos
 Tree & Text;Stablo i tekst
 Tree;Stablo
-Trim_Center;
-Trim_Height;
-Trim_Surround;
-TrimMode;
-TrimMode0i;
-TrimMode1i;
-TrimMode2i;
-TrimMode3i;
-TrimMode4i;
-TrimMode5i;
-TrimMode6i;
-TrimMode7i;
-TrimMode8i;
-TruePeakLevel;
-TruePeakLevel_Album;
-Type;
-Type_Composer;
-Type_Conductor;
-Type_Cover;
-Type_Cover_Back;
-Type_Cover_Media;
-Type_DuringPerformance;
-Type_DuringRecording;
-Type_FileIcon;
-Type_FileIcon_32x32;
-Type_Illustration;
-Type_LeafletPage;
-Type_Lyricist;
-Type_Performer;
-Type_Performer_Lead;
-Type_PerformerLogo;
-Type_Picture;
-Type_PublisherLogo;
-Type_RecordingLocation;
-Type_ScreenCapture;
-Type_Thumbnail;
-TypeDefinition;
-UniqueID;
+Trim_Center;Trim središnjeg kanala
+Trim_Height;Trim visinskih kanala
+Trim_Surround;Trim surround kanala
+TrimMode;Način rada trima
+TrimMode0i;Način rada trima za 2.0
+TrimMode1i;Način rada trima za 5.1
+TrimMode2i;Način rada trima za 7.1
+TrimMode3i;Način rada trima za 2.1.2
+TrimMode4i;Način rada trima za 5.1.2
+TrimMode5i;Način rada trima za 7.1.2
+TrimMode6i;Način rada trima za 2.1.4
+TrimMode7i;Način rada trima za 5.1.4
+TrimMode8i;Način rada trima za 7.1.4
+TruePeakLevel;Stvarna vršna razina (true peak)
+TruePeakLevel_Album;Stvarna vršna razina (true peak) (album)
+Type;Vrsta
+Type_Composer;Skladatelj
+Type_Conductor;Ravnatelj
+Type_Cover;Omot
+Type_Cover_Back;Omot (stražnja strana)
+Type_Cover_Media;Omot (medij)
+Type_DuringPerformance;Tijekom izvedbe
+Type_DuringRecording;Tijekom snimanja
+Type_FileIcon;Ikona datoteke
+Type_FileIcon_32x32;Ikona datoteke (32x32)
+Type_Illustration;Ilustracija
+Type_LeafletPage;Stranica knjižice
+Type_Lyricist;Tekstopisac
+Type_Performer;Izvođač
+Type_Performer_Lead;Izvođač (glavni)
+Type_PerformerLogo;Logotip izvođača
+Type_Picture;Slika
+Type_PublisherLogo;Logotip nakladnika
+Type_RecordingLocation;Mjesto snimanja
+Type_ScreenCapture;Snimka zaslona
+Type_Thumbnail;Minijatura
+TypeDefinition;Definicija vrste
+UniqueID;Jedinstveni ID
 UniversalAdID;
-UniversalAdID_Registry;
-UniversalAdID_Value;
+UniversalAdID_Registry;Registar Universal Ad ID
+UniversalAdID_Value;Vrijednost Universal Ad ID
 Unknown;Nepoznato
 Url;URL
-Value;
+Value;Vrijednost
 Video stream(s);Video tok(-ovi)
 Video;Video
 Video_Codec_List;Video-kôdeki
 Video_Delay;Zaostajanje prikaza video-slike
-Video_Format_List;
-Video_Format_WithHint_List;
-Video_Language_List;
+Video_Format_List;Oblici video-slike
+Video_Format_WithHint_List;Oblici video-slike (s naznakama)
+Video_Language_List;Jezici video-slike
 Video_No;Bez prikaza video-slike
 Video0_Delay;Zaostajanje video0-slike
 Video1;Prvi tok video-slike
-Video2;
-Video3;
-VideoComments;
+Video2;Drugi tok video-slike
+Video3;Treći tok video-slike
+VideoComments;Komentari uz video-sliku
 VideoCount;Broj tokova video-slike
 View;Prikaz
 View_Hint;Mijenja mogućnosti prikaza informacije
-Views;
+Views;Prikazi
 Warning : more streams in the files;Pozor!: U datotekama se nalazi više tokova!
 Web;Internet
-WebSite;
+WebSite;Spletna stranica
 WebSite_Audio;Prijeći na spletnu stranicu ovog kôdeka
-WebSite_Audio_More;Prijeći na spletnu sadržaj (%Url%) za pronalaženje tog audio-kôdeka
+WebSite_Audio_More;Prijeći na spletni sadržaj (%Url%) za pronalaženje tog audio-kôdeka
 WebSite_General;Prijeći na spletni sadržaj nekog programa za izvođenje ove datoteke
-WebSite_General_More;Prijeći na spletni sadržaj nekog programa za izvođenje ove datoteke
+WebSite_General_More;Prijeći na spletni sadržaj (%Url%) nekog programa za izvođenje ove datoteke
 WebSite_Text;Prijeći na spletnu stranicu tog tekstualnog kôdeka
 WebSite_Text_More;Prijeći na spletni sadržaj (%Url%) za pronalaženje tog tekstualnog kôdeka
 WebSite_Url;http://MediaArea.net/MediaInfo
 WebSite_Video;Prijeći na spletnu stranicu tog video-kôdeka
 WebSite_Video_More;Prijeći na spletni sadržaj (%Url%) za pronalaženje tog video-kôdeka
 Width;Širina
-Width_CleanAperture;
-Width_Original;
+Width_CleanAperture;Širina (clean aperture)
+Width_Original;Izvorna širina
 Window;Prozor
 WriteMe;Poruka autoru
 WriteToTranslator;Poruka prevoditelju
@@ -1514,7 +1571,7 @@ Written_Location;Mjesto početka pisanja
 WrittenBy;Napisao
 Yes;Da
 Your system;Informacije o Vašem sustavu
-Your translation;
+Your translation;Vaš prijevod
 Zoom;Zumiraj
 ZZ_Automatic_Percent;60
 ZZ_AutomaticLanguage_Percent;64

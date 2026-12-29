@@ -53,6 +53,10 @@ File_Sdp::File_Sdp()
 //---------------------------------------------------------------------------
 File_Sdp::~File_Sdp()
 {
+    #if defined(MEDIAINFO_TELETEXT_YES)
+    for (streams::iterator Stream=Streams.begin(); Stream!=Streams.end(); ++Stream)
+        delete Stream->second.Parser; //Stream->second.Parser=NULL;
+    #endif //defined(MEDIAINFO_TELETEXT_YES)
 }
 
 //***************************************************************************
@@ -189,7 +193,7 @@ void File_Sdp::Header_Parse()
             Info_S1(2, Reserved,                                "Reserved");
             Info_S1(5, Line,                                    "Line Number");
             BS_End();
-            FieldLines[Pos]=((Field?1:0)<<7) |(Reserved<<5) | Line; //Removing field information ((Field?1:0)<<7) |
+            FieldLines[Pos]=((Field?1:0)<<7) |(Reserved<<5) | Line;
             if (FieldLines[Pos])
             {
                 Element_Info1(Field?2:1);
@@ -200,7 +204,6 @@ void File_Sdp::Header_Parse()
             Element_End0();
         #else //MEDIAINFO_TRACE
             Get_B1(FieldLines[Pos],                             "Field/Line");
-            FieldLines[Pos]&=0x7F; //Removing field information
         #endif //MEDIAINFO_TRACE
     }
 
@@ -227,6 +230,7 @@ void File_Sdp::Data_Parse()
                 return;
             }
             Element_Code=(int64u)-1;
+            #if defined(MEDIAINFO_TELETEXT_YES)
             stream &Stream=Streams[0];
             if (Stream.Parser==NULL)
             {
@@ -235,8 +239,11 @@ void File_Sdp::Data_Parse()
             }
             if (Stream.Parser->PTS_DTS_Needed)
                 Stream.Parser->FrameInfo=FrameInfo;
+            #endif //defined(MEDIAINFO_TELETEXT_YES)
             Demux(Buffer+Buffer_Offset+Element_Offset, 45, ContentType_MainStream);
+            #if defined(MEDIAINFO_TELETEXT_YES)
             Open_Buffer_Continue(Stream.Parser, Buffer+Buffer_Offset+Element_Offset, 45);
+            #endif //defined(MEDIAINFO_TELETEXT_YES)
             Element_Offset+=45;
         }
     }

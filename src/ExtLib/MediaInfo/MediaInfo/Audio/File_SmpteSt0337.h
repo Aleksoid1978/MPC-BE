@@ -31,6 +31,7 @@ class File_SmpteSt0337 : public File_Pcm_Base
 public :
     // In
     int8u   Endianness;
+    int8u   Channels; // Count of channels of the stream carrying the data bursts, 2 (AES3 frames) by default
     bool    Aligned;
 
     // Constructor/Destructor
@@ -48,6 +49,9 @@ private :
     void Read_Buffer_Unsynched();
     size_t Read_Buffer_Seek (size_t Method, int64u Value, int64u ID);
     #endif // MEDIAINFO_SEEK
+
+    // Buffer - File header
+    bool FileHeader_Begin();
 
     // Buffer - Synchro
     bool Synchronize();
@@ -67,7 +71,6 @@ private :
     // Temp
     float64 FrameRate;
     int8u   Stream_Bits;
-    int8u   Padding;
     int32u  data_type;
     std::map<int64u, int64u> FrameSizes;
     int64s  GuardBand_Before;

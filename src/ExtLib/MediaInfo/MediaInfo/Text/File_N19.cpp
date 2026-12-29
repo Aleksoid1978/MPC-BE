@@ -23,10 +23,11 @@
 //---------------------------------------------------------------------------
 #include "MediaInfo/Text/File_N19.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
-#include "MediaInfo/TimeCode.h"
+#include "ThirdParty/TimeCode/TimeCode.h"
 #if MEDIAINFO_EVENTS
     #include "MediaInfo/MediaInfo_Events_Internal.h"
 #endif //MEDIAINFO_EVENTS
+#include <type_traits>
 using namespace std;
 //---------------------------------------------------------------------------
 
@@ -38,6 +39,7 @@ namespace MediaInfoLib
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* N19_CodePageNumber(int32u CPN)
 {
     switch (CPN)
@@ -64,6 +66,7 @@ static const char* N19_CharacterCodeTable(int16u CCT)
         default       : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static string N19_CharacterCodeTable_CharSet(int16u CCT)
@@ -103,7 +106,7 @@ static int8u N19_DiskFormatCode_FrameRate_Rounded(int64u DFC64)
         return 99;
     return (DFC0-'0')*10+DFC1-'0';
 }
-static float64 N19_DiskFormatCode_FrameRate_IsDropFrame(int8u DFC)
+static bool N19_DiskFormatCode_FrameRate_Is1001(int8u DFC)
 {
     switch (DFC)
     {
@@ -115,13 +118,24 @@ static float64 N19_DiskFormatCode_FrameRate_IsDropFrame(int8u DFC)
         default :   return false;
     }
 }
+static bool N19_DiskFormatCode_FrameRate_IsDropFrame(int8u DFC)
+{
+    switch (DFC)
+    {
+        case 29 :
+        case 59 :
+                    return true;
+        default :   return false;
+    }
+}
 static float64 N19_DiskFormatCode_FrameRate_FromRounded(int8u DFC)
 {
-    if (N19_DiskFormatCode_FrameRate_IsDropFrame(DFC))
-        return DFC*((float64)24000/(float64)1001);
+    if (N19_DiskFormatCode_FrameRate_Is1001(DFC))
+        return (DFC+1)*1000/(float64)1001;
     else
         return DFC;
 }
+#if MEDIAINFO_TRACE
 static float64 N19_DiskFormatCode_FrameRate(int64u DFC64)
 {
     return N19_DiskFormatCode_FrameRate_FromRounded(N19_DiskFormatCode_FrameRate_Rounded(DFC64));
@@ -138,6 +152,7 @@ static const char* N19_DisplayStandardCode(int8u DSC)
         default   : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* N19_LanguageCode(int16u LC)
@@ -220,18 +235,18 @@ static const char* N19_LanguageCode(int16u LC)
         case 0x3632 : return "mg";
         case 0x3633 : return "mk";
         case 0x3634 : return "Laotian";
-        case 0x3635 : return "kr";
+        case 0x3635 : return "ko";
         case 0x3636 : return "km";
         case 0x3637 : return "kk";
         case 0x3638 : return "kn";
-        case 0x3639 : return "jp";
+        case 0x3639 : return "ja";
         case 0x3641 : return "id";
         case 0x3642 : return "hi";
         case 0x3643 : return "he";
         case 0x3644 : return "ha";
         case 0x3645 : return "Gurani";
         case 0x3646 : return "Gujurati";
-        case 0x3730 : return "hr";
+        case 0x3730 : return "el";
         case 0x3731 : return "ka";
         case 0x3732 : return "ff";
         case 0x3733 : return "Dari";
@@ -299,11 +314,11 @@ static TimeCode N19_HHMMSSFF_TC(int32u V, int8u FrameRate)
     if (MM>=60
      || SS>=61)
         return {};
-    auto DropFrame=N19_DiskFormatCode_FrameRate_IsDropFrame(FrameRate);
+    auto Is1001=N19_DiskFormatCode_FrameRate_Is1001(FrameRate);
     auto FrameMax=FrameRate;
-    if (!DropFrame)
+    if (!Is1001)
         FrameMax--;
-    TimeCode TC(HH, MM, SS, FF, FrameMax, TimeCode::DropFrame(DropFrame));
+    TimeCode TC(HH, MM, SS, FF, FrameMax, TimeCode::DropFrame(N19_DiskFormatCode_FrameRate_IsDropFrame(FrameRate)).FPS1001(Is1001));
     return TC;
 }
 
@@ -327,16 +342,16 @@ static TimeCode N19_HHMMSSFF_TC(int64u V, int8u FrameRate)
      || V6<'0' || V6>'9'
      || V7<'0' || V7>'9')
         return {};
-    auto DropFrame=N19_DiskFormatCode_FrameRate_IsDropFrame(FrameRate);
+    auto Is1001=N19_DiskFormatCode_FrameRate_Is1001(FrameRate);
     auto FrameMax=FrameRate;
-    if (!DropFrame)
+    if (!Is1001)
         FrameMax--;
     TimeCode TC((V0-'0')*10+V1-'0',
                 (V2-'0')*10+V3-'0',
                 (V4-'0')*10+V5-'0',
                 (V6-'0')*10+V7-'0',
                 FrameMax,
-                TimeCode::DropFrame(DropFrame));
+                TimeCode::DropFrame(N19_DiskFormatCode_FrameRate_IsDropFrame(FrameRate)).FPS1001(Is1001));
     return TC;
 }
 
@@ -514,7 +529,7 @@ void File_N19::FileHeader_Parse()
         {
             auto RN0=(char)(RN>> 8);
             auto RN1=(char)(RN);
-            if ((RN0==' ' || RN0 >= '0' && RN0<'9') && RN1>='0' && RN1<'9')
+            if ((RN0==' ' || (RN0>='0' && RN0<='9')) && RN1>='0' && RN1<='9')
             {
                 string RN_Text;
                 if (RN0!=' ' && RN0!='0')
@@ -536,7 +551,7 @@ void File_N19::FileHeader_Parse()
         auto CPN0=(char)(CPN>>16);
         auto CPN1=(char)(CPN>> 8);
         auto CPN2=(char)(CPN    );
-        if (CPN0>='0' && CPN0<'9' && CPN1>='0' && CPN1<'9' && CPN2>='0' && CPN2<'9')
+        if (CPN0>='0' && CPN0<='9' && CPN1>='0' && CPN1<='9' && CPN2>='0' && CPN2<='9')
         {
             string CPN_Text="CP "+Ztring().From_CC3(CPN).To_UTF8();
             Fill(Stream_General, 0, "CharacterSet", CPN_Text.c_str());
@@ -605,7 +620,7 @@ void File_N19::FileHeader_Parse()
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_SEEK
-size_t File_N19::Read_Buffer_Seek (size_t Method, int64u Value, int64u ID)
+size_t File_N19::Read_Buffer_Seek (size_t /*Method*/, int64u /*Value*/, int64u /*ID*/)
 {
     #if MEDIAINFO_DEMUX
         TCO_Previous=(int32u)-1;
@@ -641,11 +656,9 @@ void File_N19::Data_Parse()
     Get_B1    (EBN,                                             "EBN - Extension Block Number");
     Skip_B1   (                                                 "CS - Cumulative Status");
     Get_B4    (TCI,                                             "TCI - Time Code In");
-    auto TCI_TC=N19_HHMMSSFF_TC(TCI, FrameRate);
-    Param_Info1(TCI_TC.ToString());
+    Param_Info1(N19_HHMMSSFF_TC(TCI, FrameRate).ToString());
     Get_B4    (TCO,                                             "TCO - Time Code Out");
-    auto TCO_TC=N19_HHMMSSFF_TC(TCO, FrameRate);
-    Param_Info1(TCO_TC.ToString());
+    Param_Info1(N19_HHMMSSFF_TC(TCO, FrameRate).ToString());
     Get_B1    (VP,                                              "VP - Vertical Position");
     if (VP 
 #if MEDIAINFO_DEMUX
@@ -668,12 +681,12 @@ void File_N19::Data_Parse()
                         Get_ISO_8859_1(112, TF,                 "TF - Text Field");
     }
     //Count
-    TF.TrimRight(0x8F);
+    TF.TrimRight((Char)0x8F);
     if (EBN<0xF0 || EBN==0xFF)
     {
         for (auto Value : TF)
         {
-            if ((Value>=0x20 && Value<0x7F) || (wchar_t)Value>=0xA0)
+            if ((Value>=0x20 && Value<0x7F) || (make_unsigned<Char>::type)Value>=0xA0)
                 Line_HasContent=true;
             else
             {
@@ -703,7 +716,7 @@ void File_N19::Data_Parse()
             LineCount=0;
         }
     }
-#if MEDIAINFO_TRACE
+    #if MEDIAINFO_TRACE || MEDIAINFO_DEMUX
         for (size_t i = 0; i < TF.size(); ++i)
         {
             auto Value=TF[i];
@@ -723,29 +736,10 @@ void File_N19::Data_Parse()
             }
         }
         Param_Info1(TF);
-    #endif //MEDIAINFO_TRACE
+    #endif //MEDIAINFO_TRACE || MEDIAINFO_DEMUX
 
     FILLING_BEGIN();
         #if MEDIAINFO_DEMUX
-            for (size_t i = 0; i < TF.size(); ++i)
-            {
-                auto Value=TF[i];
-                switch (Value)
-                {
-                    case (decltype(Value))0x8A:  //EOL
-                                TF[i] = EOL[0];
-                                {
-                                    size_t j = 1;
-                                    while (EOL[j] != __T('\0'))
-                                        TF.insert(++i, 1, EOL[j++]);
-                                };
-                                break;
-                    default:
-                        if ((unsigned)Value<0x20 || ((unsigned)Value>=0x7F && (unsigned)Value<0xA0))
-                            TF.erase(i--, 1);
-                }
-            }
-
             Frame_Count_NotParsedIncluded=Frame_Count;
 
             int8u Row_Pos=0;

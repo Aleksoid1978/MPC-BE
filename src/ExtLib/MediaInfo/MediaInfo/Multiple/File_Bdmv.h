@@ -41,6 +41,9 @@ private :
 
     //Buffer - Global
     void Read_Buffer_Continue ();
+    void   Items_End_Set(int64u& End, int64u Next_Start);
+    int64u Item_End(int64u End);
+    int64u Items_Remain(int64u Item_Size);
 
     //Elements
     void Clpi_ProgramInfo();
@@ -74,6 +77,7 @@ private :
     std::map<int32u, size_t> Types; //Key is the start address
     int64u Mpls_PlayList_Duration;
     int64u Mpls_PlayList_PlayItem_Duration;
+    int64u Items_End=(int64u)-1; //End of the items of the current section or extension data block, -1 if up to the end of the data
     int32u type_indicator;
     int16u Mpls_PlayList_number_of_SubPaths;
     int8u  stream_type;

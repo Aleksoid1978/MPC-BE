@@ -60,6 +60,7 @@ private :
     void video_VP6(bool WithAlpha);
     void video_AVC(int8u PacketType_plus1);
     void video_HEVC(int8u PacketType_plus1);
+    void video_VVC(int8u PacketType);
     void audio();
     void audio_MPEG();
     void audio_AAC();

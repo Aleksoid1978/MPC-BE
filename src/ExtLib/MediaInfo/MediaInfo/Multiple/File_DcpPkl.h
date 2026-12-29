@@ -36,7 +36,7 @@ public :
     //Streams
     struct stream
     {
-        stream_t    StreamKind; // With special cases: Stream_Max+1 means CPL, Stream_Max+2 means PKL
+        size_t      StreamKind; // stream_t, with special cases: Stream_Max+1 means CPL, Stream_Max+2 means PKL
         string      Id;
         string      OriginalFileName;
         string      Type;
@@ -70,6 +70,11 @@ private :
 
     //AM
     void MergeFromAm (File_DcpPkl::streams &StreamsToMerge);
+
+    //Conformance
+    #if MEDIAINFO_CONFORMANCE
+    void Conformance_PackingList(const tinyxml2::XMLElement* PackingList, const char* NameSpace, bool AssetMap_IsParsed);
+    #endif //MEDIAINFO_CONFORMANCE
 };
 
 } //NameSpace

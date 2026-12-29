@@ -16,6 +16,10 @@
 namespace MediaInfoLib
 {
 
+#if defined(MEDIAINFO_T35_YES)
+    class File_T35;
+#endif //defined(MEDIAINFO_T35_YES)
+
 //***************************************************************************
 // Class File_Av2
 //***************************************************************************
@@ -26,16 +30,50 @@ public :
     //In
     int64u  Frame_Count_Valid{};
     bool    IsAnnexB{};
+    int8u   InBand_max_profile_idc{ (int8u)-1 }; //From the in-band configuration of the container, (int8u)-1 if none
+    int8u   InBand_max_level_idx{};
+    bool    InBand_max_tier{};
 
     //Constructor/Destructor
     File_Av2();
     ~File_Av2() override;
 
 private :
+    //Extended layers
+    struct xlayer
+    {
+        //From the layer configuration record
+        int8u   lcr_layer_type{ (int8u)-1 };
+        int8u   lcr_auxiliary_type{ (int8u)-1 };
+        int8u   lcr_view_type{ (int8u)-1 };
+        bool    lcr_atlas{};
+
+        //From the first sequence header
+        bool    sequence_header_Parsed{};
+        std::string Format_Profile;
+        int32u  Width{};
+        int32u  Height{};
+        const char* BitDepth{};
+        int32u  chroma_format_idc{};
+        int32u  EmbeddedLayer_Count{};
+        bool    FilmGrain{};
+        bool    Scalable{};
+
+        //From the content interpretation
+        bool    ColorDescriptionPresent{};
+        bool    FullRange{};
+        int8u   ColorPrimaries{ 2 };
+        int8u   TransferCharacteristics{ 2 };
+        int8u   MatrixCoefficients{ 2 };
+    };
+
     //Streams management
     void Streams_Accept() override;
     void Streams_Fill() override;
     void Streams_Finish() override;
+
+    //Buffer - File header
+    bool FileHeader_Begin() override;
 
     //Buffer - Global
     void Read_Buffer_OutOfBand() override;
@@ -65,6 +103,8 @@ private :
     void multistream_decoder_operation_obu();
     void multi_frame_header_obu();
     void layer_config_record_obu();
+    void lcr_seq_profile_tier_level_info();
+    void lcr_xlayer_info(int8u xlayer_id, bool is_global, bool atlas_id_present);
     void atlas_segment_info_obu();
     void operating_point_set_obu();
     void buffer_removal_timing_obu();
@@ -96,8 +136,11 @@ private :
 
     //Custom functions for common code
     void  obu_end();
+    void  Fill_Color(size_t StreamPos, const xlayer& XLayer);
 
     //Temp
+    std::map<int8u, xlayer> XLayers;
+    int8u   FirstXLayer{ (int8u)-1 }; //Extended layer of the first sequence header, the one of the first video stream
     int8u   seq_level_idx{};
     bool    seq_tier{};
     int8u   obu_mlayer_id{};
@@ -118,14 +161,11 @@ private :
     int32u  max_frame_height_minus_1{};
     Ztring  maximum_content_light_level;
     Ztring  maximum_frame_average_light_level;
-    enum hdr_format
-    {
-        HdrFormat_SmpteSt209440,
-        HdrFormat_SmpteSt2086,
-        HdrFormat_Max,
-    };
-    typedef std::map<video, Ztring[HdrFormat_Max]> hdr;
     hdr     HDR;
+    #if defined(MEDIAINFO_T35_YES)
+        DV_RPU DV_RPU_data;
+        File_T35* T35_Parser{};
+    #endif //defined(MEDIAINFO_T35_YES)
 
     //Helpers
     void Get_leb128(int64u& Info, const char* Name);

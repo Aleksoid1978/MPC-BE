@@ -23,7 +23,7 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#ifdef MEDIAINFO_MPEG4_YES
+#if defined(MEDIAINFO_MPEG4_YES) || defined(MEDIAINFO_AAC_YES) || MEDIAINFO_CONFORMANCE
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
@@ -75,10 +75,15 @@ using namespace std;
 namespace MediaInfoLib
 {
 
+#ifdef MEDIAINFO_MPEG4_YES
 //---------------------------------------------------------------------------
 #ifdef MEDIAINFO_MPEG4V_YES
     const char* Mpeg4v_Profile_Level(int32u Profile_Level);
 #endif //MEDIAINFO_MPEG4V_YES
+#ifdef MEDIAINFO_MPEGA_YES
+    extern const char* Mpega_Format_Profile_Version[]; //In Audio/File_Mpega.cpp
+    extern const char* Mpega_Format_Profile_Layer[]; //In Audio/File_Mpega.cpp
+#endif //MEDIAINFO_MPEGA_YES
 //---------------------------------------------------------------------------
 
 //***************************************************************************
@@ -86,6 +91,7 @@ namespace MediaInfoLib
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Mpeg4_Descriptors_Predefined(int8u ID)
 {
     switch (ID)
@@ -105,15 +111,20 @@ static const char* Mpeg4_Descriptors_ObjectTypeIndication(int8u ID)
         case 0x01 : return "Systems ISO/IEC 14496-1";
         case 0x02 : return "Systems ISO/IEC 14496-1 (v2)";
         case 0x03 : return "Interaction Stream";
+        case 0x04 : return "Extended BIFS";
         case 0x05 : return "AFX Stream";
         case 0x06 : return "Font Data Stream";
         case 0x07 : return "Synthesized Texture Stream";
         case 0x08 : return "Streaming Text Stream";
+        case 0x09 : return "LASeR Stream";
+        case 0x0A : return "Simple Aggregation Format (SAF) Stream";
         case 0x20 : return "Visual ISO/IEC 14496-2 (MPEG-4 Visual)";
         case 0x21 : return "Visual ISO/IEC 14496-10 (AVC)";
         case 0x22 : return "Parameter Sets for Visual ISO/IEC 14496-10 (AVC)";
+        case 0x23 : return "Visual ISO/IEC 23008-2 (HEVC)";
         case 0x24 : return "ALS"; //Not sure
         case 0x2B : return "SAOC"; //Not sure
+        case 0x33 : return "Visual ISO/IEC 23090-3 (VVC)";
         case 0x40 : return "Audio ISO/IEC 14496-3 (AAC)";
         case 0x60 : return "Visual ISO/IEC 13818-2 Simple Profile (MPEG Video)";
         case 0x61 : return "Visual ISO/IEC 13818-2 Main Profile (MPEG Video)";
@@ -129,6 +140,7 @@ static const char* Mpeg4_Descriptors_ObjectTypeIndication(int8u ID)
         case 0x6B : return "Audio ISO/IEC 11172-3 (MPEG Audio)";
         case 0x6C : return "Visual ISO/IEC 10918-1 (JPEG)";
         case 0x6D : return "PNG";
+        case 0x6E : return "Visual ISO/IEC 15444-1 (JPEG 2000)";
         case 0xA0 : return "EVRC";
         case 0xA1 : return "SMV";
         case 0xA2 : return "3GPP2 Compact Multimedia Format (CMF)";
@@ -136,17 +148,27 @@ static const char* Mpeg4_Descriptors_ObjectTypeIndication(int8u ID)
         case 0xA4 : return "Dirac";
         case 0xA5 : return "AC-3";
         case 0xA6 : return "E-AC-3";
+        case 0xA7 : return "DRA";
+        case 0xA8 : return "G.719";
         case 0xA9 : return "DTS";
         case 0xAA : return "DTS-HD High Resolution Audio";
         case 0xAB : return "DTS-HD Master Audio";
         case 0xAC : return "DTS-HD Express";
+        case 0xAD : return "Opus";
+        case 0xAE : return "AC-4";
+        case 0xAF : return "Auro-Cx";
+        case 0xB0 : return "RealVideo 11";
+        case 0xB1 : return "VP9";
+        case 0xB2 : return "DTS-UHD Profile 2";
+        case 0xB3 : return "DTS-UHD Profile 3";
         case 0xD1 : return "Private - EVRC";
         case 0xD3 : return "Private - AC-3";
         case 0xD4 : return "Private - DTS";
         case 0xDD : return "Private - Ogg";
         case 0xDE : return "Private - Ogg";
         case 0xE0 : return "Private - VobSub";
-        case 0xE1 : return "Private - QCELP";
+        case 0xE1 : return "QCELP";
+        case 0xFF : return "No object type specified";
         default   : return "";
     }
 }
@@ -198,6 +220,8 @@ static const char* Mpeg4_Descriptors_SceneProfileLevelIndication(int8u ID)
         default   : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
+#endif //MEDIAINFO_MPEG4_YES
 
 //---------------------------------------------------------------------------
 static const char* Mpeg4_Descriptors_AudioProfileLevelIndication_Profile[]=
@@ -342,6 +366,8 @@ int8u Mpeg4_Descriptors_ToAudioProfileLevelIndication(const profilelevel_struct&
 }
 string Mpeg4_Descriptors_AudioProfileLevelString(const profilelevel_struct& ProfileLevel)
 {
+    if (ProfileLevel.profile >= AudioProfile_Max) // UnknownAudio is not in the table
+        return {};
     const auto ProfileString = Mpeg4_Descriptors_AudioProfileLevelIndication_Profile[ProfileLevel.profile];
     if (!ProfileString)
         return {};
@@ -374,10 +400,12 @@ string Mpeg4_Descriptors_AudioProfileLevelIndicationString(const profilelevel_st
 }
 #endif
 
+#ifdef MEDIAINFO_MPEG4_YES
 //---------------------------------------------------------------------------
 extern const char* Mpeg4v_Profile_Level(int32u Profile_Level);
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Mpeg4_Descriptors_GraphicsProfileLevelIndication(int8u ID)
 {
     switch (ID)
@@ -392,6 +420,7 @@ static const char* Mpeg4_Descriptors_GraphicsProfileLevelIndication(int8u ID)
         default   : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //***************************************************************************
 // Constructor/Destructor
@@ -419,6 +448,7 @@ File_Mpeg4_Descriptors::File_Mpeg4_Descriptors()
 
     //Out
     Parser=NULL;
+    ObjectTypeId_StreamKind=Stream_Max;
     ES_ID=0x0000;
     SLConfig=NULL;
 
@@ -443,6 +473,7 @@ File_Mpeg4_Descriptors::File_Mpeg4_Descriptors()
         sgpd_prol=nullptr;
         sbgp=nullptr;
         sbgp_IsPresent=nullptr;
+        sbgp_roll_IsPresent=nullptr;
         sgpd_prol_roll_distance=nullptr;
     #endif
 }
@@ -675,8 +706,8 @@ void File_Mpeg4_Descriptors::Descriptor_04()
 {
     //Parsing
     int32u bufferSizeDB, MaxBitrate, AvgBitrate;
-    int8u  streamType;
-    Get_B1 (ObjectTypeId,                                       "objectTypeIndication"); Param_Info1(Mpeg4_Descriptors_ObjectTypeIndication(ObjectTypeId));
+    int8u  objectTypeIndication, streamType;
+    Get_B1 (objectTypeIndication,                               "objectTypeIndication"); Param_Info1(Mpeg4_Descriptors_ObjectTypeIndication(objectTypeIndication));
     BS_Begin();
     Get_S1 (6, streamType,                                      "streamType"); Param_Info1(Mpeg4_Descriptors_StreamType(streamType));
     Skip_SB(                                                    "upStream");
@@ -687,48 +718,61 @@ void File_Mpeg4_Descriptors::Descriptor_04()
     Get_B4 (AvgBitrate,                                         "avgBitrate");
 
     FILLING_BEGIN();
+        ObjectTypeId=objectTypeIndication; //Set with the parser creation, Descriptor_05 casts the parser depending on it
+        switch (ObjectTypeId)
+        {
+            case 0x20 :
+            case 0x21 :
+            case 0x23 :
+            case 0x33 :
+            case 0x60 :
+            case 0x61 :
+            case 0x62 :
+            case 0x63 :
+            case 0x64 :
+            case 0x65 :
+            case 0x6A :
+            case 0x6C :
+            case 0x6D :
+            case 0x6E :
+            case 0xA3 :
+            case 0xA4 :
+            case 0xB0 :
+            case 0xB1 :
+                        ObjectTypeId_StreamKind=Stream_Video; break;
+            case 0x40 :
+            case 0x66 :
+            case 0x67 :
+            case 0x68 :
+            case 0x69 :
+            case 0x6B :
+            case 0xA0 :
+            case 0xA1 :
+            case 0xA5 :
+            case 0xA6 :
+            case 0xA7 :
+            case 0xA8 :
+            case 0xA9 :
+            case 0xAA :
+            case 0xAB :
+            case 0xAC :
+            case 0xAD :
+            case 0xAE :
+            case 0xAF :
+            case 0xB2 :
+            case 0xB3 :
+            case 0xD1 :
+            case 0xD3 :
+            case 0xD4 :
+            case 0xE1 :
+                        ObjectTypeId_StreamKind=Stream_Audio; break;
+            case 0x08 :
+            case 0xE0 :
+                        ObjectTypeId_StreamKind=Stream_Text; break;
+            default: ;
+        }
         if (KindOfStream==Stream_Max)
-            switch (ObjectTypeId)
-            {
-                case 0x20 :
-                case 0x21 :
-                case 0x60 :
-                case 0x61 :
-                case 0x62 :
-                case 0x63 :
-                case 0x64 :
-                case 0x65 :
-                case 0x6A :
-                case 0x6C :
-                case 0x6D :
-                case 0x6E :
-                case 0xA3 :
-                case 0xA4 :
-                            KindOfStream=Stream_Video; break;
-                case 0x40 :
-                case 0x66 :
-                case 0x67 :
-                case 0x68 :
-                case 0x69 :
-                case 0x6B :
-                case 0xA0 :
-                case 0xA1 :
-                case 0xA5 :
-                case 0xA6 :
-                case 0xA9 :
-                case 0xAA :
-                case 0xAB :
-                case 0xAC :
-                case 0xD1 :
-                case 0xD3 :
-                case 0xD4 :
-                case 0xE1 :
-                            KindOfStream=Stream_Audio; break;
-                case 0x08 :
-                case 0xE0 :
-                            KindOfStream=Stream_Text; break;
-                default: ;
-            }
+            KindOfStream=ObjectTypeId_StreamKind;
         if (Count_Get(KindOfStream)==0)
             Stream_Prepare(KindOfStream);
         switch (ObjectTypeId)
@@ -743,6 +787,8 @@ void File_Mpeg4_Descriptors::Descriptor_04()
             case 0x20 : Fill(Stream_Video   , StreamPos_Last, Video_Format, "MPEG-4 Visual", Unlimited, true, true); break;
             case 0x21 : Fill(Stream_Video   , StreamPos_Last, Video_Format, "AVC", Unlimited, true, true); break;
             //case 0x22 Parameter Sets for AVC
+            case 0x23 : Fill(Stream_Video   , StreamPos_Last, Video_Format, "HEVC", Unlimited, true, true); break;
+            case 0x33 : Fill(Stream_Video   , StreamPos_Last, Video_Format, "VVC", Unlimited, true, true); break;
             case 0x40 : break; //MPEG-4 Audio (several formats are possible)
             case 0x60 : Fill(Stream_Video   , StreamPos_Last, Video_Format, "MPEG Video", Unlimited, true, true); Fill(Stream_Video, StreamPos_Last, Video_Format_Profile, "Simple" , Unlimited, true, true); Fill(Stream_Video, StreamPos_Last, Video_Format_Version, "Version 2", Unlimited, true, true); break; //MPEG-2V Simple
             case 0x61 : Fill(Stream_Video   , StreamPos_Last, Video_Format, "MPEG Video", Unlimited, true, true); Fill(Stream_Video, StreamPos_Last, Video_Format_Profile, "Main"   , Unlimited, true, true); Fill(Stream_Video, StreamPos_Last, Video_Format_Version, "Version 2", Unlimited, true, true); break; //MPEG-2V Main
@@ -758,7 +804,7 @@ void File_Mpeg4_Descriptors::Descriptor_04()
             case 0x6B : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "MPEG Audio", Unlimited, true, true); Fill(Stream_Audio, StreamPos_Last, Audio_Format_Version, "Version 1", Unlimited, true, true); break;
             case 0x6C : Fill(Stream_Video   , StreamPos_Last, Video_Format, "JPEG", Unlimited, true, true); break;
             case 0x6D : Fill(Stream_Video   , StreamPos_Last, Video_Format, "PNG", Unlimited, true, true); break;
-            case 0x6E : Fill(Stream_Video   , StreamPos_Last, Video_Format, "MPEG Video", Unlimited, true, true); break;
+            case 0x6E : Fill(Stream_Video   , StreamPos_Last, Video_Format, "JPEG 2000", Unlimited, true, true); break;
             case 0xA0 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "EVRC", Unlimited, true, true); Fill(Stream_Audio, StreamPos_Last, Audio_SamplingRate, 8000, 10, true); Fill(Stream_Audio, StreamPos_Last, Audio_Channel_s_, 1, 10, true); break;
             case 0xA1 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "SMV", Unlimited, true, true); Fill(Stream_Audio, StreamPos_Last, Audio_SamplingRate, 8000, 10, true); Fill(Stream_Audio, StreamPos_Last, Audio_Channel_s_, 1, 10, true);  break;
             case 0xA2 : Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Format), "3GPP2", Unlimited, true, true); break;
@@ -766,10 +812,19 @@ void File_Mpeg4_Descriptors::Descriptor_04()
             case 0xA4 : Fill(Stream_Video   , StreamPos_Last, Video_Format, "Dirac", Unlimited, true, true); break;
             case 0xA5 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "AC-3", Unlimited, true, true); break;
             case 0xA6 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "E-AC-3", Unlimited, true, true); break;
+            case 0xA7 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "DRA", Unlimited, true, true); break;
+            case 0xA8 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "G.719", Unlimited, true, true); break;
             case 0xA9 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "DTS", Unlimited, true, true); break;
             case 0xAA : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "DTS", Unlimited, true, true); Fill(Stream_Audio, StreamPos_Last, Audio_Format_Profile, "HRA", Unlimited, true, true); break; // DTS-HD High Resolution
             case 0xAB : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "DTS", Unlimited, true, true); Fill(Stream_Audio, StreamPos_Last, Audio_Format_Profile, "MA", Unlimited, true, true); break;  // DTS-HD Master Audio
             case 0xAC : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "DTS", Unlimited, true, true); Fill(Stream_Audio, StreamPos_Last, Audio_Format_Profile, "Express", Unlimited, true, true); break;  // DTS Express a.k.a. LBR
+            case 0xAD : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "Opus", Unlimited, true, true); break;
+            case 0xAE : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "AC-4", Unlimited, true, true); break;
+            case 0xAF : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "Auro-Cx", Unlimited, true, true); break;
+            case 0xB0 : Fill(Stream_Video   , StreamPos_Last, Video_Format, "RealVideo 11", Unlimited, true, true); break;
+            case 0xB1 : Fill(Stream_Video   , StreamPos_Last, Video_Format, "VP9", Unlimited, true, true); break;
+            case 0xB2 :
+            case 0xB3 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "DTS-UHD", Unlimited, true, true); break;
             case 0xD1 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "EVRC", Unlimited, true, true); Fill(Stream_Audio, StreamPos_Last, Audio_SamplingRate, 8000, 10, true); Fill(Stream_Audio, StreamPos_Last, Audio_Channel_s_, 1, 10, true);  break;
             case 0xD3 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "AC-3", Unlimited, true, true); break;
             case 0xD4 : Fill(Stream_Audio   , StreamPos_Last, Audio_Format, "DTS", Unlimited, true, true); break;
@@ -800,7 +855,7 @@ void File_Mpeg4_Descriptors::Descriptor_04()
             case 0x6B : Fill(Stream_Audio   , StreamPos_Last, Audio_Codec, "MPEG-1A", Unlimited, true, true); break;
             case 0x6C : Fill(Stream_Video   , StreamPos_Last, Video_Codec, "JPEG", Unlimited, true, true); break;
             case 0x6D : Fill(Stream_Video   , StreamPos_Last, Video_Codec, "PNG", Unlimited, true, true); break;
-            case 0x6E : Fill(Stream_Video   , StreamPos_Last, Video_Codec, "MPEG-4V", Unlimited, true, true); break;
+            case 0x6E : Fill(Stream_Video   , StreamPos_Last, Video_Codec, "JPEG 2000", Unlimited, true, true); break;
             case 0xA0 : Fill(Stream_Video   , StreamPos_Last, Video_Codec, "EVRC", Unlimited, true, true); break;
             case 0xA1 : Fill(Stream_Video   , StreamPos_Last, Video_Codec, "SMV", Unlimited, true, true); break;
             case 0xA2 : Fill(Stream_Video   , StreamPos_Last, Video_Codec, "MPEG-4V", Unlimited, true, true); break;
@@ -839,6 +894,8 @@ void File_Mpeg4_Descriptors::Descriptor_04()
                 Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_BitRate_Maximum), MaxBitrate);
             }
         }
+        else if (!AvgBitrate && MaxBitrate)
+            Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_BitRate_Maximum), MaxBitrate);
 
         //Creating parser
         delete Parser; Parser=NULL;
@@ -874,6 +931,7 @@ void File_Mpeg4_Descriptors::Descriptor_04()
                             ((File_Aac*)Parser)->Mode=File_Aac::Mode_AudioSpecificConfig;
                             ((File_Aac*)Parser)->FrameIsAlwaysComplete=true;
                             ((File_Aac*)Parser)->FromIamf=FromIamf;
+                            ((File_Aac*)Parser)->objectTypeIndication=ObjectTypeId;
                             #if MEDIAINFO_CONFORMANCE
                                 ((File_Aac*)Parser)->Immediate_FramePos=stss;
                                 ((File_Aac*)Parser)->Immediate_FramePos_IsPresent=stss_IsPresent;
@@ -883,6 +941,7 @@ void File_Mpeg4_Descriptors::Descriptor_04()
                                 ((File_Aac*)Parser)->roll_distance_Values=sgpd_prol;
                                 ((File_Aac*)Parser)->roll_distance_FramePos=sbgp;
                                 ((File_Aac*)Parser)->roll_distance_FramePos_IsPresent=sbgp_IsPresent;
+                                ((File_Aac*)Parser)->sbgp_roll_IsPresent=sbgp_roll_IsPresent;
                                 ((File_Aac*)Parser)->SamplingRate=SamplingRate;
                                 {
                                     auto const ES_ID_Info=ES_ID_Infos.find(TrackID!=(int32u)-1?TrackID:ES_ID);
@@ -924,11 +983,13 @@ void File_Mpeg4_Descriptors::Descriptor_04()
             case 0xA3 : //VC-1
                         #if defined(MEDIAINFO_VC1_YES)
                             Parser=new File_Vc1;
+                            ((File_Vc1*)Parser)->FrameIsAlwaysComplete=true;
                         #endif
                         break;
             case 0xA4 : //Dirac
                         #if defined(MEDIAINFO_DIRAC_YES)
                             Parser=new File_Dirac;
+                            ((File_Dirac*)Parser)->FrameIsAlwaysComplete=true;
                         #endif
                         break;
             case 0xA5 : //AC-3
@@ -991,6 +1052,7 @@ void File_Mpeg4_Descriptors::Descriptor_05()
                                         ((File_Aac*)Parser)->roll_distance_Values=sgpd_prol;
                                         ((File_Aac*)Parser)->roll_distance_FramePos=sbgp;
                                         ((File_Aac*)Parser)->roll_distance_FramePos_IsPresent=sbgp_IsPresent;
+                                        ((File_Aac*)Parser)->sbgp_roll_IsPresent=sbgp_roll_IsPresent;
                                         ((File_Aac*)Parser)->SamplingRate=SamplingRate;
                                     #endif
                                 #endif
@@ -1026,7 +1088,14 @@ void File_Mpeg4_Descriptors::Descriptor_05()
     }
 
     //Parsing
-    Open_Buffer_Continue(Parser);
+    switch (ObjectTypeId)
+    {
+        case 0x69 :
+        case 0x6B : //MPEG Audio, the DecoderSpecificInfo is not a part of the stream
+                    Descriptor_05_MpegAudio();
+                    break;
+        default   : Open_Buffer_Continue(Parser);
+    }
 
     //Demux
     #if MEDIAINFO_DEMUX
@@ -1068,6 +1137,80 @@ void File_Mpeg4_Descriptors::Descriptor_05()
 
     //Positionning
     Element_Offset=Element_Size;
+}
+
+//---------------------------------------------------------------------------
+// ISO/IEC 14496-3 9.D.2.2, informative: an MPEG Audio frame header representative of the stream and an upper bound of main_data_begin
+void File_Mpeg4_Descriptors::Descriptor_05_MpegAudio()
+{
+    #if defined(MEDIAINFO_MPEGA_YES)
+    //Parsing
+    int32u header;
+    int16u syncword, main_data_begin_Max=0;
+    int8u  ID, layer, sampling_frequency;
+    bool   main_data_begin_Max_IsPresent=Element_Size>=6;
+    Peek_B4(header);
+    Element_Begin1("header");
+    BS_Begin();
+    Get_S2 (11, syncword,                                       "syncword");
+    Get_S1 ( 2, ID,                                             "ID"); Param_Info1(Mpega_Format_Profile_Version[ID]);
+    Get_S1 ( 2, layer,                                          "layer"); Param_Info1(Mpega_Format_Profile_Layer[layer]);
+    Skip_SB(                                                    "protection_bit");
+    Skip_S1( 4,                                                 "bitrate_index");
+    Get_S1 ( 2, sampling_frequency,                             "sampling_frequency");
+    Skip_SB(                                                    "padding_bit");
+    Skip_SB(                                                    "private_bit");
+    Skip_S1( 2,                                                 "mode");
+    Skip_S1( 2,                                                 "mode_extension");
+    Skip_SB(                                                    "copyright");
+    Skip_SB(                                                    "original_home");
+    Skip_S1( 2,                                                 "emphasis");
+    Element_End0();
+    if (main_data_begin_Max_IsPresent)
+    {
+        Get_S2 ( 9, main_data_begin_Max,                        "main_data_begin maximum");
+        Skip_S1( 7,                                             "reserved");
+    }
+    BS_End();
+    if (Element_Offset<Element_Size)
+        Skip_XX(Element_Size-Element_Offset,                    "Unknown");
+
+    FILLING_BEGIN();
+        const bool IsValid=syncword==0x7FF && ID!=1 && layer && sampling_frequency!=3;
+        if (IsValid)
+        {
+            Fill(Stream_Audio, StreamPos_Last, Audio_Format_Version, Mpega_Format_Profile_Version[ID], Unlimited, true, true);
+            Fill(Stream_Audio, StreamPos_Last, Audio_Format_Profile, Mpega_Format_Profile_Layer[layer], Unlimited, true, true);
+        }
+
+        #if MEDIAINFO_CONFORMANCE
+            if (!IsValid)
+                Fill_Conformance(conformance::Mpega_DecoderSpecificInfo_Malformed);
+            else
+            {
+                if (ID!=3 && (ObjectTypeId==0x6B || ID!=2)) //ISO/IEC 13818-3 (0x69) has also streams with the ISO/IEC 11172-3 ID (e.g. with the multichannel extension)
+                {
+                    string Expected=string("3 (")+Mpega_Format_Profile_Version[3]+')';
+                    if (ObjectTypeId!=0x6B)
+                        Expected.insert(0, string("2 (")+Mpega_Format_Profile_Version[2]+") or ");
+                    Fill_Conformance(conformance::Mpega_objectTypeIndication_NotPermittedID, {{"objectTypeIndication", ObjectTypeId}, {"actual", to_string(ID)+" ("+Mpega_Format_Profile_Version[ID]+')'}, {"expected", Expected}});
+                }
+            }
+            if (!main_data_begin_Max_IsPresent)
+                Fill_Conformance(conformance::Mpega_DecoderSpecificInfo_main_data_begin_Missing);
+            else if (layer!=1 && main_data_begin_Max)
+                Fill_Conformance(conformance::Mpega_DecoderSpecificInfo_main_data_begin_NotPermitted, {{"actual", main_data_begin_Max}});
+            if (IsValid)
+            {
+                ((File_Mpega*)Parser)->DecoderSpecificInfo_Header=header;
+                if (main_data_begin_Max_IsPresent && layer==1)
+                    ((File_Mpega*)Parser)->DecoderSpecificInfo_main_data_begin_Max=main_data_begin_Max;
+            }
+        #endif
+    FILLING_END();
+    #else
+    Skip_XX(Element_Size,                                       "Data");
+    #endif
 }
 
 //---------------------------------------------------------------------------
@@ -1234,6 +1377,7 @@ void File_Mpeg4_Descriptors::Descriptor_11()
 {
     Descriptor_01();
 }
+#endif //MEDIAINFO_MPEG4_YES
 
 //***************************************************************************
 // C++
@@ -1241,4 +1385,4 @@ void File_Mpeg4_Descriptors::Descriptor_11()
 
 } //NameSpace
 
-#endif //MEDIAINFO_MPEG4_YES
+#endif //defined(MEDIAINFO_MPEG4_YES) || defined(MEDIAINFO_AAC_YES) || MEDIAINFO_CONFORMANCE

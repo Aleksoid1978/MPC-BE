@@ -91,7 +91,6 @@ namespace MediaInfoLib
 
 namespace Elements
 {
-    const int32u fLaC=0x664C6143;
 
     //http://wiki.xiph.org/index.php/MIMETypesCodecs
     OGG_ID(CELT,     43454C54, 20202020, 8)
@@ -102,7 +101,7 @@ namespace Elements
     OGG_ID(kate,     806B6174, 65000000, 8)
     OGG_ID(kateTags, 6B617465, 00000000, 8)
     OGG_ID(KW_DIRAC, 4B572D44, 49524143, 8)
-    OGG_ID(OggMIDI,  4D67674D, 49444900, 8)
+    OGG_ID(OggMIDI,  4F67674D, 49444900, 8)
     OGG_ID(MNG,      8A4D4E47, 0D0A1A0A, 8)
     OGG_ID(OpusHead, 4F707573, 48656164, 8)
     OGG_ID(OpusTags, 4F707573, 54616773, 8)
@@ -140,6 +139,7 @@ File_Ogg_SubElement::File_Ogg_SubElement()
 
     //Temp
     Parser=NULL;
+    Parser_IsFlac=false;
     OldSize=0;
     Identified=false;
     WithType=true;
@@ -186,6 +186,7 @@ void File_Ogg_SubElement::Streams_Fill()
     }
     Merge(*Parser, Stream_Text,     0, 0);
     Merge(*Parser, Stream_Image,    0, 0);
+    Streams_Merge_Tags();
 }
 
 //---------------------------------------------------------------------------
@@ -219,6 +220,17 @@ void File_Ogg_SubElement::Streams_Finish()
     }
     Merge(*Parser, Stream_Text,     0, 0);
     Merge(*Parser, Stream_Image,    0, 0);
+    Streams_Merge_Tags();
+}
+
+//---------------------------------------------------------------------------
+void File_Ogg_SubElement::Streams_Merge_Tags()
+{
+    //Tags in the stream (the general stream of the parser has also the format, size... of the stream)
+    #if defined(MEDIAINFO_FLAC_YES)
+        if (Parser_IsFlac && ((File_Flac*)Parser)->VorbisComment_Parser)
+            Merge(*((File_Flac*)Parser)->VorbisComment_Parser, Stream_General, 0, 0, false);
+    #endif
 }
 
 //***************************************************************************
@@ -449,6 +461,7 @@ void File_Ogg_SubElement::Identification_BBCD()
         StreamKind_Last=Stream_Video;
         Parser=new File_Dirac;
         ((File_Dirac*)Parser)->Ignore_End_of_Sequence=true;
+        ((File_Dirac*)Parser)->FrameIsAlwaysComplete=true;
     #else
         Stream_Prepare(Stream_Video);
         Fill(Stream_Video, 0, Video_Format, "Dirac");
@@ -463,6 +476,7 @@ void File_Ogg_SubElement::Identification_FLAC()
     #if defined(MEDIAINFO_FLAC_YES)
         StreamKind_Last=Stream_Audio;
         Parser=new File_Flac;
+        Parser_IsFlac=true;
         ((File_Flac*)Parser)->VorbisHeader=true;
     #else
         Stream_Prepare(Stream_Audio);
@@ -746,6 +760,7 @@ void File_Ogg_SubElement::Identification_fLaC()
 {
     #if defined(MEDIAINFO_FLAC_YES)
         Parser=new File_Flac;
+        Parser_IsFlac=true;
         StreamKind_Last=Stream_Audio;
     #endif
     Stream_Prepare(Stream_Audio);
@@ -870,7 +885,7 @@ void File_Ogg_SubElement::Comment()
         Stream_Prepare(Stream_Image);
         Merge(Vorbis, Stream_Image, i, StreamPos_Last);
         string MuxingMode = "Vorbis Comment";
-        const auto& MuxingMode2 = Retrieve_Const(Stream_Image, StreamPos_Last, Image_MuxingMode).To_UTF8();
+        const auto& MuxingMode2 = Retrieve(Stream_Image, StreamPos_Last, Image_MuxingMode).To_UTF8();
         if (!MuxingMode2.empty()) {
             MuxingMode += " / ";
             MuxingMode += MuxingMode2;
@@ -898,6 +913,14 @@ void File_Ogg_SubElement::Default()
     {
         if (!WithType)
             Comment(); //In case of comments
+        #if defined(MEDIAINFO_FLAC_YES)
+            if (Parser_IsFlac)
+            {
+                //Tags of the Vorbis comment block where they are for a Vorbis comment of the Ogg stream
+                ((File_Flac*)Parser)->VorbisComment_StreamKind_Multiple=MultipleStreams?Stream_Audio:Stream_General;
+                ((File_Flac*)Parser)->VorbisComment_StreamKind_Common=InAnotherContainer?Stream_Audio:Stream_General;
+            }
+        #endif
         Open_Buffer_Continue(Parser);
         if (Identified && Parser->Status[IsFilled])
             Finish("OggSubElement");

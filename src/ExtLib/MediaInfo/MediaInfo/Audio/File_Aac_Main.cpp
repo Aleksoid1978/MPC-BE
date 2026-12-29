@@ -17,7 +17,7 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#if defined(MEDIAINFO_AAC_YES)
+#if defined(MEDIAINFO_AAC_YES) || defined(MEDIAINFO_MPEGH3DA_YES)
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
@@ -50,11 +50,13 @@ extern const int32u Aac_sampling_frequency[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Aac_Adts_ID[]=
 {
     "MPEG-4",
     "MPEG-2",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Aac_Format(int8u ID)
@@ -165,6 +167,28 @@ const char* Aac_audioObjectType(int8u audioObjectType)
     }
 }
 
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //defined(MEDIAINFO_AAC_YES) || defined(MEDIAINFO_MPEGH3DA_YES)
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+// Channels, also used by MPEG-H 3D Audio, MPEG-4, MMT and the MPEG-PS/MPEG-TS descriptors
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_AAC_YES) || defined(MEDIAINFO_MPEGH3DA_YES) || defined(MEDIAINFO_MMT_YES) || defined(MEDIAINFO_MPEG4_YES) || defined(MEDIAINFO_MPEGPS_YES) || defined(MEDIAINFO_MPEGTS_YES)
+//---------------------------------------------------------------------------
+
+//---------------------------------------------------------------------------
+#include "MediaInfo/Audio/File_Aac.h"
+using namespace std;
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
 //---------------------------------------------------------------------------
 extern const int8u Aac_Channels[Aac_Channels_Size]=
 {
@@ -219,14 +243,14 @@ static const char* Aac_ChannelConfiguration[Aac_Channels_Size]=
     "Front: L C R, Back: C",
     "Front: L C R, Side: L R",
     "Front: L C R, Side: L R, LFE",
-    "Front: L C R, Side: L R, Back: L R, LFE",
+    "Front: L C R, Side: L R, Wide: L R, LFE",
     //AudioSpecificConfig
     "Dual mono",
     "Front: L R, Back: C",
-    "Front: L C R, Back: L R",
-    "Front: L C R, Back: L C R, LFE",
-    "Front: L C R, Back: L L R R, LFE",
-    "",
+    "Front: L R, Side: L R",
+    "Front: L C R, Side: L R, Back: C, LFE",
+    "Front: L C R, Side: L R, Back: L R, LFE",
+    "Front: L C R, Side: L R, Wide: L R, Back: L C R, High: L C R, TopCtrSrrd, HiSide: L R, HiRear: L C R, LowFront: L C R, LFE, LFE2",
     //MPEG-H 3D Audio
     "",
     "",
@@ -258,10 +282,10 @@ static const char* Aac_ChannelConfiguration2[Aac_Channels_Size]=
     //AudioSpecificConfig
     "1+1",
     "2/0/1",
-    "3/2/0",
+    "2/2/0",
     "3/2/1.1",
     "3/2/2.1",
-    "",
+    "3/4/3.2.9.3",
     //MPEG-H 3D Audio
     "",
     "",
@@ -435,7 +459,7 @@ extern string Aac_ChannelLayout_GetString(const vector<Aac_OutputChannel>& Outpu
 
 //---------------------------------------------------------------------------
 extern const int8u Aac_ChannelMode_Max=4; // 0=Middle, 1=LFE, 2=Upper, 3=Bottom
-extern const char Aac_ChannelMode[Aac_OutputChannelPosition_Size]=
+extern const int8u Aac_ChannelMode[Aac_OutputChannelPosition_Size]=
 {
     //USAC
     0,
@@ -546,6 +570,23 @@ extern string Aac_ChannelMode_GetString(const vector<Aac_OutputChannel>& OutputC
     return Aac_ChannelMode_GetString(&*OutputChannels.begin(), OutputChannels.size());
 }
 
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //...
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_AAC_YES) || defined(MEDIAINFO_MPEGH3DA_YES)
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
 //---------------------------------------------------------------------------
 int8u Aac_AudioSpecificConfig_sampling_frequency_index(const int64s sampling_frequency, bool usac=false)
 {
@@ -565,11 +606,29 @@ int8u Aac_AudioSpecificConfig_sampling_frequency_index(const int64s sampling_fre
     return 11;
 }
 
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //defined(MEDIAINFO_AAC_YES) || defined(MEDIAINFO_MPEGH3DA_YES)
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_AAC_YES)
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
 //---------------------------------------------------------------------------
 void File_Aac::AudioSpecificConfig (size_t End)
 {
     //Parsing
     bool    sbrData=false, sbrPresentFlag=false, psData=false, psPresentFlag=false;
+    size_t  Start=Data_BS_Remain();
     Element_Begin1("AudioSpecificConfig");
     GetAudioObjectType(audioObjectType,                         "audioObjectType");
     Infos["CodecID"].From_Number(audioObjectType);
@@ -587,7 +646,7 @@ void File_Aac::AudioSpecificConfig (size_t End)
         Frequency_b=0;
     #if MEDIAINFO_CONFORMANCE
         if (ConformanceFlags && SamplingRate && Frequency_b!=SamplingRate) //TODO: handling of AAC implicit SBR
-            Fill_Conformance("Crosscheck AudioSampleEntry samplerate", ("MP4 AudioSampleEntry samplerate " + to_string(SamplingRate) + " does not match MP4 AudioSpecificConfig samplingFrequency " + to_string(Frequency_b)).c_str());
+            Fill_Conformance(conformance::Aac_AudioSampleEntrySamplerate_MismatchSamplingFrequency, {{"actual", SamplingRate}, {"expected", Frequency_b}});
     #endif
     Get_S1 (4, channelConfiguration,                            "channelConfiguration"); Param_Info1(Aac_ChannelConfiguration[channelConfiguration]);
     if (audioObjectType==5 || audioObjectType==29)
@@ -600,7 +659,7 @@ void File_Aac::AudioSpecificConfig (size_t End)
         if (extension_sampling_frequency_index==0xF)
         {
             Get_S3 (24, extension_sampling_frequency,           "extensionSamplingFrequency");
-            sampling_frequency_index=Aac_AudioSpecificConfig_sampling_frequency_index(extension_sampling_frequency);
+            extension_sampling_frequency_index=Aac_AudioSpecificConfig_sampling_frequency_index(extension_sampling_frequency);
         }
         else
             extension_sampling_frequency=Aac_sampling_frequency[extension_sampling_frequency_index];
@@ -625,7 +684,7 @@ void File_Aac::AudioSpecificConfig (size_t End)
         case 21:
         case 22:
         case 23:
-            GASpecificConfig();
+            GASpecificConfig(Start);
             break;
         case 8:
             CelpSpecificConfig();
@@ -669,11 +728,11 @@ void File_Aac::AudioSpecificConfig (size_t End)
             break;
         case 36:
             Skip_S1(5,                                          "fillBits");
-            ALSSpecificConfig();
+            ALSSpecificConfig(Start, End);
             break;
         case 37:
         case 38:
-            SLSSpecificConfig();
+            SLSSpecificConfig(Start);
             break;
         case 39:
             ELDSpecificConfig();
@@ -730,9 +789,10 @@ void File_Aac::AudioSpecificConfig (size_t End)
     if (extensionAudioObjectType!=5 && End!=(size_t)-1 && Data_BS_Remain()>=End+16)
     {
         int16u syncExtensionType;
-        Get_S2(11,syncExtensionType,                            "syncExtensionType");
+        Peek_S2(11,syncExtensionType);
         if (syncExtensionType == 0x2b7)
         {
+            Skip_S2(11,                                         "syncExtensionType");
             sbrData=true;
             GetAudioObjectType(extensionAudioObjectType,        "extensionAudioObjectType");
             if (extensionAudioObjectType==5 )
@@ -781,10 +841,11 @@ void File_Aac::AudioSpecificConfig (size_t End)
     Element_End0();
     if (Data_BS_Remain()>End)
     {
-        int8u LastByte=0xFF;
-        if (Data_BS_Remain()-End<8)
-            Peek_S1((int8u)(Data_BS_Remain()-End), LastByte);
-        Skip_BS(Data_BS_Remain()-End,                           LastByte?"Unknown":"Padding");
+        size_t Remain=Data_BS_Remain()-End;
+        int64u Value=1;
+        if (Remain<=64)
+            Peek_S8((int8u)Remain, Value);
+        Skip_BS(Remain,                                         Value?"Unknown":"Padding");
     }
 
     //FILLING_BEGIN();
@@ -802,7 +863,7 @@ void File_Aac::AudioSpecificConfig (size_t End)
 //---------------------------------------------------------------------------
 void File_Aac::AudioSpecificConfig_OutOfBand (int64s sampling_frequency_, int8u audioObjectType_, bool sbrData, bool psData, bool sbrPresentFlag, bool psPresentFlag)
 {
-    if (!Frequency_b && sampling_frequency_) //Only if not yet set
+    if (!Frequency_b && sampling_frequency_>0 && sampling_frequency_<=0xFFFFFF) //Only if not yet set and if valid (samplingFrequency of AudioSpecificConfig is 24-bit)
     {
         Frequency_b=sampling_frequency_;
         sampling_frequency_index=Aac_AudioSpecificConfig_sampling_frequency_index((int32u)Frequency_b);
@@ -857,7 +918,7 @@ void File_Aac::AudioSpecificConfig_OutOfBand (int64s sampling_frequency_, int8u 
 
     if (sbrPresentFlag || !Infos["Format_Settings_SBR"].empty())
     {
-        Infos["Format_Profile"]=__T("HE-AAC");
+        Infos["Format_Profile"]=Format_Profile_Sbr(false, false);
         int32u SamplingRate=(extension_sampling_frequency_index==(int8u)-1)?(((int32u)Frequency_b)*2):extension_sampling_frequency;
         if (SamplingRate)
         {
@@ -865,7 +926,7 @@ void File_Aac::AudioSpecificConfig_OutOfBand (int64s sampling_frequency_, int8u 
             Infos["SamplingRate"].From_Number(SamplingRate, 10);
             if (MediaInfoLib::Config.LegacyStreamDisplay_Get())
             {
-                Infos["Format_Profile"]+=__T(" / LC");
+                Infos["Format_Profile"]=Format_Profile_Sbr(false, true);
                 Infos["SamplingRate"]+=__T(" / ")+SamplingRate_Previous;
             }
         }
@@ -885,6 +946,9 @@ void File_Aac::AudioSpecificConfig_OutOfBand (int64s sampling_frequency_, int8u 
 //---------------------------------------------------------------------------
 void File_Aac::GetAudioObjectType(int8u &ObjectType, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Element_Begin1(Name);
     Get_S1(5, ObjectType,                                       "audioObjectType");
     if (ObjectType==31)
@@ -904,6 +968,7 @@ void File_Aac::GetAudioObjectType(int8u &ObjectType, const char* Name)
 void File_Aac::AudioMuxElement()
 {
     Element_Begin1("AudioMuxElement");
+    AudioMuxElement_FrameCount=1; //Default if the content is not parsed
     if (muxConfigPresent)
     {
         bool useSameStreamMux;
@@ -911,14 +976,21 @@ void File_Aac::AudioMuxElement()
         if (!useSameStreamMux)
             StreamMuxConfig();
     }
-    if (sampling_frequency_index==(int8u)-1) //No previous config
+    if (sampling_frequency_index==(int8u)-1 || !streamCnt) //No previous config, an AudioSpecificConfig from the container is not a StreamMuxConfig
     {
         CanFill=false;
         Skip_BS(Data_BS_Remain(),                               "(Waiting for configuration)");
         return;
     }
+    if (StreamMuxConfig_IsUnknown) //The fields after an unknown part of the configuration are unknown
+    {
+        Skip_BS(Data_BS_Remain(),                               "(Unknown)");
+        Element_End0();
+        return;
+    }
     if (audioMuxVersionA==0)
     {
+        AudioMuxElement_FrameCount=0;
         for (int8u i=0; i<=numSubFrames; i++)
         {
             if (!PayloadLengthInfo())
@@ -957,12 +1029,7 @@ void File_Aac::StreamMuxConfig()
     if (!audioMuxVersionA)
     {
         if (audioMuxVersion==1)
-        {
-            Element_Begin1("(not implemented)");
-            Skip_BS(Data_BS_Remain(),                               "(not implemented)");
-            Element_End0();
-            //taraBufferFullness=LatmGetValue();
-        }
+            LatmSkipValue("taraBufferFullness");
 
         streamCnt=0;
         bool useSameConfig;
@@ -971,10 +1038,11 @@ void File_Aac::StreamMuxConfig()
         Get_S1 (6, numSubFrames,                                "numSubFrames");
         Get_S1 (4, numProgram,                                  "numProgram");
 
-        for (int8u prog=0; prog<=numProgram; prog++)
+        StreamMuxConfig_IsUnknown=false;
+        for (int8u prog=0; prog<=numProgram && !StreamMuxConfig_IsUnknown; prog++)
         {
             Get_S1(3,numLayer[prog],                            "numLayer");
-            for (int8u lay=0; lay<=numLayer[prog]; lay++)
+            for (int8u lay=0; lay<=numLayer[prog] && !StreamMuxConfig_IsUnknown; lay++)
             {
                 progSIndx[streamCnt]=prog;
                 laySIndx[streamCnt]=lay;
@@ -990,28 +1058,28 @@ void File_Aac::StreamMuxConfig()
                         AudioSpecificConfig();
                     else
                     {
-                        int ascLen=LatmGetValue();
+                        size_t ascLen=LatmGetValue("ascLen");
+                        if (ascLen>Data_BS_Remain())
+                        {
+                            Trusted_IsNot("ascLen is too large");
+                            StreamMuxConfig_IsUnknown=true; //The configuration is not complete
+                            Element_End0();
+                            return;
+                        }
                         AudioSpecificConfig(Data_BS_Remain()-ascLen);
                     }
                 }
+                audioObjectTypes[streamID[prog][lay]]=audioObjectType;
 
                 Get_S1(3,frameLengthType[streamID[prog][lay]],  "frameLengthType[streamID[prog][lay]]");
                 switch(frameLengthType[streamID[prog][lay]])
                 {
                     case 0 :
                             Skip_S1(8,                          "latmBufferFullness[streamID[prog][lay]]");
-                            if(!allStreamsSameTimeFraming)
-                            {
-                                Element_Begin1("(not implemented)");
-                                Skip_BS(Data_BS_Remain(),       "(not implemented)");
-                                Element_End0();
-                            }
-                            //~ if ((!allStreamsSameTimeFraming) &&
-                            //~ (AudioObjectType[lay] == 6 || AudioObjectType[lay] == 20) &&
-                            //~ (AudioObjectType[lay-1] == 8 || AudioObjectType[lay-1] == 24))
-                            //~ {
-                                //~ Skip_S1(6,                          "coreFrameOffset");
-                            //~ }
+                            if (!allStreamsSameTimeFraming && lay
+                             && (audioObjectTypes[streamID[prog][lay]]==6 || audioObjectTypes[streamID[prog][lay]]==20) //AAC scalable
+                             && (audioObjectTypes[streamID[prog][lay-1]]==8 || audioObjectTypes[streamID[prog][lay-1]]==24)) //CELP
+                                Skip_S1(6,                      "coreFrameOffset");
                             break;
                     case 1 :
                             Get_S2(9,frameLength[streamID[prog][lay]],"frameLength[streamID[prog][lay]]");
@@ -1026,18 +1094,26 @@ void File_Aac::StreamMuxConfig()
                             Skip_S1(1,                          "HVXCframeLengthTableIndex[streamID[prog][lay]]");
                             break;
                     default :
-                            Element_Begin1("(not implemented)");
-                            Skip_BS(Data_BS_Remain(),       "(not implemented)");
-                            Element_End0();
+                            Fill_Conformance(conformance::Aac_frameLengthType_Reserved, {{"frameLengthType", frameLengthType[streamID[prog][lay]]}});
+                            Skip_BS(Data_BS_Remain(),           "(Unknown)");
+                            StreamMuxConfig_IsUnknown=true; //The next fields depend on this value
                 }
             }
+        }
+        if (StreamMuxConfig_IsUnknown)
+        {
+            Element_End0();
+            FILLING_BEGIN();
+                CanFill=true;
+            FILLING_END();
+            return;
         }
         bool otherDataPresent, crcCheckPresent;
         Get_SB (otherDataPresent,                               "otherDataPresent");
         if (otherDataPresent)
         {
             if (audioMuxVersion==1)
-                otherDataLenBits=LatmGetValue();
+                otherDataLenBits=LatmGetValue("otherDataLenBits");
             else
             {
                 otherDataLenBits=0;
@@ -1073,9 +1149,12 @@ void File_Aac::StreamMuxConfig()
 }
 
 //---------------------------------------------------------------------------
-int32u File_Aac::LatmGetValue()
+int32u File_Aac::LatmGetValue(const char* Name)
 {
-    Element_Begin1("LatmGetValue");
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
+    Element_Begin1(Name);
     int8u valueTmp, bytesForValue;
     Get_S1(2, bytesForValue,                                    "bytesForValue");
     int32u value=0;
@@ -1085,8 +1164,15 @@ int32u File_Aac::LatmGetValue()
         Get_S1(8, valueTmp,                                     "valueTmp");
         value+=valueTmp;
     }
+    Element_Info1(value);
     Element_End0();
     return value;
+}
+
+//---------------------------------------------------------------------------
+void File_Aac::LatmSkipValue(const char* Name)
+{
+    (void)LatmGetValue(Name);
 }
 
 //---------------------------------------------------------------------------
@@ -1129,8 +1215,8 @@ bool File_Aac::PayloadLengthInfo()
             Get_S1(4,streamIndx,                                "streamIndx");
             if (streamIndx>=streamCnt)
             {
-                Trusted_IsNot("Invalid stream index");
-                Skip_BS(Data_BS_Remain(),                       "Invalid data");
+                Fill_Conformance(conformance::Aac_streamIndx_MoreThanStreamCount, {{"actual", streamIndx}, {"expected", streamCnt}});
+                Skip_BS(Data_BS_Remain(),                       "(Invalid stream index)");
                 Element_End0();
                 return false;
             }
@@ -1145,7 +1231,7 @@ bool File_Aac::PayloadLengthInfo()
                     MuxSlotLengthBytes[streamID[prog][lay]]+=tmp;
                 }
                 while(tmp==255);
-                Skip_SB(                                        "AuEndFlag[streamID[prog][lay]]");
+                Get_SB (AuEndFlag[streamID[prog][lay]],         "AuEndFlag[streamID[prog][lay]]");
             }
             else if (frameLengthType[streamID[prog][lay]]==3
                   || frameLengthType[streamID[prog][lay]]==5
@@ -1171,14 +1257,7 @@ void File_Aac::PayloadMux()
                 switch(frameLengthType[streamID[prog][lay]])
                 {
                     case 0 :
-                            if (CA_system_ID_MustSkipSlices)
-                            {
-                                //Encryption management
-                                Skip_BS(8*MuxSlotLengthBytes[streamID[prog][lay]], "Encrypted payload[streamID[prog][lay]]");
-                                Frame_Count_Valid=0;
-                            }
-                            else
-                                payload(Data_BS_Remain()-8*MuxSlotLengthBytes[streamID[prog][lay]]);
+                            PayloadMux_Payload(streamID[prog][lay], true);
                             break;
                     case 1 :
                             Skip_BS(8 * (frameLength[streamID[prog][lay]] + 20),"payload[streamID[prog][lay]]");
@@ -1189,28 +1268,70 @@ void File_Aac::PayloadMux()
                             Element_End0();
                 }
             }
+        AudioMuxElement_FrameCount++; //An access unit of each stream
     }
     else
     {
         for (int8u chunkCnt=0; chunkCnt<=numChunk; chunkCnt++)
         {
-            int8u prog=progCIndx[chunkCnt];
-            int8u lay=layCIndx[chunkCnt];
-            switch(frameLengthType[streamID[prog][lay]])
+            int8u Stream=streamID[progCIndx[chunkCnt]][layCIndx[chunkCnt]];
+            bool AuEnd=true;
+            switch(frameLengthType[Stream])
             {
                 case 0 :
-                        payload(); //Skip_BS(MuxSlotLengthBytes[streamID[prog][lay]], "payload[streamID[prog][lay]]");
+                        {
+                        AuEnd=AuEndFlag[Stream];
+                        bool IsWholeAccessUnit=!AuContinued[Stream] && AuEnd; //An access unit split in several chunks is not parsed
+                        AuContinued[Stream]=!AuEnd;
+                        PayloadMux_Payload(Stream, IsWholeAccessUnit);
+                        }
                         break;
                 case 1 :
-                        Skip_BS(8*(frameLength[streamID[prog][lay]]+20), "payload[streamID[prog][lay]]");
+                        Skip_BS(8*(frameLength[Stream]+20),     "payload[streamID[prog][lay]]");
                         break;
                 default:
-                        Element_Begin1("not implemented");
+                        Element_Begin1("(not implemented)");
+                        Skip_BS(Data_BS_Remain(),               "(not implemented)");
                         Element_End0();
             }
+            if (!Stream && AuEnd)
+                AudioMuxElement_FrameCount++; //An access unit of the first stream
         }
     }
     Element_End0();
+}
+
+//---------------------------------------------------------------------------
+void File_Aac::PayloadMux_Payload(int8u Stream, bool Parse)
+{
+    size_t Size=8*(size_t)MuxSlotLengthBytes[Stream];
+    if (Size>Data_BS_Remain())
+    {
+        if (Frame_IsCut) //The AudioMuxElement is cut by the end of the file, the frame is counted
+        {
+            Skip_BS(Data_BS_Remain(),                           "payload[streamID[prog][lay]] (cut)");
+            return;
+        }
+        Trusted_IsNot("MuxSlotLengthBytes is too big");
+        Skip_BS(Data_BS_Remain(),                               "(Problem)");
+        return;
+    }
+    size_t End=Data_BS_Remain()-Size;
+    if (CA_system_ID_MustSkipSlices)
+    {
+        //Encryption management
+        Skip_BS(Size,                                           "Encrypted payload[streamID[prog][lay]]");
+        Frame_Count_Valid=0;
+    }
+    else if (Parse)
+        payload(End);
+    else
+        Skip_BS(Size,                                           "payload[streamID[prog][lay]] (part of an access unit)");
+    if (Data_BS_Remain()>End)
+    {
+        size_t BitsRemaining=Data_BS_Remain()-End;
+        Skip_BS(BitsRemaining,                                  BitsRemaining<8?"Padding":"Unknown");
+    }
 }
 
 //***************************************************************************
@@ -1303,6 +1424,7 @@ void File_Aac::adif_header()
     bool   bitstream_type;
     Skip_C4(                                                    "adif_id");
     BS_Begin();
+    size_t Start=Data_BS_Remain();
     TEST_SB_SKIP(                                               "copyright_id_present");
         Skip_S4(32,                                             "copyright_id");
         Skip_S4(32,                                             "copyright_id");
@@ -1313,10 +1435,12 @@ void File_Aac::adif_header()
     Get_SB (    bitstream_type,                                 "bitstream_type"); Param_Info1(bitstream_type?"VBR":"CBR");
     Get_S3 (23, bitrate,                                        "bitrate");
     Get_S1 ( 4, num_program_config_elements,                    "num_program_config_elements");
-    if (!bitstream_type)
-        Skip_S3(20,                                             "adif_buffer_fullness");
     for (int8u Pos=0; Pos<num_program_config_elements+1; Pos++)
-        program_config_element();
+    {
+        if (!bitstream_type)
+            Skip_S3(20,                                         "adif_buffer_fullness");
+        program_config_element(Start);
+    }
     BS_End();
 
     FILLING_BEGIN();
@@ -1368,12 +1492,14 @@ void File_Aac::adts_frame()
     }
     else
     {
-        Element_Begin1("adts_header_error_check");
-            if (!protection_absent)
+        if (!protection_absent)
+        {
+            Element_Begin1("adts_header_error_check");
                 for (int i=1; i<=num_raw_data_blocks; i++)
                     Skip_S2(16,                                 "raw_data_block_position(i)");
-            Skip_S2(16,                                         "crc_check");
-        Element_End0();
+                Skip_S2(16,                                     "crc_check");
+            Element_End0();
+        }
 
         for(int i=0; i<=num_raw_data_blocks; i++)
         {

@@ -41,6 +41,7 @@ namespace MediaInfoLib
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Scte20_field_number (int8u field_number)
 {
     switch (field_number)
@@ -52,6 +53,7 @@ static const char* Scte20_field_number (int8u field_number)
         default : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //***************************************************************************
 // Constructor/Destructor
@@ -125,7 +127,7 @@ void File_Scte20::Streams_Update_PerStream(size_t Pos)
         if (!LawRating.empty())
             Fill(Stream_General, 0, General_LawRating, LawRating, true);
         Ztring Title=Streams[Pos]->Parser->Retrieve(Stream_General, 0, General_Title);
-        if (!Title.empty() && Retrieve(Stream_General, 0, General_Title).empty())
+        if (!Title.empty() && Retrieve_IsEmpty(Stream_General, 0, General_Title))
             Fill(Stream_General, 0, General_Title, Title);
     }
 }

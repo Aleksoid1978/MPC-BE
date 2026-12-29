@@ -29,6 +29,24 @@ namespace MediaInfoLib
 class File_Exr : public File__Analyze
 {
 public :
+    //In
+    stream_t            StreamKind=Stream_Image; //Kind of the stream if parsed in a container
+
+    //Out
+    #if MEDIAINFO_CONFORMANCE
+    struct header_attribute
+    {
+        std::string     Name;
+        std::string     Type;
+        std::string     Value;
+    };
+    std::vector<header_attribute> Header_Attributes; //Attributes of the header of the first image, in their order
+    int32u              Header_Version=0; //Version field of the first image
+    bool                Header_IsComplete=false; //The null byte at the end of the header of the first image is parsed
+    conformance::id     Header_Error=conformance::None; //Why the header is not parsed until its end, if known
+    conformance::args   Header_Error_Args;
+    #endif //MEDIAINFO_CONFORMANCE
+
     //Constructor/Destructor
     File_Exr();
 
@@ -74,6 +92,9 @@ private :
     size_t              type_End;
     int64u              ImageData_End;
     bool                LongName;
+    bool                ImageData_IsParsed=false; //In a container, the next element is the file header of the next image
+    int64u              DataWindow_Width=0; //Size of the stored image
+    int64u              DataWindow_Height=0;
 };
 
 } //NameSpace

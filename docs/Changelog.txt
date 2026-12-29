@@ -43,7 +43,9 @@ Updated Portuguese (Brazil) translation (by AstralunaProject).
 Updated libraries:
 	dav1d 1.5.5;
 	ffmpeg n9.2-dev-2877-ge14354e603;
-	soxr 0.1.3-28-g88eeb1a.
+	MediaInfoLib v26.12-165-gbe1dbcf5e;
+	soxr 0.1.3-28-g88eeb1a;
+	ZenLib v0.4.42-6-g5324046.
 
 
 1.9.3 - 2026-11-05

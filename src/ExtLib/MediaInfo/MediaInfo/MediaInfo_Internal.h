@@ -31,6 +31,7 @@
 //---------------------------------------------------------------------------
 #include "MediaInfo/MediaInfo_Config.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
+#include "MediaInfo/Variant.h"
 #include "ZenLib/Thread.h"
 #if defined (MEDIAINFO_DEBUG_CONFIG) || defined (MEDIAINFO_DEBUG_BUFFER) || defined (MEDIAINFO_DEBUG_OUTPUT)
     #include <ZenLib/File.h>
@@ -59,6 +60,7 @@ public :
 
     //File
     size_t Open (const String &File_Name);
+    size_t Open (const std::vector<Ztring> &File_Names); //Names in the internal form, e.g. the names of the files referenced by a file
     size_t Open (const ZenLib::int8u* Begin, size_t Begin_Size, const ZenLib::int8u* End=NULL, size_t End_Size=0, ZenLib::int64u File_Size=0);
     size_t Open_Buffer_Init (ZenLib::int64u File_Size=(ZenLib::int64u)-1, const String &File_Name=String());
     size_t Open_Buffer_Init (ZenLib::int64u File_Size, ZenLib::int64u File_Offset);
@@ -108,6 +110,7 @@ public :
     static Ztring Inform (std::vector<MediaInfo_Internal*> &Info); // Central place for XML headers
 
 private :
+    size_t Open_FileNames (); //Parsing of the files of Config.File_Names
     friend class File_Bdmv;  //Theses classes need access to internal structure for optimization. There is recursivity with theses formats
     friend class File_Cdxa;  //Theses classes need access to internal structure for optimization. There is recursivity with theses formats
     friend class File_Iso9660;  //Theses classes need access to internal structure for optimization. There is recursivity with theses formats
@@ -123,7 +126,10 @@ private :
     friend class File__ReferenceFilesHelper; //Theses classes need access to internal structure for optimization. There is recursivity with theses formats
     friend class resource;//Theses classes need access to internal structure for optimization. There is recursivity with theses formats
     friend class Reader_File; //For Info member
+    friend class Reader_Directory; //For Reader member
     friend class MediaInfoList_Internal; //For Info member
+    friend class File__Analyze; //For the structured data of the conformance fields when merging
+    friend class ebuqc_messages_reader; //For the structured data of the conformance fields in the EBU QC output
 
     //Parsing handles
     File__Analyze*  Info;
@@ -134,6 +140,8 @@ private :
 
     //Helpers
     void CreateDummy (const String& Value); //Create dummy Information
+    bool HumanReadable_IsIn(stream_t StreamKind, size_t Parameter); //Is it a field which HumanReadable_Fill() may fill
+    void HumanReadable_Fill(); //Computes the fields for humans if not yet done, CS must be locked
     MediaInfo_Internal(const MediaInfo_Internal&); // Copy Constructor
     MediaInfo_Internal &operator =(const MediaInfo_Internal &);
 
@@ -144,13 +152,14 @@ private :
     bool Info_IsMultipleParsing;
 
     //Config
-    std::vector<std::vector<ZtringList> > Stream;
-    std::vector<std::vector<ZtringListList> > Stream_More;
+    std::vector<std::vector<Variant> > Stream;
+    std::vector<std::vector<Variant> > Stream_More;
     string Details;
     #if MEDIAINFO_ADVANCED
         string Inform_Cache;
     #endif //MEDIAINFO_ADVANCED
     Ztring ParserName;
+    bool Inform_InCustomTemplate; //%Inform% in a custom template is the default report of the stream
     void Traiter(Ztring &C); //enleve les $if...
 
 public :
@@ -164,7 +173,7 @@ public :
     #if defined(MEDIAINFO_FILE_YES)
         int  ListFormats(const String &File_Name=String());
     #else //!defined(MEDIAINFO_FILE_YES)
-        int  ListFormats(const String &File_Name=String()) {return 0;}
+        int  ListFormats(const String &/*File_Name*/=String()) {return 0;}
     #endif //!defined(MEDIAINFO_FILE_YES)
     MediaInfo_Config_MediaInfo Config;
 

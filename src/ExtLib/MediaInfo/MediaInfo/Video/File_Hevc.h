@@ -10,8 +10,7 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#include "MediaInfo/File__Analyze.h"
-#include "MediaInfo/TimeCode.h"
+#include "MediaInfo/Video/File__Nalu.h"
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -21,17 +20,16 @@ namespace MediaInfoLib
 // Class File_Hevc
 //***************************************************************************
 
-class File_Hevc : public File__Analyze
+class File_Hevc : public File__Nalu
 {
 public :
     //In
-    int64u Frame_Count_Valid;
     bool   MustParse_VPS_SPS_PPS;
     bool   MustParse_VPS_SPS_PPS_FromMatroska;
     bool   MustParse_VPS_SPS_PPS_FromFlv;
     bool   MustParse_VPS_SPS_PPS_FromLhvc;
-    bool   SizedBlocks;
     size_t SizedBlocks_FileThenStream;
+    //PartialFrames: complete frames parsed only up to their first slice segment header if the first frame (parsed with all its NAL units, for the slice count) has one frame picture and no other parsed NAL unit than slice segments or filler data after its first slice segment, e.g. by the probe of captions (in prefix SEI messages)
 
     //Constructor/Destructor
     File_Hevc();
@@ -92,10 +90,12 @@ private :
         #endif //MEDIAINFO_DEMUX
         vector<profile_tier_level_struct> profile_tier_level_info_layers;
         vector<int16u> view_id_val;
+        int32u  num_units_in_tick;
+        int32u  time_scale;
         int8u   vps_max_sub_layers_minus1;
 
         //Constructor/Destructor
-        video_parameter_set_struct(const vector<profile_tier_level_struct>& profile_tier_level_info_layers_, int8u vps_max_sub_layers_minus1_, vector<int16u> view_id_val_)
+        video_parameter_set_struct(const vector<profile_tier_level_struct>& profile_tier_level_info_layers_, int8u vps_max_sub_layers_minus1_, vector<int16u> view_id_val_, int32u num_units_in_tick_, int32u time_scale_)
         :
             #if MEDIAINFO_DEMUX
             AnnexB_Buffer(NULL),
@@ -103,6 +103,8 @@ private :
             #endif //MEDIAINFO_DEMUX
             profile_tier_level_info_layers(profile_tier_level_info_layers_),
             view_id_val(view_id_val_),
+            num_units_in_tick(num_units_in_tick_),
+            time_scale(time_scale_),
             vps_max_sub_layers_minus1(vps_max_sub_layers_minus1_)
         {
         }
@@ -327,9 +329,10 @@ private :
         int8u   num_ref_idx_l1_default_active_minus1;
         int8u   num_extra_slice_header_bits;
         bool    dependent_slice_segments_enabled_flag;
+        bool    output_flag_present_flag;
 
         //Constructor/Destructor
-        pic_parameter_set_struct(int8u seq_parameter_set_id_, int8u num_ref_idx_l0_default_active_minus1_, int8u num_ref_idx_l1_default_active_minus1_, int8u num_extra_slice_header_bits_, bool dependent_slice_segments_enabled_flag_)
+        pic_parameter_set_struct(int8u seq_parameter_set_id_, int8u num_ref_idx_l0_default_active_minus1_, int8u num_ref_idx_l1_default_active_minus1_, int8u num_extra_slice_header_bits_, bool dependent_slice_segments_enabled_flag_, bool output_flag_present_flag_)
             :
             #if MEDIAINFO_DEMUX
             AnnexB_Buffer(NULL),
@@ -339,7 +342,8 @@ private :
             num_ref_idx_l0_default_active_minus1(num_ref_idx_l0_default_active_minus1_),
             num_ref_idx_l1_default_active_minus1(num_ref_idx_l1_default_active_minus1_),
             num_extra_slice_header_bits(num_extra_slice_header_bits_),
-            dependent_slice_segments_enabled_flag(dependent_slice_segments_enabled_flag_)
+            dependent_slice_segments_enabled_flag(dependent_slice_segments_enabled_flag_),
+            output_flag_present_flag(output_flag_present_flag_)
         {
         }
 
@@ -380,7 +384,6 @@ private :
 
     //Buffer - Synchro
     bool Synchronize() { return Synchronize_0x000001(true); }
-    bool Synched_Test();
     void Synched_Init();
 
     //Buffer - Demux
@@ -390,18 +393,19 @@ private :
     #endif //MEDIAINFO_DEMUX
 
     //Buffer - Global
+    bool NaluFraming_Probe_ConfigurationRecord();
+    void NaluFraming_Probe_AnnexB();
     void Read_Buffer_Unsynched();
 
     //Buffer - Per element
     void Header_Parse();
-    bool Header_Parser_QuickSearch();
-    bool Header_Parser_Fill_Size();
+    bool Header_Parser_QuickSearch_IsSearched(const int8u* Header);
     void Data_Parse();
 
     //Elements
     void slice_segment_layer();
     void video_parameter_set();
-    void video_parameter_sets_creating_data(int8u vps_video_parameter_set_id, const vector<profile_tier_level_struct>& profile_tier_level_info_layers, int8u vps_max_sub_layers_minus1, const vector<int16u>& view_id_val);
+    void video_parameter_sets_creating_data(int8u vps_video_parameter_set_id, const vector<profile_tier_level_struct>& profile_tier_level_info_layers, int8u vps_max_sub_layers_minus1, const vector<int16u>& view_id_val, int32u vps_num_units_in_tick=0, int32u vps_time_scale=0);
     void seq_parameter_set();
     void pic_parameter_set();
     void access_unit_delimiter();
@@ -414,22 +418,6 @@ private :
     void sei_message_buffering_period_xxl(seq_parameter_set_struct::vui_parameters_struct::xxl_common* xxL_Common, bool irap_cpb_params_present_flag, seq_parameter_set_struct::vui_parameters_struct::xxl* xxl);
     void sei_message_pic_timing(int32u &seq_parameter_set_id, int32u payloadSize);
     void sei_message_user_data_registered_itu_t_t35();
-    void sei_message_user_data_registered_itu_t_t35_B5();
-    void sei_message_user_data_registered_itu_t_t35_B5_0031();
-    void sei_message_user_data_registered_itu_t_t35_B5_0031_DTG1();
-    void sei_message_user_data_registered_itu_t_t35_B5_0031_GA94();
-    void sei_message_user_data_registered_itu_t_t35_B5_0031_GA94_03();
-    void sei_message_user_data_registered_itu_t_t35_B5_0031_GA94_03_Delayed(int32u seq_parameter_set_id);
-    void sei_message_user_data_registered_itu_t_t35_B5_0031_GA94_09();
-    void sei_message_user_data_registered_itu_t_t35_B5_003A();
-    void sei_message_user_data_registered_itu_t_t35_B5_003A_00();
-    void sei_message_user_data_registered_itu_t_t35_B5_003A_02();
-    void sei_message_user_data_registered_itu_t_t35_B5_003C();
-    void sei_message_user_data_registered_itu_t_t35_B5_003C_0001();
-    void sei_message_user_data_registered_itu_t_t35_B5_003C_0001_04();
-    void sei_message_user_data_registered_itu_t_t35_26();
-    void sei_message_user_data_registered_itu_t_t35_26_0004();
-    void sei_message_user_data_registered_itu_t_t35_26_0004_0005();
     void sei_message_user_data_unregistered(int32u payloadSize);
     void sei_message_user_data_unregistered_Ateme(int32u payloadSize);
     void sei_message_user_data_unregistered_x265(int32u payloadSize);
@@ -437,10 +425,6 @@ private :
     void sei_message_active_parameter_sets();
     void sei_time_code();
     void sei_message_decoded_picture_hash(int32u payloadSize);
-    void sei_message_mastering_display_colour_volume();
-    void sei_message_light_level();
-    void sei_alternative_transfer_characteristics();
-    void sei_ambient_viewing_environment();
     void three_dimensional_reference_displays_info(int32u payloadSize);
     void Dolby_Vision_reference_processing_unit();
     void Dolby_Vision_enhancement_layer();
@@ -458,19 +442,17 @@ private :
     void VPS_SPS_PPS();
     void VPS_SPS_PPS_FromMatroska();
     void EndOfxPS(const char* FlagName, const char* DataName);
-    void rbsp_trailing_bits();
-    size_t RiskCalculationN;
-    size_t RiskCalculationD;
 
     vector<stream_payload> Streams;
 
     //Temporal references
     struct temporal_reference
     {
-        #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-            buffer_data* GA94_03;
-        #endif //MEDIAINFO_DTVCCTRANSPORT_YES
+        #if defined(MEDIAINFO_T35_YES)
+            std::unique_ptr<File_T35::picture> T35;
+        #endif //defined(MEDIAINFO_T35_YES)
 
+        int64u PTS{(int64u)-1};
         int32u frame_num{};
         int8u  slice_type;
         bool   IsTop{};
@@ -478,39 +460,34 @@ private :
 
         temporal_reference()
         {
-            #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-                GA94_03=NULL;
-            #endif //MEDIAINFO_DTVCCTRANSPORT_YES
             slice_type=(int8u)-1;
-        }
-
-        ~temporal_reference()
-        {
-            #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-                delete GA94_03; //GA94_03=NULL;
-            #endif //MEDIAINFO_DTVCCTRANSPORT_YES
         }
     };
     typedef vector<temporal_reference*> temporal_references;
     temporal_references                 TemporalReferences; //per pic_order_cnt_lsb
     void Clean_Temp_References();
-    temporal_reference*                 TemporalReferences_DelayedElement;
     size_t                              TemporalReferences_Min;
     size_t                              TemporalReferences_Max;
     size_t                              TemporalReferences_Reserved;
     size_t                              TemporalReferences_Offset;
     size_t                              TemporalReferences_Offset_pic_order_cnt_lsb_Last;
     int64s                              TemporalReferences_pic_order_cnt_Min;
-    int64u                              pic_order_cnt_DTS_Ref;
+    int32s                              prevPicOrderCntMsb;
+    int32u                              prevPicOrderCntLsb;
+    int32s                              PicOrderCntVal_Ref;
+    int64u                              Pictures_Decoded;
+    int64u                              Pictures_Decoded_PTS;
+    int64u                              Pictures_Decoded_DTS;
+    int64u                              Pictures_Decoded_SameDts; //Count of pictures after the picture which got this DTS from the container
+    int64u                              Pictures_Output_PTS;
+    int64u                              Pictures_Duration;
 
-    //Text
-    #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-        File__Analyze*                  GA94_03_Parser;
-        bool                            GA94_03_IsPresent;
-    #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-
-    //Misc
-    TimeCode                            TC_Current;
+    //ITU-T T.35
+    #if defined(MEDIAINFO_T35_YES)
+        void T35_Parser_Init();
+        void T35_Pictures_Output(int32u seq_parameter_set_id);
+        void T35_Pictures_Fill();
+    #endif //defined(MEDIAINFO_T35_YES)
 
     //Replacement of File__Analyze buffer
     const int8u*                        Buffer_ToSave{};
@@ -525,44 +502,30 @@ private :
     void Clean_Seq_Parameter();
 
     //File specific
-    int8u                               lengthSizeMinusOne;
-
-    //File specific
     size_t                              IFrame_Count{};
+    size_t                              Slices_CountInThisFrame{}; //Slices of the base layer, not counting dependent slice segments
+    size_t                              MaxSlicesCount{};
+
+    //Partial frames
+    int64u                              FirstFrame_Offset{(int64u)-1}; //Offset of the first frame with a parsed slice segment, if frames are always complete
+    size_t                              FirstFrame_Pictures{}; //Count of pictures in this frame, e.g. 2 with fields
+    bool                                FirstFrame_OtherNal{}; //A parsed NAL unit other than slice segments, end of sequence or bitstream and filler data is after the first slice segment of this frame, e.g. Dolby Vision RPU
+    bool                                PartialFrames_IsRest{}; //Current element is the rest of a frame from its first slice segment
 
     //Temp
-    Ztring                              Encoded_Library;
-    Ztring                              Encoded_Library_Name;
-    Ztring                              Encoded_Library_Version;
-    Ztring                              Encoded_Library_Date;
-    Ztring                              Encoded_Library_Settings;
-    enum hdr_format
-    {
-        HdrFormat_SmpteSt209410,
-        HdrFormat_SmpteSt209440,
-        HdrFormat_EtsiTs103433,
-        HdrFormat_HdrVivid,
-        HdrFormat_SmpteSt2086,
-        HdrFormat_Max,
-    };
-    typedef std::map<video, Ztring[HdrFormat_Max]> hdr;
-    hdr                                 HDR;
     DV_RPU                              DV_RPU_data;
+    bool                                three_dimensional_reference_displays_info_IsPresent{};
     Ztring                              EtsiTS103433;
     int32u  chroma_format_idc{};
     int32u  slice_pic_parameter_set_id{};
     int32u  slice_type{};
     int32u  chroma_sample_loc_type_top_field{};
     int32u  chroma_sample_loc_type_bottom_field{};
-    Ztring  maximum_content_light_level;
-    Ztring  maximum_frame_average_light_level;
     int8u   nuh_layer_id{};
-    int8u   preferred_transfer_characteristics{};
-    float64 ambient_viewing_environment_illuminance{};
-    Ztring  ambient_viewing_environment_illuminance_string;
-    Ztring  ambient_viewing_environment_chromaticity;
+    int8u   nuh_temporal_id_plus1{};
     bool    RapPicFlag{};
     bool    first_slice_segment_in_pic_flag{};
+    bool    dependent_slice_segment_flag{};
     int8u   pic_struct_Pending{(int8u)-1}; //pic_struct of the pic_timing SEI of the access unit being parsed, kept until the slice header tells whether the picture is an IRAP; (int8u)-1 if none
 };
 

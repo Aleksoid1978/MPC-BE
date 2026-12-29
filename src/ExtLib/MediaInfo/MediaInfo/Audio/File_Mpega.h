@@ -26,6 +26,10 @@ public :
     //In
     int64u Frame_Count_Valid;
     bool   CalculateDelay;
+    #if MEDIAINFO_CONFORMANCE
+        int32u DecoderSpecificInfo_Header; //MPEG Audio frame header from MP4 DecoderSpecificInfo, 0 if absent
+        int16u DecoderSpecificInfo_main_data_begin_Max; //(int16u)-1 if absent
+    #endif
 
     //Constructor/Destructor
     File_Mpega();
@@ -40,6 +44,7 @@ private :
 
     //Buffer - Synchro
     bool Synchronize();
+    size_t Synchronize_Padding(size_t Level, size_t Begin, size_t End);
     bool Synched_Test();
 
     //Buffer - Demux
@@ -80,7 +85,9 @@ private :
     size_t Scalefac; //Total
     size_t Reservoir; //Total
     int64u LastSync_Offset;
+    int64u LastSync_TagsSize; //TagsSize when LastSync_Offset was set
     int64u VBR_FileSize;
+    int64u TagFrames_Duration; //In nanoseconds
     int32u VBR_Frames;
     int32u Reservoir_Max;
     int32u Xing_Scale;
@@ -99,9 +106,10 @@ private :
     bool   copyright;
     bool   original_home;
     bool   VBR_Frames_IsCbr;
-    bool   LastSync_Offset_AreNotZero;
     bool   Xing_Info_Found; 
     size_t MpegPsPattern_Count;
+    int64u Padding_Begin[3]; //Per zero padding scan after the 1st, 2nd and 3rd frames, byte numbers (see Buffer_AddedBytes) of a run of zero bytes already counted
+    int64u Padding_End[3];
 
     //Helpers
     bool Element_Name_IsOK();

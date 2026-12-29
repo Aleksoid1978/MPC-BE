@@ -36,7 +36,7 @@
 #endif
 #include "MediaInfo/File_Unknown.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
-#include "MediaInfo/TimeCode.h"
+#include "ThirdParty/TimeCode/TimeCode.h"
 #include <algorithm>
 #include <limits>
 using namespace std;
@@ -83,8 +83,10 @@ class Private
 public:
     stream          Streams[2];
     int64s          AudioDelay=0;
-    int32u          AuxTotalLen=0;
+    int64u          SyncLost_Offset=(int64u)-1;
+    float64         PixelAspectRatio=0;
     bool            IsMajorSynched=false;
+    bool            Header_IsValid=false;
 };
 
 //***************************************************************************
@@ -96,7 +98,7 @@ int8u Nsv_FrameRate_Multiplier[4] =
     30,
     30,
     25,
-    34,
+    24,
 };
 
 //---------------------------------------------------------------------------
@@ -193,20 +195,39 @@ void File_Nsv::Streams_Finish()
         Merge(*Parser, Stream_Type[i], 0, 0);
     }
 
-    float64 DisplayAspectRatio=Retrieve_Const(Stream_Video, 0, Video_DisplayAspectRatio).To_float64();
-    if (!DisplayAspectRatio)
+    float64 DisplayAspectRatio=Retrieve_Value(Stream_Video, 0, Video_DisplayAspectRatio);
+    if (!DisplayAspectRatio && P->PixelAspectRatio)
     {
-        float64 Width=Retrieve_Const(Stream_Video, 0, Video_Width).To_float64();
-        float64 Height=Retrieve_Const(Stream_Video, 0, Video_Height).To_float64();
-        float64 PixelAspectRatio=Retrieve_Const(Stream_Video, 0, Video_PixelAspectRatio).To_float64();
-        if (Width && Height && PixelAspectRatio)
-            Fill(Stream_Video, 0, Video_DisplayAspectRatio, Width/Height/PixelAspectRatio);
+        float64 Width=Retrieve_Value(Stream_Video, 0, Video_Width);
+        float64 Height=Retrieve_Value(Stream_Video, 0, Video_Height);
+        if (Width && Height)
+            Fill(Stream_Video, 0, Video_DisplayAspectRatio, Width/Height*P->PixelAspectRatio);
+        else
+            Fill(Stream_Video, 0, Video_PixelAspectRatio, P->PixelAspectRatio, 3, true);
     }
 }
 
 //***************************************************************************
 // Buffer - File header
 //***************************************************************************
+
+//---------------------------------------------------------------------------
+bool File_Nsv::FileHeader_Begin()
+{
+    //False positives detection: Matroska and PDF files, the synchronization may find frames in an attachment
+    if (!IsSub || IsFormatCandidate)
+    {
+        if (Buffer_Size<4)
+            return false; //Must wait for more data
+        if (CC4(Buffer)==0x1A45DFA3 || CC4(Buffer)==0x25504446)
+        {
+            Reject();
+            return false;
+        }
+    }
+
+    return true;
+}
 
 //---------------------------------------------------------------------------
 void File_Nsv::FileHeader_Parse()
@@ -239,22 +260,58 @@ void File_Nsv::FileHeader_Parse()
     Get_L4 (toc_size,                                           "toc_size");
 
     // Coherency
-    if (!P)
+    //A header with sizes not permitted by the specification is not used, the stream is accepted at its first sync frame
+    //A table of contents with sizes not permitted is not used, the rest of the header is if it does not go past the end of the file
+    struct
     {
-        if (header_size<28
-         || header_size>file_size
-         || metadata_len>header_size-28
-         || toc_alloc<toc_size
-         || toc_alloc>(header_size-28)/4
-         || toc_size>(header_size-28)/4
-         || ((int32u)-1)-toc_alloc<metadata_len // Next add overflow prevention
-         || toc_alloc+metadata_len>header_size-28)
-        {
-            Reject();
-            return;
-        }
-        Accept();
+        conformance::id Id;
+        int8u       Field_Offset;
+        int32u      Value;
+        const char* Problem;
+        bool        HasExpected;
+        int32u      Expected;
+    } NotValid{};
+    if (header_size<28)
+        NotValid={conformance::Nsv_header_size_LessThanMinimum, 4, header_size, "header_size is less than the minimal size", true, 28};
+    else if (header_size==(int32u)-1)
+        NotValid={conformance::Nsv_header_size_NotPermitted, 4, header_size, "header_size is not permitted", false, 0};
+    else if (file_size<header_size)
+        NotValid={conformance::Nsv_file_size_LessThanHeaderSize, 8, file_size, "file_size is less than header_size", true, header_size};
+    else if (metadata_len>header_size-28)
+        NotValid={conformance::Nsv_metadata_len_MoreThanHeader, 16, metadata_len, "metadata_len is more than what the header can contain", true, header_size-28};
+    else if (toc_size>toc_alloc)
+        NotValid={conformance::Nsv_toc_size_MoreThanTocAlloc, 24, toc_size, "toc_size is more than toc_alloc", true, toc_alloc};
+    else
+    {
+        const auto toc_alloc_Max=(header_size-28-metadata_len)/4;
+        if (toc_alloc>toc_alloc_Max)
+            NotValid={conformance::Nsv_toc_alloc_MoreThanHeader, 20, toc_alloc, "toc_alloc is more than what the header can contain", true, toc_alloc_Max};
     }
+    if (NotValid.Problem)
+    {
+        const auto OnlyToc_IsNotValid=NotValid.Field_Offset>=20 && (File_Size==(int64u)-1 || header_size<=File_Size-(File_Offset+Buffer_Offset)); //toc_alloc or toc_size
+        Element_Info1(OnlyToc_IsNotValid?"TOC not valid":"Not valid");
+        Element_Info1(NotValid.Problem);
+        #if MEDIAINFO_CONFORMANCE
+            if (!P) //Only once, the header may be parsed again after a wait for more data
+            {
+                const auto Element_Offset_Save=Element_Offset;
+                Element_Offset=NotValid.Field_Offset; //Offset of the field in the conformance error
+                conformance::args Args{{"actual", NotValid.Value}};
+                if (NotValid.HasExpected)
+                    Args.push_back({"expected", NotValid.Expected});
+                Fill_Conformance(NotValid.Id, std::move(Args));
+                Merge_Conformance();
+                Element_Offset=Element_Offset_Save;
+            }
+        #endif //MEDIAINFO_CONFORMANCE
+        if (!OnlyToc_IsNotValid)
+            return;
+        toc_alloc=0;
+        toc_size=0;
+    }
+    if (!P)
+        Accept();
 
     // Parsing
     if (Element_Size<header_size)
@@ -262,13 +319,13 @@ void File_Nsv::FileHeader_Parse()
         Element_WaitForMoreData();
         return; //Must wait for more data
     }
-    if (file_len_ms)
+    if (file_len_ms && file_len_ms!=(int32u)-1) //0xFFFFFFFF is an unknown length
     {
         Fill(Stream_General, 0, General_Duration, file_len_ms);
         Fill(Stream_Video, 0, Video_Duration, file_len_ms);
         Fill(Stream_Audio, 0, Audio_Duration, file_len_ms);
     }
-    if (file_size>File_Size)
+    if (file_size!=(int32u)-1 && file_size>File_Size) //0xFFFFFFFF is an unknown size
         IsTruncated(file_size, false, "NSV");
     if (metadata_len)
     {
@@ -280,7 +337,7 @@ void File_Nsv::FileHeader_Parse()
             {
                 int8u Space;
                 Peek_B1(Space);
-                if (Space!=' ')
+                if (Space!=' ' && Space!='\t' && Space!='\r' && Space!='\n')
                     break;
                 Element_Offset++;
             }
@@ -323,17 +380,25 @@ void File_Nsv::FileHeader_Parse()
                                 };
                                 string Name2(Name);
                                 transform(Name2.begin(), Name2.end(), Name2.begin(), asciitolower);
-                                stream_t StreamKind=Stream_General;
-                                if (Name2=="title")
-                                    Name2="Title";
-                                else if (Name2=="aspect")
+                                if (Name2=="aspect")
                                 {
-                                    Name2="PixelAspectRatio";
-                                    StreamKind=Stream_Video;
+                                    auto Aspect=Ztring().From_UTF8(Value).To_float64(); //Relative height of the pixels
+                                    if (Aspect>=0.1 && Aspect<=10) //Pixels up to 10 times higher or wider than square pixels, other values are not plausible
+                                    {
+                                        if (!P->PixelAspectRatio)
+                                            P->PixelAspectRatio=1/Aspect;
+                                    }
+                                    else
+                                    {
+                                        const auto Element_Offset_Save=Element_Offset;
+                                        Element_Offset=Start_Offset; //Offset of the value in the conformance error
+                                        Fill_Conformance(conformance::Nsv_Aspect_Wrong, {{"actual", Value}});
+                                        Merge_Conformance();
+                                        Element_Offset=Element_Offset_Save;
+                                    }
                                 }
                                 else
-                                    Name2=Name;
-                                Fill(StreamKind, 0, Name2.c_str(), Value);
+                                    Fill(Stream_General, 0, Name2=="title"?"Title":Name.c_str(), Value);
                                 Element_Offset++;
                                 break;
                             }
@@ -348,10 +413,12 @@ void File_Nsv::FileHeader_Parse()
         }
         Element_End0();
     }
-    if (toc_size)
+    //StarDiva metadata, in the second half of a header of 0x96000 bytes, may be in the unused part of the table of contents
+    const auto IsStarDiva=header_size==0x96000 && BigEndian2int32u(Buffer+0x4B000)==0x4A4C1A00;
+    if (toc_alloc)
     {
         Element_Begin1("toc");
-        int64u End=Element_Offset+toc_alloc;
+        int64u End=Element_Offset+(int64u)toc_alloc*4;
         for (int32u i=0; i<toc_size; i++)
         {
             Info_L4(offset,                                     "offset"); Param_Info1(header_size+offset);
@@ -369,13 +436,15 @@ void File_Nsv::FileHeader_Parse()
                 }
             }
         }
+        if (IsStarDiva && Element_Offset<=0x4B000 && End>0x4B000)
+            End=0x4B000;
         if (Element_Offset<End)
             Skip_XX(End-Element_Offset,                         "toc_padding");
         Element_End0();
     }
 
     // StarDiva metadata
-    if (header_size==0x96000 && Element_Offset<0x4B000 && BigEndian2int32u(Buffer+0x4B000)==0x4A4C1A00)
+    if (IsStarDiva && Element_Offset<=0x4B000)
     {
         Skip_XX(0x4B000-Element_Offset,                         "Zeroes");
 
@@ -400,15 +469,92 @@ void File_Nsv::FileHeader_Parse()
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+// A sync frame which is not followed by another frame (e.g. junk between frames) is trusted when it has the formats of the stream or,
+// before the first sync frame is parsed, when another sync frame of the buffer has the same formats, sizes and frame rate
+static bool Nsv_SyncFrame_IsTrusted(const int8u* Buffer, size_t Buffer_Size, size_t Buffer_Offset, const stream* Streams)
+{
+    const int8u* Frame=Buffer+Buffer_Offset;
+    if (Streams)
+    {
+        auto vidfmt=BigEndian2int32u(Frame+4);
+        auto audfmt=BigEndian2int32u(Frame+8);
+        return (vidfmt==Elements::NONE?0:vidfmt)==Streams[0].codecid && (audfmt==Elements::NONE?0:audfmt)==Streams[1].codecid;
+    }
+
+    //Formats are upper case letters, digits and spaces
+    for (size_t i=4; i<12; i++)
+        if (!((Frame[i]>='A' && Frame[i]<='Z') || (Frame[i]>='0' && Frame[i]<='9') || Frame[i]==' '))
+            return false;
+
+    //Searching another sync frame
+    for (size_t Pos=Buffer_Offset+4; Pos+17<=Buffer_Size; Pos++)
+    {
+        auto Next=(const int8u*)memchr(Buffer+Pos, 'N', Buffer_Size-16-Pos);
+        if (!Next)
+            break;
+        Pos=Next-Buffer;
+        if (BigEndian2int32u(Next)==Elements::NSVs && !memcmp(Next+4, Frame+4, 13))
+            return true;
+    }
+
+    return false;
+}
+
+//---------------------------------------------------------------------------
+// A non sync frame which is not followed by another frame is trusted when, once a sync frame is parsed, it begins a few bytes after the place
+// where the synchronization was lost (e.g. junk after the previous frame) and its sizes are in the limits of the specification
+static const int64u Nsv_Junk_MaxSize=0x1000; //Arbitrary
+static bool Nsv_NonSyncFrame_IsTrusted(const int8u* Frame, int32u aux_plus_video_len, int16u audio_len, int64u Frame_Offset, const Private* P)
+{
+    if (!P || !P->IsMajorSynched || P->SyncLost_Offset==(int64u)-1 || Frame_Offset<=P->SyncLost_Offset || Frame_Offset-P->SyncLost_Offset>Nsv_Junk_MaxSize)
+        return false;
+    const int32u num_aux=aux_plus_video_len&0xF;
+    const int32u video_len=aux_plus_video_len>>4;
+    if (video_len>0x80000+num_aux*(0x8000+6) || audio_len>0x8000)
+        return false;
+
+    //Auxiliary chunks, at the beginning of the video part
+    const int8u* Aux=Frame+7;
+    int32u Aux_Size=0;
+    for (int32u Pos=0; Pos<num_aux; Pos++)
+    {
+        if (Aux_Size+6>video_len)
+            return false;
+        const int16u aux_chunk_len=LittleEndian2int16u(Aux+Aux_Size);
+        if (aux_chunk_len>0x8000)
+            return false;
+        Aux_Size+=6+aux_chunk_len;
+    }
+    return Aux_Size<=video_len;
+}
+
+//---------------------------------------------------------------------------
 bool File_Nsv::Synchronize()
 {
+    //Place where the synchronization is lost
+    if (P && P->SyncLost_Offset==(int64u)-1)
+        P->SyncLost_Offset=File_Offset+Buffer_Offset;
+
     //Synchronizing
     if (Buffer_Size-Buffer_Offset<4)
         return false;
     const bool Accepted=Status[IsAccepted];
     const auto Buffer_Size_m4=Buffer_Size-4;
+    int64u Trusted_Offset=(int64u)-1, Trusted_End=0; //Non sync frame trusted from its sizes only, used if no other frame begins before its end
+    const auto WaitForMoreData=[&]() -> bool
+    {
+        if (Trusted_Offset!=(int64u)-1)
+            Buffer_Offset=(size_t)(Trusted_Offset-File_Offset); //Searching again from it with more data
+        return false;
+    };
     for (;;)
     {
+        if (Trusted_Offset!=(int64u)-1 && File_Offset+Buffer_Offset>=Trusted_End)
+        {
+            Buffer_Offset=(size_t)(Trusted_Offset-File_Offset);
+            break;
+        }
+
         auto sync_hdr0 = BigEndian2int32u(Buffer + Buffer_Offset);
 
         // Check sync
@@ -418,7 +564,7 @@ bool File_Nsv::Synchronize()
             size_t HeaderBeginSize=IsMainSync?19:2;
             size_t HeaderSize=HeaderBeginSize+5;
             if (Buffer_Size-Buffer_Offset<HeaderSize)
-                return false;
+                return WaitForMoreData();
             auto Buffer_Temp=Buffer+Buffer_Offset+HeaderBeginSize;
             auto aux_plus_video_len=LittleEndian2int24u(Buffer_Temp);
             Buffer_Temp+=3;
@@ -426,13 +572,24 @@ bool File_Nsv::Synchronize()
             auto audio_len=LittleEndian2int16u(Buffer_Temp);
             Buffer_Temp+=2;
             auto Size=HeaderSize+video_len+audio_len;
-            if (File_Size-(File_Offset+Buffer_Offset)==Size)
+            const auto Remain=File_Size-(File_Offset+Buffer_Offset);
+            if (Remain==Size)
                 break;
-            if (Buffer_Size_m4-Buffer_Offset<Size)
-                return false;
-            auto sync_hdr1=BigEndian2int32u(Buffer+Buffer_Offset+Size);
-            if (sync_hdr1==Elements::NSVs || (sync_hdr1>>16)==0xEFBE)
-                break;
+            if (Remain>=Size+4) //Else the frame and the header of the next one are not in the file, this is not a frame
+            {
+                if (Buffer_Size_m4-Buffer_Offset<Size)
+                    return WaitForMoreData();
+                auto sync_hdr1=BigEndian2int32u(Buffer+Buffer_Offset+Size);
+                if (sync_hdr1==Elements::NSVs || (sync_hdr1>>16)==0xEFBE)
+                    break;
+                if (IsMainSync && Nsv_SyncFrame_IsTrusted(Buffer, Buffer_Size, Buffer_Offset, P && P->IsMajorSynched?P->Streams:nullptr))
+                    break;
+                if (!IsMainSync && Trusted_Offset==(int64u)-1 && Nsv_NonSyncFrame_IsTrusted(Buffer+Buffer_Offset, aux_plus_video_len, audio_len, File_Offset+Buffer_Offset, P))
+                {
+                    Trusted_Offset=File_Offset+Buffer_Offset;
+                    Trusted_End=Trusted_Offset+Size;
+                }
+            }
         }
 
         // Next byte
@@ -467,10 +624,12 @@ bool File_Nsv::Synchronize()
             }
         }
 
-        return false;
+        return WaitForMoreData();
     }
 
     //Synched is OK
+    if (P)
+        P->SyncLost_Offset=(int64u)-1;
     Buffer_TotalBytes_LastSynched=Buffer_Offset;
     return true;
 }
@@ -500,6 +659,9 @@ bool File_Nsv::Synched_Test()
 //---------------------------------------------------------------------------
 void File_Nsv::Header_Parse()
 {
+    if (P)
+        P->Header_IsValid=false;
+
     //Parsing
     int32u sync_hdr;
     Peek_B4(sync_hdr);
@@ -542,7 +704,7 @@ void File_Nsv::Header_Parse()
                     if (T<16)
                         S=((float64)1)/(T+1);
                     else
-                        S=T-1;
+                        S=T-15;
                     if (framerate_idx&1)
                         S=S/1.001;
                     FrameRate=S*Nsv_FrameRate_Multiplier[framerate_idx&3];
@@ -565,8 +727,8 @@ void File_Nsv::Header_Parse()
     {
         Skip_B2(                                                "nosync_hdr");
     }
-    int32u aux_plus_video_len;
-    int16u audio_len, AuxTotalLen=0;
+    int32u aux_plus_video_len, AuxTotalLen=0;
+    int16u audio_len;
     Get_L3 (aux_plus_video_len,                                 "aux_plus_video_len");
     Get_L2 (audio_len,                                          "audio_len");
     auto num_aux=aux_plus_video_len&0xF;
@@ -576,7 +738,8 @@ void File_Nsv::Header_Parse()
         int16u aux_chunk_len;
         Get_L2 (aux_chunk_len,                                  "aux_chunk_len");
         Skip_C4(                                                "aux_chunk_type");
-        AuxTotalLen+=aux_chunk_len;
+        Skip_XX(aux_chunk_len,                                  "aux_chunk_data");
+        AuxTotalLen+=6+aux_chunk_len; //The length before the audio length includes the auxiliary chunks with their headers
     }
 
     FILLING_BEGIN();
@@ -600,15 +763,21 @@ void File_Nsv::Header_Parse()
             P->Streams[1].len=(int32u)-1;
             audio_len=0; // Found in some files, content is missing
         }
-        P->AuxTotalLen=AuxTotalLen;
         Header_Fill_Code(0, "Frame");
         Header_Fill_Size(Element_Offset+video_len+audio_len);
+        P->Header_IsValid=true;
     FILLING_END();
 }
 
 //---------------------------------------------------------------------------
 void File_Nsv::Data_Parse()
 {
+    if (!P->Header_IsValid)
+    {
+        Skip_XX(Element_Size,                                   "Data");
+        return; //Not a frame, the sizes are from the previous frame
+    }
+
     Element_Info1C(P->IsMajorSynched, Frame_Count);
     Element_Info1C(FrameInfo.PTS!=(int64u)-1, FrameInfo.PTS/1000000000.0);
 
@@ -618,6 +787,11 @@ void File_Nsv::Data_Parse()
         if (Stream.len)
         {
             int32u len=Stream.len!=(int32u)-1?Stream.len:0;
+            if (len>Element_Size-Element_Offset)
+            {
+                Trusted_IsNot("stream size too big");
+                len=0; //Content is missing, the stream is still created and the data kept before the first sync frame is still parsed
+            }
 
             // Init
             if (!Stream.Parser)
@@ -793,16 +967,16 @@ void File_Nsv::Data_Parse()
             if (Stream.Parser->Status[IsAccepted])
             {
                 Demux(Buffer+Buffer_Offset+(size_t)Element_Offset-len, len, ContentType_MainStream);
-                if (FrameInfo.DUR!=-1)
+                if (FrameInfo.DUR!=(int64u)-1)
                 {
                     switch(Stream_Type[i])
                     {
                         case Stream_Video:
-                                            if (Retrieve(Stream_Video, 0, Video_Delay).empty())
+                                            if (Retrieve_IsEmpty(Stream_Video, 0, Video_Delay))
                                                 Fill(Stream_Video, 0, Video_Delay, float64_int64s(((float64)FrameInfo.PTS)/1000000));
                                             break;
                         case Stream_Audio:
-                                            if (P->AudioDelay!=numeric_limits<int64s>::min() && Retrieve(Stream_Audio, 0, Audio_Delay).empty())
+                                            if (P->AudioDelay!=numeric_limits<int64s>::min() && Retrieve_IsEmpty(Stream_Audio, 0, Audio_Delay))
                                                 Fill(Stream_Audio, 0, Audio_Delay, float64_int64s(((float64)P->AudioDelay)/1000000));
                                             break;
 						default:;
@@ -1029,12 +1203,7 @@ void File_StarDiva::Read_Buffer_Continue()
                     for (size_t i=0; i<i_Max; i++)
                     {
                         size_t CurrentOffset=Element_Offset+i*j;
-                        int32u Current;
-                        switch (j)
-                        {
-                        case 2: Current=LittleEndian2int16u(Buffer+CurrentOffset); break;
-                        case 4: Current=LittleEndian2int32u(Buffer+CurrentOffset); break;
-                        }
+                        int32u Current=j==2?LittleEndian2int16u(Buffer+CurrentOffset):LittleEndian2int32u(Buffer+CurrentOffset);
                         if (Current<Previous)
                         {
                             IsNOK=true;
@@ -1158,9 +1327,14 @@ void File_StarDiva::Read_Buffer_Continue()
             }
             BS_End_LE();
             Element_Info2(HasSeqAgenda_Count, " seq+agendas");
+            #if !MEDIAINFO_TRACE
+                (void)HasSeqAgenda_Count;
+            #endif //MEDIAINFO_TRACE
             Element_Info2(HasSpeaker_Count, " speakers");
-            for (const auto& Count : Flags_Count)
-                Element_Info2(Count.second, (Ztring(__T(" Value ")+Ztring::ToZtring(Count.first))).To_UTF8().c_str());
+            #if MEDIAINFO_TRACE
+                for (const auto& Count : Flags_Count)
+                    Element_Info2(Count.second, (Ztring(__T(" Value ")+Ztring::ToZtring(Count.first))).To_UTF8().c_str());
+            #endif //MEDIAINFO_TRACE
         Element_End0();
 
         // Zeroes in some specific cases
@@ -1213,7 +1387,7 @@ void File_StarDiva::Read_Buffer_Continue()
             size_t Max=JL_TotalSize;
             map<int, size_t> CheckOfMultiplesOfTimes2x_Values;
             int CheckOfMultiplesOfTimes2x=4;
-            int CheckOfMultiplesOfTimes2x_Previous=CheckOfMultiplesOfTimes2x;
+            int CheckOfMultiplesOfTimes2x_Previous=0; // No catch yet
             for (;;)
             {
                 size_t i=Element_Offset+Times.size()*CheckOfMultiplesOfTimes2x/2;
@@ -1250,7 +1424,7 @@ void File_StarDiva::Read_Buffer_Continue()
                 {
                     // Check if it is part of the previous catch
                     bool PartOfPrevious=false;
-                    if (CheckOfMultiplesOfTimes2x_Previous!=CheckOfMultiplesOfTimes2x)
+                    if (CheckOfMultiplesOfTimes2x_Previous)
                     {
                         PartOfPrevious=true;
                         size_t j_Max=Element_Offset+CheckOfMultiplesOfTimes2x_Previous/2*Times.size();
@@ -1315,13 +1489,15 @@ void File_StarDiva::Read_Buffer_Continue()
                 Fill(Stream_Menu, 0, "Errors", "StarDiva metadata");
                 return;
             }
-            const char* Name;
-            switch (CheckOfMultiplesOfTimes2x_Value)
-            {
-                case 1 : Name="Unknown - 4 bits per line"; break;
-                case 2 : Name="Unknown - 1 byte per line"; break;
-                default: Name="Unknown - 2 bytes per line"; break;
-            }
+            #if MEDIAINFO_TRACE
+                const char* Name;
+                switch (CheckOfMultiplesOfTimes2x_Value)
+                {
+                    case 1 : Name="Unknown - 4 bits per line"; break;
+                    case 2 : Name="Unknown - 1 byte per line"; break;
+                    default: Name="Unknown - 2 bytes per line"; break;
+                }
+            #endif //MEDIAINFO_TRACE
             Element_Begin1(Name);
                 if (CheckOfMultiplesOfTimes2x_Value==1)
                     BS_Begin_LE();
@@ -1387,7 +1563,6 @@ void File_StarDiva::Read_Buffer_Continue()
 
         //Filling
         size_t Seqs_Pos=0;
-        size_t Subtitles_Index=1;
         Offsets.resize(Times.size());
         Fill(Stream_Menu, StreamPos_Last, Menu_Chapters_Pos_Begin, Count_Get(Stream_Menu, StreamPos_Last), 10, true);
         for (size_t i = 0; i < Times.size(); i++)

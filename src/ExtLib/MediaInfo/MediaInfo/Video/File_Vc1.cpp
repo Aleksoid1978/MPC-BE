@@ -31,7 +31,6 @@
         Trusted_IsNot("Size error"); \
     else if (Element_IsOK()) \
     {
-#include <cmath>
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #if MEDIAINFO_EVENTS
     #include "MediaInfo/MediaInfo_Events.h"
@@ -120,6 +119,7 @@ static int16u Vc1_FrameRate_dr(int8u Code)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Vc1_Type[]=
 {
     "I",
@@ -137,6 +137,7 @@ static const char* Vc1_PictureFormat[]=
     "Two interlaced fields",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const int8u Vc1_FieldTypeTable[][2]=
@@ -315,8 +316,8 @@ void File_Vc1::Streams_Fill()
     float32 PixelAspectRatio;
     if (AspectRatio!=0x0F && AspectRatio<sizeof(Vc1_PixelAspectRatio)/sizeof(*Vc1_PixelAspectRatio))
         PixelAspectRatio=Vc1_PixelAspectRatio[AspectRatio];
-    else if (AspectRatioY)
-        PixelAspectRatio=((float)AspectRatioX)/((float)AspectRatioY);
+    else if (AspectRatio==0x0F)
+        PixelAspectRatio=((float)AspectRatioX+1)/((float)AspectRatioY+1);
     else
         PixelAspectRatio=1; //Unknown
 
@@ -341,7 +342,7 @@ void File_Vc1::Streams_Fill()
         Fill(Stream_Video, StreamPos_Last, Video_FrameRate, FrameRate);
 
     //Interlacement
-    if (!interlace || (PictureFormat_Count[1]==0 && PictureFormat_Count[2]==0)) //No interlaced frame/field
+    if (!interlace || (PictureFormat_Count[0]>0 && PictureFormat_Count[1]==0 && PictureFormat_Count[2]==0)) //No interlaced frame/field
     {
         Fill(Stream_Video, 0, Video_ScanType, "Progressive");
         Fill(Stream_Video, 0, Video_Interlacement, "PPF");
@@ -351,12 +352,12 @@ void File_Vc1::Streams_Fill()
         Fill(Stream_Video, 0, Video_ScanType, "Mixed");
         Fill(Stream_Video, 0, Video_Interlacement, "Mixed");
     }
-    else
+    else if (PictureFormat_Count[1]>0 || PictureFormat_Count[2]>0) //Interlaced frames/fields only, unknown without parsed frame
     {
         Fill(Stream_Video, 0, Video_ScanType, "Interlaced");
         Fill(Stream_Video, 0, Video_Interlacement, "Interlaced");
     }
-    if (Frame_Count>0 && interlace)
+    if (interlace && (PictureFormat_Count[0]>0 || PictureFormat_Count[1]>0 || PictureFormat_Count[2]>0))
         Fill(Stream_Video, 0, Video_ScanOrder, Interlaced_Bottom?"BFF":"TFF");
     std::string TempRef;
     for (std::map<int16u, temporalreference>::iterator Temp=TemporalReference.begin(); Temp!=TemporalReference.end(); ++Temp)
@@ -791,7 +792,10 @@ void File_Vc1::FrameHeader()
         Frame_Count_NotParsedIncluded++;
 
     //Parsing
-    BS_Begin();
+    if (From_WMV3)
+        BS_Begin();
+    else
+        BS_Begin_EmulationPrevention(); //Emulation prevention bytes (SMPTE 421M Annex E)
     int8u ptype=(int8u)-1;
     if (profile==3) //Advanced
     {
@@ -808,23 +812,16 @@ void File_Vc1::FrameHeader()
             }
         }
         Param_Info1(Vc1_PictureFormat[PictureFormat]);
-        PictureFormat_Count[PictureFormat]++;
+        if (Element_IsOK()) //Not for a frame header ending before its frame coding mode
+            PictureFormat_Count[PictureFormat]++;
 
         if (PictureFormat==2) //Interlaced Field
         {
             int8u ptype_;
             Get_S1 ( 3, ptype_,                                 "ptype");
-            if (ptype_<5)
-            {
-                Param_Info1(Vc1_Type[Vc1_FieldTypeTable[ptype_][0]]); Element_Info1(Vc1_Type[Vc1_FieldTypeTable[ptype_][0]]); //First field
-                Param_Info1(Vc1_Type[Vc1_FieldTypeTable[ptype_][1]]); Element_Info1(Vc1_Type[Vc1_FieldTypeTable[ptype_][1]]); //Second field
-                ptype=Vc1_FieldTypeTable[ptype_][0]; //Saving the ptype from the first field
-            }
-            else
-            {
-                Trusted_IsNot("ptype is out of range");
-                ptype=0; //Error
-            }
+            Param_Info1(Vc1_Type[Vc1_FieldTypeTable[ptype_][0]]); Element_Info1(Vc1_Type[Vc1_FieldTypeTable[ptype_][0]]); //First field
+            Param_Info1(Vc1_Type[Vc1_FieldTypeTable[ptype_][1]]); Element_Info1(Vc1_Type[Vc1_FieldTypeTable[ptype_][1]]); //Second field
+            ptype=Vc1_FieldTypeTable[ptype_][0]; //Saving the ptype from the first field
         }
         else
         {
@@ -867,6 +864,9 @@ void File_Vc1::FrameHeader()
             {
                 Get_SB (tff,                                    "tff - top field first");
                 Get_SB (rff,                                    "rff - repeat first field");
+            }
+            if (pulldown && Element_IsOK()) //Not for a truncated frame header
+            {
                 if (tff)
                     Interlaced_Top++;
                 else
@@ -993,7 +993,7 @@ void File_Vc1::EntryPointHeader()
 
     //Parsing
     bool extended_mv;
-    BS_Begin();
+    BS_Begin_EmulationPrevention(); //Emulation prevention bytes (SMPTE 421M Annex E)
     Skip_SB(                                                    "broken_link");
     Skip_SB(                                                    "closed_entry");
     Get_SB (    panscan_flag,                                   "panscan_flag");
@@ -1078,7 +1078,10 @@ void File_Vc1::SequenceHeader()
     Element_Name("SequenceHeader");
 
     //Parsing
-    BS_Begin();
+    if (From_WMV3)
+        BS_Begin(); //STRUCT_C, not encapsulated
+    else
+        BS_Begin_EmulationPrevention(); //Emulation prevention bytes (SMPTE 421M Annex E)
     Get_S1 ( 2, profile,                                        "profile"); Param_Info1(Vc1_Profile[profile]);
     if (profile==0 || profile==1) //Simple or Main
     {
@@ -1154,7 +1157,7 @@ void File_Vc1::SequenceHeader()
                 int16u hrd_buffer;
                 Skip_S2(16,                                     "hrd_rate");
                 Get_S2(16, hrd_buffer,                         "hrd_buffer");
-                int32u hrd_buffer_value=(int32u)((hrd_buffer+1)*pow(2.0, 1+buffer_size_exponent)); Param_Info2(hrd_buffer_value, " bytes");
+                int64u hrd_buffer_value=((int64u)hrd_buffer+1)<<(1+buffer_size_exponent); Param_Info2(hrd_buffer_value, " bytes");
                 Element_End0();
 
                 //Filling
@@ -1170,6 +1173,9 @@ void File_Vc1::SequenceHeader()
     BS_End();
 
     FILLING_BEGIN();
+        if (profile!=3)
+            interlace=false; //Interlaced coding is in the advanced profile only
+
         //NextCode
         NextCode_Clear();
         NextCode_Add(0x0D);
@@ -1183,7 +1189,7 @@ void File_Vc1::SequenceHeader()
         if (framerate_present)
         {
             if (framerate_form)
-                FrameRate=((float64)(framerateexp+1))/(float32)64;
+                FrameRate=((float64)(framerateexp+1))/32;
             else if (const int16u rate_dr = Vc1_FrameRate_dr(frameratecode_dr))
                 FrameRate=((float64)Vc1_FrameRate_enr(frameratecode_enr))/rate_dr;
         }

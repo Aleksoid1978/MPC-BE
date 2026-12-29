@@ -48,6 +48,15 @@ File_Dds::File_Dds()
         Trace_Layers_Update(8); //Stream
     #endif //MEDIAINFO_TRACE
     StreamSource=IsStream;
+
+    //Temp
+    Flags=0;
+    Width=0;
+    Height=0;
+    Depth=0;
+    pfFlags=0;
+    FourCC=0;
+    Caps2=0;
 }
 
 //***************************************************************************
@@ -64,7 +73,8 @@ void File_Dds::Streams_Accept()
         TestContinuousFileNames();
 
         Stream_Prepare((Config->File_Names.size()>1 || Config->File_IsReferenced_Get())?Stream_Video:Stream_Image);
-        Fill(StreamKind_Last, StreamPos_Last, "StreamSize", File_Size);
+        if (File_Size!=(int64u)-1)
+            Fill(StreamKind_Last, StreamPos_Last, "StreamSize", File_Size);
         if (StreamKind_Last==Stream_Video)
             Fill(Stream_Video, StreamPos_Last, Video_FrameCount, Config->File_Names.size());
         if (pfFlags&0x4) //DDPF_FOURCC
@@ -73,8 +83,14 @@ void File_Dds::Streams_Accept()
             Fill(StreamKind_Last, 0, "Height", Height);
         if (Flags&0x4) //DDSD_WIDTH
             Fill(StreamKind_Last, 0, "Width", Width);
-        if (Flags&0x800000) //DDSD_DEPTH
-            Fill(StreamKind_Last, 0, "BitDepth", Depth);
+        if (Caps2&0x200) //DDSCAPS2_CUBEMAP
+            Fill(StreamKind_Last, 0, "Format_Settings", "Cube map");
+        if (Caps2&0x200000) //DDSCAPS2_VOLUME
+        {
+            Fill(StreamKind_Last, 0, "Format_Settings", "Volume");
+            if ((Flags&0x800000) && Depth) //DDSD_DEPTH
+                Fill(StreamKind_Last, 0, "Format_Settings_SliceCount", Depth); //Depth of the volume texture
+        }
     }
     else
         Stream_Prepare(StreamKind_Last);
@@ -117,7 +133,7 @@ void File_Dds::FileHeader_Parse()
     Get_L4 (Height,                                             "Height");
     Get_L4 (Width,                                              "Width");
     Skip_L4(                                                    "PitchOrLinearSize");
-    Skip_L4(                                                    "Depth");
+    Get_L4 (Depth,                                              "Depth");
     Skip_L4(                                                    "MipMapCount");
     Skip_XX(4*11,                                               "Reserved1");
     Element_Begin1("Pixel format");
@@ -133,13 +149,13 @@ void File_Dds::FileHeader_Parse()
             Skip_L4(                                            "BBitMask");
             Skip_L4(                                            "ABitMask");
             if (pf_Size>32)
-                Skip_XX(Size-32,                                "(Data)");
+                Skip_XX(pf_Size-32,                             "(Data)");
         }
         else if (pf_Size>4)
             Skip_XX(pf_Size-4,                                  "");
     Element_End0();
     Skip_L4(                                                    "Caps");
-    Skip_L4(                                                    "Caps2");
+    Get_L4 (Caps2,                                              "Caps2");
     Skip_L4(                                                    "Caps3");
     Skip_L4(                                                    "Caps4");
     Skip_L4(                                                    "Reserved2");

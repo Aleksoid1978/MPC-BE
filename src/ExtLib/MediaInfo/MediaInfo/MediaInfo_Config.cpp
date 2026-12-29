@@ -115,6 +115,7 @@
 //---------------------------------------------------------------------------
 //---------------------------------------------------------------------------
 #include "MediaInfo/MediaInfo_Config.h"
+#include "MediaInfo/MediaInfo_Conformance.h"
 #include "ZenLib/ZtringListListF.h"
 #if defined(MEDIAINFO_FILE_YES)
 #include "ZenLib/File.h"
@@ -138,7 +139,7 @@ namespace MediaInfoLib
 {
 
 //---------------------------------------------------------------------------
-const Char*  MediaInfo_Version=__T("MediaInfoLib - v26.10");
+const Char*  MediaInfo_Version=__T("MediaInfoLib - v26.12");
 const Char*  MediaInfo_Url=__T("http://MediaArea.net/MediaInfo");
       Ztring EmptyZtring;       //Use it when we can't return a reference to a true Ztring
 const Ztring EmptyZtring_Const; //Use it when we can't return a reference to a true Ztring, const version
@@ -330,11 +331,13 @@ static output_formats_item OutputFormats[] =
     { "HTML",                   "HTML",                                                         "text/html",        },
     { "XML",                    "MediaInfo XML",                                                "text/xml",         },
     { "JSON",                   "MediaInfo JSON",                                               "text/json",        },
+    { "EBUCore+",               "EBUCore+ 2.0",                                                 "application/ld+json", },
     { "EBUCore_1.8_ps",         "EBUCore 1.8 (XML; acq. metadata: parameter then segment)",     "text/xml",         },
     { "EBUCore_1.8_sp",         "EBUCore 1.8 (XML; acq. metadata: segment then parameter)",     "text/xml",         },
     { "EBUCore_1.8_ps_JSON",    "EBUCore 1.8 (JSON; acq. metadata: parameter then segment)",    "text/json",        },
     { "EBUCore_1.8_sp_JSON",    "EBUCore 1.8 (JSON; acq. metadata: segment then parameter)",    "text/json",        },
     { "EBUCore_1.6",            "EBUCore 1.6",                                                  "text/xml",         },
+    { "EBUQC",                  "EBU QC Report (conformance)",                                  "text/xml",         },
     { "FIMS_1.3",               "FIMS 1.3",                                                     "text/xml",         },
     { "MPEG-7_Strict",          "MPEG-7 (Strict)",                                              "text/xml",         },
     { "MPEG-7_Relaxed",         "MPEG-7 (Relaxed)",                                             "text/xml",         },
@@ -396,7 +399,10 @@ void MediaInfo_Config::Init(bool Force)
         Iso639_1.clear();
         Iso639_2.clear();
         for (size_t StreamKind=0; StreamKind<Stream_Max; StreamKind++)
+        {
             Info[StreamKind].clear();
+            Info_Index[StreamKind].clear();
+        }
         SubFile_Config.clear();
         CustomMapping.clear();
         #if defined(MEDIAINFO_LIBCURL_YES)
@@ -472,6 +478,8 @@ void MediaInfo_Config::Init(bool Force)
     ReadByHuman=true;
     Inform_Version=false;
     Inform_Timestamp=false;
+    Inform_HalfWidth=false;
+    Inform_HideEnvironment=false;
     Legacy=false;
     LegacyStreamDisplay=false;
     SkipBinaryData=false;
@@ -483,8 +491,14 @@ void MediaInfo_Config::Init(bool Force)
     DecimalPoint=__T(".");
     ThousandsPoint=Ztring();
     CarriageReturnReplace=__T(" / ");
-    #if MEDIAINFO_ADVANCED
+    #if MEDIAINFO_CONFORMANCE
         Conformance_Limit=32;
+        Conformance_Structured=false;
+    #endif //MEDIAINFO_CONFORMANCE
+    #if defined(MEDIAINFO_EBUQC_YES)
+        Conformance_EbuQcCards=false;
+    #endif //defined(MEDIAINFO_EBUQC_YES)
+    #if MEDIAINFO_ADVANCED
         Collection_Trigger=-2;
         Collection_Display=display_if::Needed;
     #endif
@@ -494,6 +508,7 @@ void MediaInfo_Config::Init(bool Force)
     #endif //MEDIAINFO_EVENTS
     #if MEDIAINFO_CONFORMANCE
         Usac_Profile=(int8u)-1;
+        DolbyVision_Profile=false;
         Warning_Error=false;
     #endif //MEDIAINFO_CONFORMANCE
     #if defined(MEDIAINFO_LIBCURL_YES)
@@ -662,7 +677,7 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
     size_t Egal_Pos=Option_Lower.find(__T('='));
     if (Egal_Pos==string::npos)
         Egal_Pos=Option_Lower.size();
-    transform(Option_Lower.begin(), Option_Lower.begin()+Egal_Pos, Option_Lower.begin(), [](unsigned char c) { return tolower(c); });
+    transform(Option_Lower.begin(), Option_Lower.begin()+Egal_Pos, Option_Lower.begin(), ToLower_ASCII);
 
     //Parsing pointer to a file
     Ztring Value;
@@ -755,7 +770,7 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
     if (Option_Lower==__T("demux"))
     {
         String Value_Lower(Value);
-        transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), [](unsigned char c) { return tolower(c); });
+        transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), ToLower_ASCII);
 
              if (Value_Lower==__T("all"))
             Demux_Set(7);
@@ -992,6 +1007,11 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
         Language_Set(Language);
         return Ztring();
     }
+    if (Option_Lower==__T("language_format"))
+    {
+        if (Value.empty()) return __T("1"); // Interface version, also usable with older DLLs.
+        return Language_Format(ZtringListList(Value));
+    }
     if (Option_Lower==__T("language_get"))
     {
         return Language_Get();
@@ -1040,6 +1060,24 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
     if (Option_Lower==__T("inform_timestamp_get"))
     {
         return Inform_Timestamp_Get()?__T("1"):__T("0");
+    }
+    if (Option_Lower==__T("inform_halfwidth"))
+    {
+        Inform_HalfWidth_Set(Value.To_int8u()?true:false);
+        return Ztring();
+    }
+    if (Option_Lower==__T("inform_halfwidth_get"))
+    {
+        return Inform_HalfWidth_Get()?__T("1"):__T("0");
+    }
+    if (Option_Lower==__T("inform_hideenvironment"))
+    {
+        Inform_HideEnvironment_Set(Value.To_int8u()?true:false);
+        return Ztring();
+    }
+    if (Option_Lower==__T("inform_hideenvironment_get"))
+    {
+        return Inform_HideEnvironment_Get()?__T("1"):__T("0");
     }
     #if MEDIAINFO_ADVANCED
         if (Option_Lower==__T("cover_data"))
@@ -1160,7 +1198,7 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
     if (Option_Lower==__T("trace_format"))
     {
         String NewValue_Lower(Value);
-        transform(NewValue_Lower.begin(), NewValue_Lower.end(), NewValue_Lower.begin(), [](unsigned char c) { return tolower(c); });
+        transform(NewValue_Lower.begin(), NewValue_Lower.end(), NewValue_Lower.begin(), ToLower_ASCII);
 
         if (NewValue_Lower==__T("csv"))
             Trace_Format_Set(Trace_Format_CSV);
@@ -1473,6 +1511,39 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
             return __T("advanced features are disabled due to compilation options");
         #endif // MEDIAINFO_CONFORMANCE
     }
+    if (Option_Lower==__T("conformance_output"))
+    {
+        #if MEDIAINFO_CONFORMANCE
+            return Conformance_Output_Set(Value);
+        #else // MEDIAINFO_CONFORMANCE
+            return __T("conformance features are disabled due to compilation options");
+        #endif // MEDIAINFO_CONFORMANCE
+    }
+    if (Option_Lower==__T("conformance_ebuqccards"))
+    {
+        #if defined(MEDIAINFO_EBUQC_YES)
+            Conformance_EbuQcCards_Set(Value.To_int8u()?true:false);
+            return Ztring();
+        #else // defined(MEDIAINFO_EBUQC_YES)
+            return __T("EBU QC features are disabled due to compilation options");
+        #endif // defined(MEDIAINFO_EBUQC_YES)
+    }
+    if (Option_Lower==__T("conformance_ebuqccards_get"))
+    {
+        #if defined(MEDIAINFO_EBUQC_YES)
+            return Conformance_EbuQcCards_Get()?__T("1"):__T("0");
+        #else // defined(MEDIAINFO_EBUQC_YES)
+            return __T("EBU QC features are disabled due to compilation options");
+        #endif // defined(MEDIAINFO_EBUQC_YES)
+    }
+    if (Option_Lower==__T("info_conformance"))
+    {
+        #if MEDIAINFO_CONFORMANCE
+            return Ztring().From_UTF8(conformance::Catalog_Get());
+        #else // MEDIAINFO_CONFORMANCE
+            return __T("conformance features are disabled due to compilation options");
+        #endif // MEDIAINFO_CONFORMANCE
+    }
     if (Option_Lower==__T("collection_trigger"))
     {
         #if MEDIAINFO_ADVANCED
@@ -1486,7 +1557,7 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
     {
         #if MEDIAINFO_ADVANCED
             String Value_Lower(Value);
-            transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), [](unsigned char c) { return tolower(c); });
+            transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), ToLower_ASCII);
             return Collection_Display_Set(Value_Lower);
         #else // MEDIAINFO_ADVANCED
             return __T("advanced features are disabled due to compilation options");
@@ -1591,7 +1662,7 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
     {
         #if defined(MEDIAINFO_LIBCURL_YES)
             String Value_Lower(Value);
-            transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), [](unsigned char c) { return tolower(c); });
+            transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), ToLower_ASCII);
 
                  if (Value_Lower==__T("guess"))
                 URLEncode_Set(URLEncode_Guess);
@@ -1621,75 +1692,24 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
         #endif // defined(MEDIAINFO_GRAPHVIZ_YES)
     }
 
-    if (Option_Lower==__T("admprofile"))
+    if (Option_Lower==__T("profile")
+     || Option_Lower==__T("admprofile") //Previous names of the option
+     || Option_Lower==__T("mp4profile")
+     || Option_Lower==__T("mxfprofile")
+     || Option_Lower==__T("usacprofile"))
     {
         #if MEDIAINFO_CONFORMANCE
-            return Ztring().From_UTF8(AdmProfile(Value));
+            return Ztring().From_UTF8(Profile(Value));
         #else // MEDIAINFO_CONFORMANCE
             return __T("conformance features are disabled due to compilation options");
         #endif // MEDIAINFO_CONFORMANCE
     }
-    if (Option_Lower==__T("admprofile_list"))
-    {
-        #if MEDIAINFO_CONFORMANCE
-            return Ztring().From_UTF8(AdmProfile_List());
-        #else // MEDIAINFO_CONFORMANCE
-            return Ztring();
-        #endif // MEDIAINFO_CONFORMANCE
-    }
-
-    if (Option_Lower==__T("mp4profile"))
-    {
-        #if MEDIAINFO_CONFORMANCE
-            return Ztring().From_UTF8(Mp4Profile(Value));
-        #else // MEDIAINFO_CONFORMANCE
-            return __T("conformance features are disabled due to compilation options");
-        #endif // MEDIAINFO_CONFORMANCE
-    }
-    if (Option_Lower==__T("mp4profile_list"))
-    {
-        #if MEDIAINFO_CONFORMANCE
-            return Ztring().From_UTF8(Mp4Profile_List());
-        #else // MEDIAINFO_CONFORMANCE
-            return Ztring();
-        #endif // MEDIAINFO_CONFORMANCE
-    }
-
-    if (Option_Lower==__T("mxfprofile"))
-    {
-        #if MEDIAINFO_CONFORMANCE
-            return Ztring().From_UTF8(MxfProfile(Value));
-        #else // MEDIAINFO_CONFORMANCE
-            return __T("conformance features are disabled due to compilation options");
-        #endif // MEDIAINFO_CONFORMANCE
-    }
-    if (Option_Lower==__T("mxfprofile_list"))
-    {
-        #if MEDIAINFO_CONFORMANCE
-            return Ztring().From_UTF8(MxfProfile_List());
-        #else // MEDIAINFO_CONFORMANCE
-            return Ztring();
-        #endif // MEDIAINFO_CONFORMANCE
-    }
-
-    if (Option_Lower==__T("usacprofile"))
-    {
-        #if MEDIAINFO_CONFORMANCE
-            return Ztring().From_UTF8(UsacProfile(Value));
-        #else // MEDIAINFO_CONFORMANCE
-            return __T("conformance features are disabled due to compilation options");
-        #endif // MEDIAINFO_CONFORMANCE
-    }
-    if (Option_Lower==__T("usacprofile_list"))
-    {
-        #if MEDIAINFO_CONFORMANCE
-            return Ztring().From_UTF8(UsacProfile_List());
-        #else // MEDIAINFO_CONFORMANCE
-            return Ztring();
-        #endif // MEDIAINFO_CONFORMANCE
-    }
-
-    if (Option_Lower==__T("profile_list"))
+    if (Option_Lower==__T("profiles")
+     || Option_Lower==__T("profile_list") //Previous names of the option
+     || Option_Lower==__T("admprofile_list")
+     || Option_Lower==__T("mp4profile_list")
+     || Option_Lower==__T("mxfprofile_list")
+     || Option_Lower==__T("usacprofile_list"))
     {
         #if MEDIAINFO_CONFORMANCE
             return Ztring().From_UTF8(Profile_List());
@@ -1701,7 +1721,7 @@ Ztring MediaInfo_Config::Option (const String &Option, const String &Value_Raw)
     {
         #if MEDIAINFO_CONFORMANCE
             String Value_Lower(Value);
-            transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), [](unsigned char c) { return tolower(c); });
+            transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), ToLower_ASCII);
             WarningError(Value_Lower==__T("error"));
             return Ztring();
         #else // MEDIAINFO_CONFORMANCE
@@ -2227,7 +2247,7 @@ void MediaInfo_Config::Trace_Modificator_Set (const ZtringList &NewValue)
     ZtringList List(NewValue);
     if (List.size()!=2)
         return;
-    transform(List[0].begin(), List[0].end(), List[0].begin(), [](unsigned char c) { return tolower(c); });
+    transform(List[0].begin(), List[0].end(), List[0].begin(), ToLower_ASCII);
 
     CriticalSectionLocker CSL(CS);
     Trace_Modificators[List[0]]=List[1]==__T("1");
@@ -2380,6 +2400,21 @@ void MediaInfo_Config::Language_Set (const ZtringListList &NewValue)
 {
     CriticalSectionLocker CSL(CS);
 
+    Language_Count_Selected.clear();
+    for (size_t Pos=0; Pos<NewValue.size(); ++Pos)
+        if (NewValue[Pos].size()>=2 && !NewValue[Pos][1].empty())
+            Language_Count_Selected[NewValue[Pos][0]]=NewValue[Pos][1];
+    // An empty thousands separator is intentional, unlike an empty translation.
+    for (size_t Pos=0; Pos<NewValue.size(); ++Pos)
+        if (!NewValue[Pos].empty() && NewValue[Pos][0]==__T("  Config_Text_ThousandsSeparator"))
+            Language_Count_Selected[NewValue[Pos][0]]=NewValue[Pos].size()>1?NewValue[Pos][1]:Ztring();
+    Language_Count_SelectedRules.Load(Language_Count_Selected);
+    if (Language_Count_Default.empty())
+    {
+        MediaInfo_Config_DefaultLanguage(Language_Count_Default);
+        Language_Count_DefaultRules.Load(Language_Count_Default);
+    }
+
     //Which language to choose?
     //-Raw
          if (NewValue.size()==1 && NewValue[0].size()==1 && NewValue[0][0]==__T("raw"))
@@ -2413,6 +2448,15 @@ void MediaInfo_Config::Language_Set (const ZtringListList &NewValue)
             Language_Set((stream_t)StreamKind);
 }
 
+//---------------------------------------------------------------------------
+// Translated text, or the text itself if there is no translation. Unknown texts (names of fields, values...) are not added to the table
+static Ztring Language_Find(const Translation& Language, const Ztring& Value)
+{
+    const auto Item=Language.find(Value);
+    return Item==Language.end()?Value:Item->second;
+}
+
+//---------------------------------------------------------------------------
 void MediaInfo_Config::Language_Set (stream_t StreamKind)
 {
     //CriticalSectionLocker CSL(CS); //No, only used internaly
@@ -2439,15 +2483,15 @@ void MediaInfo_Config::Language_Set (stream_t StreamKind)
         {
             Ztring ToReplace1=ToReplace.SubString(Ztring(), __T("/"));
             Ztring ToReplace2=ToReplace.SubString(__T("/"), Ztring());
-            Info[StreamKind](Pos, Info_Name_Text)=Language.Get(ToReplace1);
+            Info[StreamKind](Pos, Info_Name_Text)=Language_Find(Language, ToReplace1);
             Info[StreamKind](Pos, Info_Name_Text)+=__T("/");
-            Info[StreamKind](Pos, Info_Name_Text)+=Language.Get(ToReplace2);
+            Info[StreamKind](Pos, Info_Name_Text)+=Language_Find(Language, ToReplace2);
         }
         else
-            Info[StreamKind](Pos, Info_Name_Text)=Language.Get(ToReplace);
+            Info[StreamKind](Pos, Info_Name_Text)=Language_Find(Language, ToReplace);
         //Strings - Info_Measure_Text
         Info[StreamKind](Pos, Info_Measure_Text).clear(); //I don(t know why, but if I don't do this Delphi/C# debugger make crashing the calling program
-        Info[StreamKind](Pos, Info_Measure_Text)=Language.Get(Info[StreamKind](Pos, Info_Measure));
+        Info[StreamKind](Pos, Info_Measure_Text)=Language_Find(Language, Info[StreamKind](Pos, Info_Measure));
         //Slashes
 
     }
@@ -2462,6 +2506,17 @@ Ztring MediaInfo_Config::Language_Get ()
 
 Ztring MediaInfo_Config::Language_Get_Translate(const Ztring &Par, const Ztring &Value)
 {
+    //Each value of a list is translated, e.g. "VFR / CFR"
+    if (Value.find(__T(" / "))!=string::npos)
+    {
+        ZtringList List;
+        List.Separator_Set(0, __T(" / "));
+        List.Write(Value);
+        for (size_t Pos=0; Pos<List.size(); Pos++)
+            List[Pos]=Language_Get_Translate(Par, List[Pos]);
+        return List.Read();
+    }
+
     const Ztring Translated = Language_Get(Par + Value);
     return Translated.find(Par.c_str()) ? Translated : Value;
 }
@@ -2472,11 +2527,11 @@ Ztring MediaInfo_Config::Language_Get (const Ztring &Value)
 
     if (Value.find(__T(" / "))==string::npos)
     {
-        if (Value.size()<7 || Value.find(__T("/String"))+7!=Value.size())
-            return Language.Get(Value);
+        if (Language_Raw || Value.size()<7 || Value.find(__T("/String"))+7!=Value.size())
+            return Language_Find(Language, Value);
         Ztring Temp(Value);
         Temp.resize(Value.size()-7);
-        return Language.Get(Temp);
+        return Language_Find(Language, Temp);
     }
 
     ZtringList List;
@@ -2485,7 +2540,7 @@ Ztring MediaInfo_Config::Language_Get (const Ztring &Value)
 
     //Per value
     for (size_t Pos=0; Pos<List.size(); Pos++)
-        List[Pos]=Language.Get(List[Pos]);
+        List[Pos]=Language_Find(Language, List[Pos]);
 
     return List.Read();
 }
@@ -2493,100 +2548,18 @@ Ztring MediaInfo_Config::Language_Get (const Ztring &Value)
 //---------------------------------------------------------------------------
 Ztring MediaInfo_Config::Language_Get (const Ztring &Count, const Ztring &Value, bool ValueIsAlwaysSame)
 {
-    //Integrity
+    CriticalSectionLocker CSL(CS);
     if (Count.empty() || Count.find_first_not_of(__T("0123456789.+-/*() "))!=string::npos)
         return Count;
+    if (Language_Raw)
+        return Count+Value;
+    return CountMessages::FormatUnit(Language_Count_Selected, Language_Count_Default, Language_Count_SelectedRules, Language_Count_DefaultRules, Count, Value, ValueIsAlwaysSame);
+}
 
-    //Different Plurals are available or not?
-    Ztring Value1=Value+__T('1');
-    if (!ValueIsAlwaysSame && Language_Get(Value1)==Value1)
-        ValueIsAlwaysSame=true;
-
-    //Detecting plural form for multiple plurals
-    int8u  Form=(int8u)-1;
-
-    if (!ValueIsAlwaysSame)
-    {
-        //Polish has 2 plurial, Algorithm of Polish
-        size_t CountI=Count.To_int32u();
-        size_t Pos3=CountI/100;
-        int8u  Pos2=(int8u)((CountI-Pos3*100)/10);
-        int8u  Pos1=(int8u)(CountI-Pos3*100-Pos2*10);
-        if (Pos3==0)
-        {
-            if (Pos2==0)
-            {
-                     if (Pos1==0 && Count.size()==1) //Only "0", not "0.xxx"
-                    Form=0; //000 to 000 kanal?
-                else if (Pos1<=1)
-                    Form=1; //001 to 001 kanal
-                else if (Pos1<=4)
-                    Form=2; //002 to 004 kanaly
-                else //if (Pos1>=5)
-                    Form=3; //005 to 009 kanalow
-            }
-            else if (Pos2==1)
-                    Form=3; //010 to 019 kanalow
-            else //if (Pos2>=2)
-            {
-                     if (Pos1<=1)
-                    Form=3; //020 to 021, 090 to 091 kanalow
-                else if (Pos1<=4)
-                    Form=2; //022 to 024, 092 to 094 kanali
-                else //if (Pos1>=5)
-                    Form=3; //025 to 029, 095 to 099 kanalow
-            }
-        }
-        else //if (Pos3>=1)
-        {
-            if (Pos2==0)
-            {
-                     if (Pos1<=1)
-                    Form=3; //100 to 101 kanalow
-                else if (Pos1<=4)
-                    Form=2; //102 to 104 kanaly
-                else //if (Pos1>=5)
-                    Form=3; //105 to 109 kanalow
-            }
-            else if (Pos2==1)
-                    Form=3; //110 to 119 kanalow
-            else //if (Pos2>=2)
-            {
-                     if (Pos1<=1)
-                    Form=3; //120 to 121, 990 to 991 kanalow
-                else if (Pos1<=4)
-                    Form=2; //122 to 124, 992 to 994 kanali
-                else //if (Pos1>=5)
-                    Form=3; //125 to 129, 995 to 999 kanalow
-            }
-        }
-    }
-
-    //Replace dot and thousand separator
-    Ztring ToReturn=Count;
-    Ztring DecimalPoint=Ztring().From_Number(0.0, 1).substr(1, 1); //Getting Decimal point
-    size_t DotPos=ToReturn.find(DecimalPoint);
-    if (DotPos!=string::npos)
-        ToReturn.FindAndReplace(DecimalPoint, Language_Get(__T("  Config_Text_FloatSeparator")), DotPos);
-    else
-        DotPos=ToReturn.size();
-    if (DotPos>3 && ToReturn[0]==__T('-'))
-        DotPos--;
-    if (DotPos>3)
-        ToReturn.insert(DotPos-3, Language_Get(__T("  Config_Text_ThousandsSeparator")));
-
-    //Selecting the form
-         if (Form==0)
-        ToReturn =Language_Get(Value+__T("0")); //Only the translation
-    else if (Form==1)
-        ToReturn+=Language_Get(Value+__T("1"));
-    else if (Form==2)
-        ToReturn+=Language_Get(Value+__T("2"));
-    else if (Form==3)
-        ToReturn+=Language_Get(Value+__T("3"));
-    else
-        ToReturn+=Language_Get(Value);
-    return ToReturn;
+Ztring MediaInfo_Config::Language_Format (const ZtringListList &Request)
+{
+    CriticalSectionLocker CSL(CS);
+    return CountMessages::Format(Language_Count_Selected, Language_Count_Default, Language_Count_SelectedRules, Language_Count_DefaultRules, Request);
 }
 
 //---------------------------------------------------------------------------
@@ -2713,11 +2686,37 @@ bool MediaInfo_Config::Inform_Timestamp_Get ()
 }
 
 //---------------------------------------------------------------------------
+void MediaInfo_Config::Inform_HalfWidth_Set (bool NewValue)
+{
+    CriticalSectionLocker CSL(CS);
+    Inform_HalfWidth=NewValue;
+}
+
+bool MediaInfo_Config::Inform_HalfWidth_Get ()
+{
+    CriticalSectionLocker CSL(CS);
+    return Inform_HalfWidth;
+}
+
+//---------------------------------------------------------------------------
+void MediaInfo_Config::Inform_HideEnvironment_Set (bool NewValue)
+{
+    CriticalSectionLocker CSL(CS);
+    Inform_HideEnvironment=NewValue;
+}
+
+bool MediaInfo_Config::Inform_HideEnvironment_Get ()
+{
+    CriticalSectionLocker CSL(CS);
+    return Inform_HideEnvironment;
+}
+
+//---------------------------------------------------------------------------
 #if MEDIAINFO_ADVANCED
 Ztring MediaInfo_Config::Cover_Data_Set (const Ztring &NewValue_)
 {
     Ztring NewValue(NewValue_);
-    transform(NewValue.begin(), NewValue.end(), NewValue.begin(), [](unsigned char c) { return tolower(c); });
+    transform(NewValue.begin(), NewValue.end(), NewValue.begin(), ToLower_ASCII);
     const int64u Mask=~((1<<Flags_Cover_Data_base64));
     int64u Value;
     if (NewValue.empty())
@@ -2750,7 +2749,7 @@ Ztring MediaInfo_Config::Cover_Data_Get ()
 Ztring MediaInfo_Config::Flags_Enable_Mesh_Vertex_Data_Set (const Ztring &NewValue_)
 {
     Ztring NewValue(NewValue_);
-    transform(NewValue.begin(), NewValue.end(), NewValue.begin(), [](unsigned char c) { return tolower(c); });
+    transform(NewValue.begin(), NewValue.end(), NewValue.begin(), ToLower_ASCII);
     const int64u Mask=~((1<<Flags_Enable_Mesh_Vertex_Data));
     int64u Value;
     if (NewValue.empty())
@@ -2802,7 +2801,7 @@ bool MediaInfo_Config::Enable_FFmpeg_Get ()
 Ztring MediaInfo_Config::Inform_Compress_Set (const Ztring &NewValue_)
 {
     Ztring NewValue(NewValue_);
-    transform(NewValue.begin(), NewValue.end(), NewValue.begin(), [](unsigned char c) { return tolower(c); });
+    transform(NewValue.begin(), NewValue.end(), NewValue.begin(), ToLower_ASCII);
     const int64u Mask=~((1<<Flags_Inform_zlib)|(1<<Flags_Inform_base64));
     int64u Value;
     if (NewValue.empty())
@@ -2842,7 +2841,7 @@ Ztring MediaInfo_Config::Inform_Compress_Get ()
 Ztring MediaInfo_Config::Input_Compressed_Set (const Ztring &NewValue_)
 {
     Ztring NewValue(NewValue_);
-    transform(NewValue.begin(), NewValue.end(), NewValue.begin(), [](unsigned char c) { return tolower(c); });
+    transform(NewValue.begin(), NewValue.end(), NewValue.begin(), ToLower_ASCII);
     const int64u Mask=~((1<<Flags_Input_zlib)|(1<<Flags_Input_base64));
     int64u Value;
     if (NewValue.empty())
@@ -3108,10 +3107,9 @@ void MediaInfo_Config::Language_Set_Internal(stream_t KindOfStream)
 //---------------------------------------------------------------------------
 const Ztring &MediaInfo_Config::Info_Get (stream_t KindOfStream, const Ztring &Value, info_t KindOfInfo)
 {
-    Language_Set_All(KindOfStream);
     if (KindOfStream<0 || KindOfStream>=Stream_Max)
         return EmptyString_Get();
-    size_t Pos=Info[KindOfStream].Find(Value);
+    size_t Pos=Info_Find(KindOfStream, Value);
     if (Pos==Error || (size_t)KindOfInfo>=Info[KindOfStream][Pos].size())
         return EmptyString_Get();
     return Info[KindOfStream][Pos][KindOfInfo];
@@ -3136,6 +3134,87 @@ const ZtringListList &MediaInfo_Config::Info_Get(stream_t KindOfStream)
     Language_Set_All(KindOfStream);
 
     return Info[KindOfStream];
+}
+
+//---------------------------------------------------------------------------
+// Item of the hash table with this name, or the empty item where it would be
+// The names of the fields have only ASCII characters, so their hash is the same whatever the type of character is
+static const int16u Info_Index_Empty=(int16u)-1;
+template<typename T>
+static size_t Info_Index_Find(const std::vector<int16u>& Index, const ZtringListList& Fields, const T* Name, size_t Name_Size)
+{
+    typedef typename std::make_unsigned<T>::type uchar;
+    typedef std::make_unsigned<Char>::type field_uchar;
+
+    int32u Hash=0x811C9DC5; //FNV-1a
+    for (size_t i=0; i<Name_Size; i++)
+        Hash=(Hash^(int8u)Name[i])*0x01000193;
+    for (size_t Pos=Hash&(Index.size()-1);; Pos=(Pos+1)&(Index.size()-1))
+    {
+        if (Index[Pos]==Info_Index_Empty)
+            return Pos;
+        const Ztring& Field=Fields[Index[Pos]][Info_Name];
+        if (Field.size()!=Name_Size)
+            continue;
+        size_t i=0;
+        while (i<Name_Size && (int32u)(uchar)Name[i]==(int32u)(field_uchar)Field[i])
+            i++;
+        if (i==Name_Size)
+            return Pos;
+    }
+}
+
+//---------------------------------------------------------------------------
+template<typename T>
+size_t MediaInfo_Config::Info_Find_Internal(stream_t KindOfStream, const T* Name, size_t Name_Size)
+{
+    CriticalSectionLocker CSL(CS);
+    Language_Set_Internal(KindOfStream);
+    const ZtringListList& Fields=Info[KindOfStream];
+    std::vector<int16u>& Index=Info_Index[KindOfStream];
+    if (Index.empty())
+    {
+        //Size is a power of 2 and at least half of the table is empty
+        size_t Size=1;
+        while (Size<Fields.size()*2)
+            Size*=2;
+        Index.resize(Size, Info_Index_Empty);
+        for (size_t Pos=0; Pos<Fields.size(); Pos++)
+            if (Fields[Pos].size()>Info_Name)
+            {
+                const Ztring& Field=Fields[Pos][Info_Name];
+                auto& Item=Index[Info_Index_Find(Index, Fields, Field.c_str(), Field.size())];
+                if (Item==Info_Index_Empty) //First one is kept
+                    Item=(int16u)Pos;
+            }
+    }
+
+    const int16u ToReturn=Index[Info_Index_Find(Index, Fields, Name, Name_Size)];
+    return ToReturn==Info_Index_Empty?Error:ToReturn;
+}
+
+//---------------------------------------------------------------------------
+// Same as Info_Get(KindOfStream).Find(ToFind, KindOfSearch) without comparing with each name
+size_t MediaInfo_Config::Info_Find(stream_t KindOfStream, const Ztring &ToFind, size_t KindOfSearch)
+{
+    if (KindOfStream<0 || KindOfStream>=Stream_Max)
+        return Error;
+    if (KindOfSearch!=Info_Name)
+        return Info_Get(KindOfStream).Find(ToFind, KindOfSearch);
+    return Info_Find_Internal(KindOfStream, ToFind.c_str(), ToFind.size());
+}
+
+//---------------------------------------------------------------------------
+size_t MediaInfo_Config::Info_Find(stream_t KindOfStream, const char* ToFind)
+{
+    if (KindOfStream<0 || KindOfStream>=Stream_Max)
+        return Error;
+    size_t Size=0;
+    while (ToFind[Size] && !(ToFind[Size]&0x80))
+        Size++;
+    if (ToFind[Size])
+        return Info_Find(KindOfStream, Ztring().From_UTF8(ToFind));
+    return Info_Find_Internal(KindOfStream, ToFind, Size);
 }
 
 //---------------------------------------------------------------------------
@@ -3605,13 +3684,13 @@ Ztring MediaInfo_Config::Conformance_Limit_Set(const Ztring& Value)
 {
     int64s ValueI;
     auto Value_Lower(Value);
-    transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), [](unsigned char c) { return tolower(c); });
+    transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), ToLower_ASCII);
     if (Value_Lower==__T("inf"))
         ValueI=-1;
     else
     {
-        ValueI=-Value.To_int64s();
-        if ((!ValueI && Value != __T("0")) || ValueI>numeric_limits<int64s>::max())
+        ValueI=Value.To_int64s();
+        if ((!ValueI && Value != __T("0")) || ValueI<0)
             return __T("Invalid Conformance_Limit value");
     }
 
@@ -3626,7 +3705,46 @@ int64u MediaInfo_Config::Conformance_Limit_Get()
 
     return Conformance_Limit;
 }
+
+Ztring MediaInfo_Config::Conformance_Output_Set(const Ztring& Value)
+{
+    auto Value_Lower(Value);
+    transform(Value_Lower.begin(), Value_Lower.end(), Value_Lower.begin(), ToLower_ASCII);
+    bool NewValue;
+    if (Value_Lower.empty() || Value_Lower==__T("text"))
+        NewValue=false;
+    else if (Value_Lower==__T("structured"))
+        NewValue=true;
+    else
+        return __T("Invalid Conformance_Output value, permitted values are Text and Structured");
+
+    CriticalSectionLocker CSL(CS);
+    Conformance_Structured=NewValue;
+    return {};
+}
+
+bool MediaInfo_Config::Conformance_Structured_Get()
+{
+    CriticalSectionLocker CSL(CS);
+
+    return Conformance_Structured;
+}
 #endif // MEDIAINFO_CONFORMANCE
+
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_EBUQC_YES)
+void MediaInfo_Config::Conformance_EbuQcCards_Set(bool NewValue)
+{
+    CriticalSectionLocker CSL(CS);
+    Conformance_EbuQcCards=NewValue;
+}
+
+bool MediaInfo_Config::Conformance_EbuQcCards_Get()
+{
+    CriticalSectionLocker CSL(CS);
+    return Conformance_EbuQcCards;
+}
+#endif // defined(MEDIAINFO_EBUQC_YES)
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_ADVANCED
@@ -3878,7 +3996,7 @@ void MediaInfo_Config::Event_Send (const int8u* Data_Content, size_t Data_Size)
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_EVENTS
-void MediaInfo_Config::Event_Send (const int8u* Data_Content, size_t Data_Size, const Ztring &File_Name)
+void MediaInfo_Config::Event_Send (const int8u* Data_Content, size_t Data_Size, const Ztring &/*File_Name*/)
 {
     CriticalSectionLocker CSL(CS);
 
@@ -3932,150 +4050,24 @@ bool MediaInfo_Config::GraphSvgPluginState()
 //***************************************************************************
 
 #if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::AdmProfile(const Ztring& Value2)
+//---------------------------------------------------------------------------
+// Profiles of all formats, accepted together by the Profile option
+static const char* const AdmProfile_Names[]=
 {
-    Ztring Value(Value2);
-    transform(Value.begin(), Value.end(), Value.begin(), [](unsigned char c) { return tolower(c); });
-    ZtringList List;
-    List.Separator_Set(0, __T(","));
-    List.Write(Value);
-    adm_profile Result;
-    for (const auto& ItemZ : List)
-    {
-        const auto Item = ItemZ.To_UTF8();
-        if (Item == "auto")
-            Result.Auto = true;
-        else if (Item == "itu-r_bs.2076-0")
-            Result.BS2076 = 0;
-        else if (Item == "itu-r_bs.2076-1")
-            Result.BS2076 = 1;
-        else if (Item == "itu-r_bs.2076-2")
-            Result.BS2076 = 2;
-        else if (Item.rfind("urn:ebu:tech:3392:1.0:", 0) == 0)
-        {
-            if (Item.size() > 22 && Item[22] >= '1' && Item[22] <= '4')
-                Result.Ebu3392 = Item[22] - '0';
-            else
-                return "Unknown ADM profile " + Item;
-        }
-        else
-            return "Unknown ADM profile " + Item;
-    }
-
-    CriticalSectionLocker CSL(CS);
-    Adm_Profile = Result;
-    return {};
-}
-#endif //MEDIAINFO_CONFORMANCE
-
-#if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::AdmProfile_List()
+    "urn:ebu:tech:3392:1.0:1",
+    "urn:ebu:tech:3392:1.0:2",
+    "urn:ebu:tech:3392:1.0:3",
+    "urn:ebu:tech:3392:1.0:4",
+};
+static const char* const AdmProfile_3393_Names[]=
 {
-    string Result;
-    string LineSep = LineSeparator_Get().To_UTF8();
-    for (int8u i = 1; i <= 4; i++)
-    {
-        Result += "urn:ebu:tech:3392:1.0:" + to_string(i);
-        Result += LineSep;
-    }
-    Result.erase(Result.size() - LineSep.size());
-    return Result;
-}
-#endif //MEDIAINFO_CONFORMANCE
-
-#if MEDIAINFO_CONFORMANCE
-MediaInfo_Config::adm_profile MediaInfo_Config::AdmProfile()
+    "urn:ebu:tech:3393:1.0:1",
+};
+static const char* const Mp4Profile_Names[]=
 {
-    CriticalSectionLocker CSL(CS);
-    return Adm_Profile;
-}
-#endif //MEDIAINFO_CONFORMANCE
-
-#if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::Mp4Profile(const Ztring& Value)
-{
-    ZtringList List;
-    List.Separator_Set(0, __T(","));
-    List.Write(Value);
-    string Temp;
-    for (const auto& ItemZ : List)
-    {
-        const auto Item = ItemZ.To_UTF8();
-        if (false)
-            ;
-        else if (Item == "cmfc" || Item == "cmff" || Item == "cmfl" || Item == "cmfs" || Item == "cmaf")
-            Temp += "cmfc";
-        else
-            return "Unknown MP4 profile " + Item;
-    }
-
-    CriticalSectionLocker CSL(CS);
-    Mp4_Profile = Temp;
-    return {};
-}
-#endif //MEDIAINFO_CONFORMANCE
-
-#if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::Mp4Profile()
-{
-    CriticalSectionLocker CSL(CS);
-    return Mp4_Profile;
-}
-#endif //MEDIAINFO_ADVANCED
-
-#if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::Mp4Profile_List()
-{
-    return "CMAF";
-}
-#endif //MEDIAINFO_CONFORMANCE
-
-#if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::ProfileList_Set(const Ztring& Value, const char* const* Names, size_t Names_Size, const char* Kind, string& Result)
-{
-    const auto Normalize = [](string Name) { //Case, hyphens and underscores are ignored
-        transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char c) { return toupper(c); });
-        Name.erase(remove_if(Name.begin(), Name.end(), [](char c) { return c == '-' || c == '_'; }), Name.end());
-        return Name;
-    };
-    ZtringList List;
-    List.Separator_Set(0, __T(","));
-    List.Write(Value);
-    Result.clear();
-    for (const auto& ItemZ : List)
-    {
-        const auto Item = Normalize(ItemZ.To_UTF8());
-        const char* Name = nullptr;
-        for (size_t i = 0; i < Names_Size; i++)
-            if (Item == Normalize(Names[i]))
-                Name = Names[i];
-        if (!Name)
-            return string("Unknown ") + Kind + ' ' + ItemZ.To_UTF8();
-        if (!Result.empty())
-            Result += ',';
-        Result += Name;
-    }
-    return {};
-}
-#endif //MEDIAINFO_CONFORMANCE
-
-#if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::ProfileList_Get(const char* const* Names, size_t Names_Size)
-{
-    string Result;
-    const auto LineSep = LineSeparator_Get().To_UTF8();
-    for (size_t i = 0; i < Names_Size; i++)
-    {
-        if (!Result.empty())
-            Result += LineSep;
-        Result += Names[i];
-    }
-    return Result;
-}
-#endif //MEDIAINFO_CONFORMANCE
-
-#if MEDIAINFO_CONFORMANCE
-static const char* const MxfProfile_Names[] =
+    "CMAF", //CMAF brands are also accepted
+};
+static const char* const MxfProfile_Names[]=
 {
     "ARD_ZDF", //ARD/ZDF profile matching the kind of content
     "ARD_ZDF_HDF-01a",
@@ -4089,27 +4081,188 @@ static const char* const MxfProfile_Names[] =
     "ARD_ZDF_XDF-01",
     "ARD_ZDF_XDF-02",
     "SMPTE_ST_2067-2", //IMF Track File (Image, Audio, Timed Text or Ancillary Data)
+    "SMPTE_ST_2067-201", //IAB Track File (IMF)
+    "SMPTE_ST_2067-202", //ISXD Track File (IMF)
+    "SMPTE_ST_2067-203", //MGA S-ADM Track File (IMF), with Operational Mode A
     "SMPTE_ST_2067-204", //ADM Audio Track File (IMF), with Operational Mode A
+    "SMPTE_ST_2067-21", //Image Track File of IMF Application #2E (JPEG 2000)
     "SMPTE_ST_2067-5", //IMF Essence Component
+    "SMPTE_ST_2067-50", //Image Track File of IMF Application #5 (ACES)
     "SMPTE_ST_337_2008", //Editions of SMPTE ST 337 and associated standards, only one can be requested (by default, latest edition without check of the data types)
     "SMPTE_ST_337_2015",
     "SMPTE_ST_337_2016",
     "SMPTE_ST_337_2019",
 };
-string MediaInfo_Config::MxfProfile(const Ztring& Value)
+static const char* const DolbyVisionProfile_Names[]=
 {
-    string Temp;
-    const auto Error = ProfileList_Set(Value, MxfProfile_Names, sizeof(MxfProfile_Names)/sizeof(*MxfProfile_Names), "MXF profile", Temp);
-    if (!Error.empty())
-        return Error;
-    if (Temp.find("SMPTE_ST_337_") != Temp.rfind("SMPTE_ST_337_"))
+    "DolbyVision", //Dolby Vision RPU and XML metadata checks, not done by default for the moment
+};
+extern string Mpeg4_Descriptors_AudioProfileLevelString(int8u AudioProfileLevelIndication);
+static string UsacProfile_Name(int8u AudioProfileLevelIndication)
+{
+    switch (AudioProfileLevelIndication)
+    {
+        case 0x00 : return "No Profile";
+        case 0xFE : return "Unspecified";
+        case 0xFF : return {}; //"No Audio", same value as no USAC profile requested
+        default   : return Mpeg4_Descriptors_AudioProfileLevelString(AudioProfileLevelIndication);
+    }
+}
+static string Profile_Normalize(string Name) //Case, hyphens and underscores are ignored
+{
+    transform(Name.begin(), Name.end(), Name.begin(), [](unsigned char c) { return toupper(c); });
+    Name.erase(remove_if(Name.begin(), Name.end(), [](char c) { return c == '-' || c == '_'; }), Name.end());
+    return Name;
+}
+template<size_t Size>
+static size_t Profile_Find(const string& Item, const char* const (&Names)[Size])
+{
+    for (size_t i=0; i<Size; i++)
+        if (Item==Profile_Normalize(Names[i]))
+            return i;
+    return (size_t)-1;
+}
+#endif //MEDIAINFO_CONFORMANCE
+
+#if MEDIAINFO_CONFORMANCE
+string MediaInfo_Config::Profile(const Ztring& Value)
+{
+    CriticalSectionLocker CSL(CS);
+    if (Value.empty())
+    {
+        Adm_Profile=adm_profile();
+        Mp4_Profile.clear();
+        Mxf_Profile.clear();
+        Usac_Profile=(int8u)-1;
+        DolbyVision_Profile=false;
+        return {};
+    }
+    auto Adm=Adm_Profile;
+    auto Mp4=Mp4_Profile;
+    auto Mxf=Mxf_Profile;
+    auto Usac=Usac_Profile;
+    auto DolbyVision=DolbyVision_Profile;
+    ZtringList List;
+    List.Separator_Set(0, __T(","));
+    List.Write(Value);
+    for (const auto& ItemZ : List)
+    {
+        const auto Item=Profile_Normalize(ItemZ.To_UTF8());
+        size_t Pos;
+        if ((Pos=Profile_Find(Item, AdmProfile_Names))!=(size_t)-1)
+        {
+            Adm.Ebu3392=(int8u)(Pos+1);
+            Adm.Ebu3392_Types=0;
+        }
+        else if (Item.size()>24 && !Item.compare(0, 22, "URN:EBU:TECH:3392:1.0:") && Item[22]>='1' && Item[22]<='4' && Item[23]==':') //Level and type combination, e.g. urn:ebu:tech:3392:1.0:2:dmo, not listed
+        {
+            static const char TypeLetters[]="DMOHB"; //Ordered by typeLabel value
+            int8u Types=0;
+            size_t TypeLetters_Pos=0;
+            for (size_t i=24; i<Item.size(); i++)
+            {
+                while (TypeLetters[TypeLetters_Pos] && TypeLetters[TypeLetters_Pos]!=Item[i])
+                    TypeLetters_Pos++;
+                if (!TypeLetters[TypeLetters_Pos])
+                    return "Unknown profile "+ItemZ.To_UTF8()+" (type combination letters shall be from \"dmohb\" and in this order)";
+                Types|=(int8u)(1<<(TypeLetters_Pos+1));
+                TypeLetters_Pos++;
+            }
+            Adm.Ebu3392=(int8u)(Item[22]-'0');
+            Adm.Ebu3392_Types=Types;
+        }
+        else if ((Pos=Profile_Find(Item, AdmProfile_3393_Names))!=(size_t)-1)
+            Adm.Ebu3393=(int8u)(Pos+1);
+        else if (Item=="AUTO") //ADM, not listed
+            Adm.Auto=true;
+        else if (Item.size()==12 && !Item.compare(0, 11, "ITURBS.2076") && Item[11]>='0' && Item[11]<='2') //ADM ITU-R_BS.2076-0 to 2, not listed
+            Adm.BS2076=(int8u)(Item[11]-'0');
+        else if (Profile_Find(Item, Mp4Profile_Names)!=(size_t)-1 || Item=="CMFC" || Item=="CMFF" || Item=="CMFL" || Item=="CMFS")
+            Mp4="cmfc";
+        else if ((Pos=Profile_Find(Item, MxfProfile_Names))!=(size_t)-1)
+        {
+            if ((','+Mxf+',').find(string(",")+MxfProfile_Names[Pos]+',')!=string::npos)
+                continue;
+            if (!Mxf.empty())
+                Mxf+=',';
+            Mxf+=MxfProfile_Names[Pos];
+        }
+        else if (Profile_Find(Item, DolbyVisionProfile_Names)!=(size_t)-1)
+            DolbyVision=true;
+        else
+        {
+            int8u AudioProfileLevelIndication=0;
+            for (; AudioProfileLevelIndication<0xFF; AudioProfileLevelIndication++)
+            {
+                const auto Name=UsacProfile_Name(AudioProfileLevelIndication);
+                if (!Name.empty() && Item==Profile_Normalize(Name))
+                    break;
+            }
+            if (AudioProfileLevelIndication==0xFF)
+                return "Unknown profile "+ItemZ.To_UTF8();
+            if (Usac!=(int8u)-1 && Usac!=AudioProfileLevelIndication)
+                return "Only one USAC profile can be requested";
+            Usac=AudioProfileLevelIndication;
+        }
+    }
+    if (Mxf.find("SMPTE_ST_337_")!=Mxf.rfind("SMPTE_ST_337_"))
         return "Only one SMPTE ST 337 edition can be requested";
 
-    CriticalSectionLocker CSL(CS);
-    Mxf_Profile = Temp;
+    Adm_Profile=Adm;
+    Mp4_Profile=Mp4;
+    Mxf_Profile=Mxf;
+    Usac_Profile=Usac;
+    DolbyVision_Profile=DolbyVision;
     return {};
 }
 #endif //MEDIAINFO_CONFORMANCE
+
+#if MEDIAINFO_CONFORMANCE
+string MediaInfo_Config::Profile_List()
+{
+    string Result;
+    const auto LineSep=LineSeparator_Get().To_UTF8();
+    const auto Add=[&](const string& Name)
+    {
+        if (!Result.empty())
+            Result+=LineSep;
+        Result+=Name;
+    };
+    for (const auto Name : AdmProfile_Names)
+        Add(Name);
+    for (const auto Name : AdmProfile_3393_Names)
+        Add(Name);
+    for (const auto Name : Mp4Profile_Names)
+        Add(Name);
+    for (const auto Name : MxfProfile_Names)
+        Add(Name);
+    for (const auto Name : DolbyVisionProfile_Names)
+        Add(Name);
+    for (int8u AudioProfileLevelIndication=0; AudioProfileLevelIndication<0xFF; AudioProfileLevelIndication++)
+    {
+        const auto Name=UsacProfile_Name(AudioProfileLevelIndication);
+        if (!Name.empty())
+            Add(Name);
+    }
+    return Result;
+}
+#endif //MEDIAINFO_CONFORMANCE
+
+#if MEDIAINFO_CONFORMANCE
+MediaInfo_Config::adm_profile MediaInfo_Config::AdmProfile()
+{
+    CriticalSectionLocker CSL(CS);
+    return Adm_Profile;
+}
+#endif //MEDIAINFO_CONFORMANCE
+
+#if MEDIAINFO_CONFORMANCE
+string MediaInfo_Config::Mp4Profile()
+{
+    CriticalSectionLocker CSL(CS);
+    return Mp4_Profile;
+}
+#endif //MEDIAINFO_ADVANCED
 
 #if MEDIAINFO_CONFORMANCE
 string MediaInfo_Config::MxfProfile()
@@ -4120,49 +4273,6 @@ string MediaInfo_Config::MxfProfile()
 #endif //MEDIAINFO_CONFORMANCE
 
 #if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::MxfProfile_List()
-{
-    return ProfileList_Get(MxfProfile_Names, sizeof(MxfProfile_Names)/sizeof(*MxfProfile_Names));
-}
-#endif //MEDIAINFO_CONFORMANCE
-
-#if MEDIAINFO_CONFORMANCE
-extern string Mpeg4_Descriptors_AudioProfileLevelString(int8u AudioProfileLevelIndication);
-string MediaInfo_Config::UsacProfile(const Ztring& ValueZ)
-{
-    auto Value = ValueZ.To_UTF8();
-    if (Value.empty())
-    {
-        CriticalSectionLocker CSL(CS);
-        Usac_Profile = (int8u)-1;
-        return {};
-    }
-    transform(Value.begin(), Value.end(), Value.begin(), [](unsigned char c) { return tolower(c); });
-
-    for (int8u AudioProfileLevelIndication = 0; AudioProfileLevelIndication < 0xFF; AudioProfileLevelIndication++)
-    {
-        string Test;
-        switch (AudioProfileLevelIndication)
-        {
-            case 0x00 : Test = "No Profile"; break;
-            case 0xFE : Test = "Unspecified"; break;
-            case 0xFF : Test = "No Audio"; break;
-            default   : Test = Mpeg4_Descriptors_AudioProfileLevelString(AudioProfileLevelIndication);
-        }
-        transform(Test.begin(), Test.end(), Test.begin(), [](unsigned char c) { return tolower(c); });
-        if (Test == Value)
-        {
-            CriticalSectionLocker CSL(CS);
-            Usac_Profile = AudioProfileLevelIndication;
-            return {};
-        }
-    }
-
-    return "Unknown USAC profile " + Value;
-}
-#endif //MEDIAINFO_ADVANCED
-
-#if MEDIAINFO_CONFORMANCE
 int8u MediaInfo_Config::UsacProfile()
 {
     CriticalSectionLocker CSL(CS);
@@ -4171,33 +4281,10 @@ int8u MediaInfo_Config::UsacProfile()
 #endif //MEDIAINFO_CONFORMANCE
 
 #if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::UsacProfile_List()
+bool MediaInfo_Config::DolbyVisionProfile()
 {
-    string LineSep = LineSeparator_Get().To_UTF8();
-    string Result;
-    Result += "No Profile";
-    Result += LineSep;
-    for (int8u AudioProfileLevelIndication = 1; AudioProfileLevelIndication < 0xFE; AudioProfileLevelIndication++)
-    {
-        auto Temp = Mpeg4_Descriptors_AudioProfileLevelString(AudioProfileLevelIndication);
-        if (!Temp.empty())
-        {
-            Result += LineSep;
-            Result += Temp;
-        }
-    }
-    Result += "Unspecified";
-    Result += LineSep;
-    Result += "No Audio";
-    return Result;
-}
-#endif //MEDIAINFO_CONFORMANCE
-
-#if MEDIAINFO_CONFORMANCE
-string MediaInfo_Config::Profile_List()
-{
-    auto LineSep = LineSeparator_Get().To_UTF8();
-    return "ADM" + LineSep + "MP4" + LineSep + "USAC";
+    CriticalSectionLocker CSL(CS);
+    return DolbyVision_Profile;
 }
 #endif //MEDIAINFO_CONFORMANCE
 

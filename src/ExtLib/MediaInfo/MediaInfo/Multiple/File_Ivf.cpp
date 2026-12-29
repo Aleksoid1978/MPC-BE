@@ -49,6 +49,31 @@ namespace MediaInfoLib
 {
 
 //***************************************************************************
+// Streams management
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+void File_Ivf::Streams_Finish()
+{
+    if (Count_Get(Stream_Video) && File_Size!=(int64u)-1)
+        Fill(Stream_Video, 0, Video_StreamSize, File_Size-StreamSize_Overhead);
+
+    if (!MI)
+        return;
+
+    //Frames parser, also when the file ends before the parser finishes
+    Open_Buffer_Finalize(MI.get());
+    Merge(*MI, Stream_Video, 0, 0, false);
+
+    //Video and Text are together, e.g. captions in the video stream
+    for (size_t Text_Pos=0; Text_Pos<MI->Count_Get(Stream_Text); Text_Pos++)
+    {
+        Stream_Prepare(Stream_Text);
+        Merge(*MI, Stream_Text, Text_Pos, StreamPos_Last);
+    }
+}
+
+//***************************************************************************
 // Buffer - File header
 //***************************************************************************
 
@@ -131,7 +156,7 @@ void File_Ivf::FileHeader_Parse()
             Fill(Stream_Video, 0, Video_FrameCount, frame_count);
             Fill(Stream_Video, 0, Video_Width, width);
             Fill(Stream_Video, 0, Video_Height, height);
-            Fill(Stream_Video, 0, Video_StreamSize, File_Size-header_size-12*frame_count); //Overhead is 12 byte per frame
+            StreamSize_Overhead=header_size+12*(int64u)frame_count; //Overhead is 12 byte per frame
         }
 
         auto const Format = Retrieve(Stream_Video, 0, Video_Format).To_UTF8();
@@ -185,11 +210,8 @@ void File_Ivf::Header_Parse()
 void File_Ivf::Data_Parse()
 {
     Open_Buffer_Continue(MI.get());
-    if (MI->Status[IsFinished]) {
-        Open_Buffer_Finalize(MI.get());
-        Merge(*MI, Stream_Video, 0, 0, false);
+    if (MI->Status[IsFinished])
         Finish();
-    }
 }
 
 } //NameSpace

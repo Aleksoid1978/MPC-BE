@@ -14,6 +14,7 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/ExternalCommandHelpers.h"
+#include "ZenLib/OS_Utils.h"
 
 #ifdef WINDOWS
 #include <windows.h>
@@ -53,33 +54,44 @@ Ztring External_Command_Exists(const ZtringList& PossibleNames)
     #ifdef WINDOWS
     Ztring ExeDirectory;
 
-    DWORD EnvPathLen=GetEnvironmentVariableW(L"PATH", nullptr, 0);
-    if (EnvPathLen)
+    DWORD EnvPathSize=GetEnvironmentVariableW(L"PATH", nullptr, 0);
+    while (EnvPathSize)
     {
-        wchar_t* EnvPath=new wchar_t[EnvPathLen+1];
-        EnvPathLen=GetEnvironmentVariableW(L"PATH", EnvPath, EnvPathLen+1);
-
-        if (EnvPathLen>0 && EnvPathLen<EnvPathLen+1)
+        std::wstring EnvPath(EnvPathSize, L'\0');
+        DWORD EnvPathLen=GetEnvironmentVariableW(L"PATH", &EnvPath[0], EnvPathSize);
+        if (EnvPathLen<EnvPathSize)
+        {
+            EnvPath.resize(EnvPathLen);
             Path.From_Unicode(EnvPath);
-
-        delete[] EnvPath;
+            break;
+        }
+        EnvPathSize=EnvPathLen; //PATH was made longer in the meantime, this is the size it needs now
     }
 
-    wchar_t* ExePath=new wchar_t[MAX_PATH+1];
-    DWORD ExePathLen=GetModuleFileNameW(NULL, ExePath, MAX_PATH+1);
-    if (ExePathLen>0 && ExePathLen<MAX_PATH+1)
+    std::wstring ExePath(256, L'\0'); //Path of any length, the buffer is extended while the name is truncated
+    for (;;)
     {
-        ExeDirectory=Ztring().From_Unicode(ExePath);
-        size_t Pos=ExeDirectory.find_last_of(__T("\\"));
-        if (Pos!=string::npos)
-            ExeDirectory=ExeDirectory.substr(0, Pos);
+        DWORD ExePathLen=GetModuleFileNameW(NULL, &ExePath[0], (DWORD)ExePath.size());
+        if (ExePathLen>0 && ExePathLen<ExePath.size())
+        {
+            ExePath.resize(ExePathLen);
+            ExeDirectory=Ztring().From_Unicode(ExePath);
+            size_t Pos=ExeDirectory.find_last_of(__T("\\"));
+            if (Pos!=string::npos)
+                ExeDirectory=ExeDirectory.substr(0, Pos);
+            break;
+        }
+        if (!ExePathLen || ExePath.size()>=0x10000)
+            break;
+        ExePath.resize(ExePath.size()*2);
     }
-    delete[] ExePath;
 
     const Ztring EnvSep = __T(";");
     const Ztring PathSep = __T("\\");
     #else
-    Path.From_Local(getenv("PATH"));
+    const char* EnvPath=getenv("PATH");
+    if (EnvPath)
+        Path=FileName_From_Native(EnvPath);
     const Ztring EnvSep=__T(":");
     const Ztring PathSep=__T("/");
     #endif //WINDOWS
@@ -91,26 +103,53 @@ Ztring External_Command_Exists(const ZtringList& PossibleNames)
         {
             Ztring FullPath=ExeDirectory+PathSep+Command;
             struct _stat64 Buf;
-            if (_wstat64(FullPath.To_Unicode().c_str(), &Buf)==0 && Buf.st_mode&S_IFREG && Buf.st_mode&S_IEXEC)
+            if (_wstat64(FileName_To_Wide(FullPath).c_str(), &Buf)==0 && Buf.st_mode&S_IFREG && Buf.st_mode&S_IEXEC)
                 return FullPath;
         }
         #endif //WINDOWS
 
         size_t Start=0;
-        while (Start<Path.size())
+        while (!Path.empty() && Start<=Path.size()) //PATH not set or empty: no search (implementation-defined for POSIX)
         {
             size_t End=Path.find(EnvSep, Start);
+            #ifdef WINDOWS
+            size_t Quote=Path.find(__T('"'), Start);
+            while (Quote<End) //Separators between quotes are in the entry, as for cmd.exe (e.g. "C:\a;b")
+            {
+                size_t Quote_End=Path.find(__T('"'), Quote+1);
+                if (Quote_End==string::npos)
+                {
+                    End=string::npos;
+                    break;
+                }
+                if (Quote_End>End)
+                    End=Path.find(EnvSep, Quote_End);
+                Quote=Path.find(__T('"'), Quote_End+1);
+            }
+            #endif //WINDOWS
             if (End==string::npos)
-                End=Path.size()-1;
+            {
+                #ifdef WINDOWS
+                if (Start==Path.size())
+                    break; //Separator at the end, not an entry for SearchPath()
+                #endif //WINDOWS
+                End=Path.size();
+            }
+            Ztring Directory=Path.substr(Start, End-Start);
+            #ifdef WINDOWS
+            Directory.FindAndReplace(__T("\""), Ztring(), 0, Ztring_Recursive); //Quotes are not in the names, as for cmd.exe
+            #endif //WINDOWS
+            if (Directory.empty())
+                Directory=__T("."); //Empty entry, the current directory as for POSIX shells and SearchPath()
 
-            Ztring FullPath=Path.substr(Start, End-Start)+PathSep+Command;
+            Ztring FullPath=Directory+PathSep+Command;
 
             #ifdef WINDOWS
             struct _stat64 Buf;
-            if (_wstat64(FullPath.To_Unicode().c_str(), &Buf)==0 && Buf.st_mode&S_IFREG && Buf.st_mode&S_IEXEC)
+            if (_wstat64(FileName_To_Wide(FullPath).c_str(), &Buf)==0 && Buf.st_mode&S_IFREG && Buf.st_mode&S_IEXEC)
             #else
             struct stat Buf;
-            if (stat(FullPath.To_Local().c_str(), &Buf)==0 && Buf.st_mode&S_IFREG && Buf.st_mode&S_IXUSR)
+            if (stat(FileName_To_Native(FullPath).c_str(), &Buf)==0 && Buf.st_mode&S_IFREG && Buf.st_mode&S_IXUSR)
             #endif //WINDOWS
                 return FullPath;
 
@@ -217,7 +256,8 @@ int External_Command_Run(const Ztring& Command, const ZtringList& Arguments, Ztr
     PROCESS_INFORMATION ProcessInfo;
     ZeroMemory(&ProcessInfo, sizeof(PROCESS_INFORMATION));
 
-    if (!CreateProcessW(nullptr, &CommandLine_Unicode[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &StartupInfo, &ProcessInfo))
+    std::wstring Command_Unicode=FileName_To_Wide(Command); //The program found, also with a long path (the name of the module in the command line is limited to MAX_PATH)
+    if (!CreateProcessW(Command_Unicode.c_str(), &CommandLine_Unicode[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &StartupInfo, &ProcessInfo))
     {
         if (StdOutWrite) CloseHandle(StdOutWrite);
         if (StdOutRead)  CloseHandle(StdOutRead);
@@ -296,7 +336,7 @@ int External_Command_Run(const Ztring& Command, const ZtringList& Arguments, Ztr
         char** ArgumentsArr=new char*[Count+1]; // Add final nullptr
         for (size_t Pos=0; Pos<Count; Pos++)
         {
-            string Argument=(Pos==0)?Command.To_Local():Arguments[Pos-1].To_Local();
+            string Argument=FileName_To_Native((Pos==0)?Command:Arguments[Pos-1]);
 
             ArgumentsArr[Pos]=new char[Argument.size()+1];
             memcpy(ArgumentsArr[Pos], Argument.c_str(), Argument.size());
@@ -304,7 +344,7 @@ int External_Command_Run(const Ztring& Command, const ZtringList& Arguments, Ztr
         }
         ArgumentsArr[Count]=nullptr;
 
-        execvp(Command.To_UTF8().c_str(), ArgumentsArr);
+        execvp(ArgumentsArr[0], ArgumentsArr);
 
         for (size_t Pos=0; Pos<Count; Pos++)
             delete[] ArgumentsArr[Pos];

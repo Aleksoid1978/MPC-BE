@@ -59,6 +59,7 @@ private :
     int32u Depth;
     int32u pfFlags;
     int32u FourCC;
+    int32u Caps2;
 };
 
 } //NameSpace

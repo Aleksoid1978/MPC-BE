@@ -21,14 +21,25 @@
 //***************************************************************************
 
 //---------------------------------------------------------------------------
-#if defined(MEDIAINFO_MPEGV_YES) || defined(MEDIAINFO_MPEG4V_YES) || defined(MEDIAINFO_AVC_YES) || defined(MEDIAINFO_HEVC_YES) || defined(MEDIAINFO_MPEG4_YES) || defined(MEDIAINFO_PRORES_YES) || defined(MEDIAINFO_PNG_YES)
+#if defined(MEDIAINFO_MPEGV_YES) || defined(MEDIAINFO_MPEG4V_YES) || defined(MEDIAINFO_AVC_YES) || defined(MEDIAINFO_HEVC_YES) || defined(MEDIAINFO_MPEG4_YES) || defined(MEDIAINFO_PRORES_YES) || defined(MEDIAINFO_PNG_YES) || defined(MEDIAINFO_APV_YES) || defined(MEDIAINFO_AV1_YES) || defined(MEDIAINFO_AV2_YES) || defined(MEDIAINFO_AVS3V_YES) || defined(MEDIAINFO_ICC_YES) || defined(MEDIAINFO_MK_YES) || defined(MEDIAINFO_MMT_YES) || defined(MEDIAINFO_MPEGPS_YES) || defined(MEDIAINFO_MPEGTS_YES) || defined(MEDIAINFO_MXF_YES) || defined(MEDIAINFO_T35_YES) || defined(MEDIAINFO_VP9_YES) || defined(MEDIAINFO_VVC_YES)
 //---------------------------------------------------------------------------
+
+#include <string>
 
 namespace MediaInfoLib
 {
 
 #include "ZenLib/Conf.h"
 using namespace ZenLib;
+
+//---------------------------------------------------------------------------
+// Name of a colour description value, its number when it has no name (reserved), empty for 2 (unspecified)
+extern std::string Mpegv_colour_description(const char* Name, int64u Value)
+{
+    if (*Name || Value==2)
+        return Name;
+    return std::to_string(Value);
+}
 
 //---------------------------------------------------------------------------
 extern const char* Mpegv_colour_primaries(int8u colour_primaries)
@@ -241,7 +252,7 @@ const char* Mpegv_profile_and_level_indication_level[]=
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Video/File_Mpegv.h"
-#include "MediaInfo/TimeCode.h"
+#include "ThirdParty/TimeCode/TimeCode.h"
 #include "ZenLib/BitStream.h"
 #include "ZenLib/Utils.h"
 #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
@@ -258,6 +269,11 @@ const char* Mpegv_profile_and_level_indication_level[]=
     #include "MediaInfo/Video/File_AfdBarData.h"
     #include <cstring>
 #endif //defined(MEDIAINFO_AFDBARDATA_YES)
+#if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+    #include "MediaInfo/Multiple/File_Vbi.h"
+    #include <cstring>
+    #include <vector>
+#endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #if MEDIAINFO_EVENTS
     #include "MediaInfo/MediaInfo_Events.h"
@@ -343,6 +359,7 @@ static const char* Mpegv_video_format[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Mpegv_picture_structure[]=
 {
     "",
@@ -350,6 +367,7 @@ static const char* Mpegv_picture_structure[]=
     "B", //Bottom Field
     "F", //Frame
 };
+#endif //MEDIAINFO_TRACE
 
 static const char* Mpegv_picture_coding_type[]=
 {
@@ -363,6 +381,7 @@ static const char* Mpegv_picture_coding_type[]=
     "",
 };
 
+#if MEDIAINFO_TRACE
 static const char* Mpegv_extension_start_code_identifier[]=
 {
     "",
@@ -382,6 +401,7 @@ static const char* Mpegv_extension_start_code_identifier[]=
     "",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_MACROBLOCKS
@@ -1063,6 +1083,686 @@ const File__Analyze::vlc Mpegv_coded_block_pattern[]=
 
 #endif //MEDIAINFO_MACROBLOCKS
 
+
+//***************************************************************************
+// VBI lines coded in the picture
+//***************************************************************************
+
+#if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+//---------------------------------------------------------------------------
+// Some formats (e.g. SMPTE 356 D-10, 608 or 512 lines) code VBI lines on top of the active picture,
+// only luma samples of the first 2 macroblock rows of intra pictures are decoded for detecting VITC, line 21 or teletext signals
+struct mpegv_vbi_vlc
+{
+    int16u Code;
+    int8u  Length;
+    int8u  Run; //0xFF = End of Block, 0xFE = Escape
+    int8u  Level;
+};
+
+// Table B.14, DCT coefficients table zero, for AC coefficients of intra blocks (sign bit excluded)
+static const mpegv_vbi_vlc Mpegv_Vbi_dct_coefficients_0[]=
+{
+    {0x0002,  2, 255,  0}, // 10
+    {0x0003,  2,  0,  1}, // 11
+    {0x0003,  3,  1,  1}, // 011
+    {0x0004,  4,  0,  2}, // 0100
+    {0x0005,  4,  2,  1}, // 0101
+    {0x0005,  5,  0,  3}, // 00101
+    {0x0006,  5,  4,  1}, // 00110
+    {0x0007,  5,  3,  1}, // 00111
+    {0x0001,  6, 254,  0}, // 000001
+    {0x0004,  6,  7,  1}, // 000100
+    {0x0005,  6,  6,  1}, // 000101
+    {0x0006,  6,  1,  2}, // 000110
+    {0x0007,  6,  5,  1}, // 000111
+    {0x0004,  7,  2,  2}, // 0000100
+    {0x0005,  7,  9,  1}, // 0000101
+    {0x0006,  7,  0,  4}, // 0000110
+    {0x0007,  7,  8,  1}, // 0000111
+    {0x0020,  8, 13,  1}, // 00100000
+    {0x0021,  8,  0,  6}, // 00100001
+    {0x0022,  8, 12,  1}, // 00100010
+    {0x0023,  8, 11,  1}, // 00100011
+    {0x0024,  8,  3,  2}, // 00100100
+    {0x0025,  8,  1,  3}, // 00100101
+    {0x0026,  8,  0,  5}, // 00100110
+    {0x0027,  8, 10,  1}, // 00100111
+    {0x0008, 10, 16,  1}, // 0000001000
+    {0x0009, 10,  5,  2}, // 0000001001
+    {0x000A, 10,  0,  7}, // 0000001010
+    {0x000B, 10,  2,  3}, // 0000001011
+    {0x000C, 10,  1,  4}, // 0000001100
+    {0x000D, 10, 15,  1}, // 0000001101
+    {0x000E, 10, 14,  1}, // 0000001110
+    {0x000F, 10,  4,  2}, // 0000001111
+    {0x0010, 12,  0, 11}, // 000000010000
+    {0x0011, 12,  8,  2}, // 000000010001
+    {0x0012, 12,  4,  3}, // 000000010010
+    {0x0013, 12,  0, 10}, // 000000010011
+    {0x0014, 12,  2,  4}, // 000000010100
+    {0x0015, 12,  7,  2}, // 000000010101
+    {0x0016, 12, 21,  1}, // 000000010110
+    {0x0017, 12, 20,  1}, // 000000010111
+    {0x0018, 12,  0,  9}, // 000000011000
+    {0x0019, 12, 19,  1}, // 000000011001
+    {0x001A, 12, 18,  1}, // 000000011010
+    {0x001B, 12,  1,  5}, // 000000011011
+    {0x001C, 12,  3,  3}, // 000000011100
+    {0x001D, 12,  0,  8}, // 000000011101
+    {0x001E, 12,  6,  2}, // 000000011110
+    {0x001F, 12, 17,  1}, // 000000011111
+    {0x0010, 13, 10,  2}, // 0000000010000
+    {0x0011, 13,  9,  2}, // 0000000010001
+    {0x0012, 13,  5,  3}, // 0000000010010
+    {0x0013, 13,  3,  4}, // 0000000010011
+    {0x0014, 13,  2,  5}, // 0000000010100
+    {0x0015, 13,  1,  7}, // 0000000010101
+    {0x0016, 13,  1,  6}, // 0000000010110
+    {0x0017, 13,  0, 15}, // 0000000010111
+    {0x0018, 13,  0, 14}, // 0000000011000
+    {0x0019, 13,  0, 13}, // 0000000011001
+    {0x001A, 13,  0, 12}, // 0000000011010
+    {0x001B, 13, 26,  1}, // 0000000011011
+    {0x001C, 13, 25,  1}, // 0000000011100
+    {0x001D, 13, 24,  1}, // 0000000011101
+    {0x001E, 13, 23,  1}, // 0000000011110
+    {0x001F, 13, 22,  1}, // 0000000011111
+    {0x0010, 14,  0, 31}, // 00000000010000
+    {0x0011, 14,  0, 30}, // 00000000010001
+    {0x0012, 14,  0, 29}, // 00000000010010
+    {0x0013, 14,  0, 28}, // 00000000010011
+    {0x0014, 14,  0, 27}, // 00000000010100
+    {0x0015, 14,  0, 26}, // 00000000010101
+    {0x0016, 14,  0, 25}, // 00000000010110
+    {0x0017, 14,  0, 24}, // 00000000010111
+    {0x0018, 14,  0, 23}, // 00000000011000
+    {0x0019, 14,  0, 22}, // 00000000011001
+    {0x001A, 14,  0, 21}, // 00000000011010
+    {0x001B, 14,  0, 20}, // 00000000011011
+    {0x001C, 14,  0, 19}, // 00000000011100
+    {0x001D, 14,  0, 18}, // 00000000011101
+    {0x001E, 14,  0, 17}, // 00000000011110
+    {0x001F, 14,  0, 16}, // 00000000011111
+    {0x0010, 15,  0, 40}, // 000000000010000
+    {0x0011, 15,  0, 39}, // 000000000010001
+    {0x0012, 15,  0, 38}, // 000000000010010
+    {0x0013, 15,  0, 37}, // 000000000010011
+    {0x0014, 15,  0, 36}, // 000000000010100
+    {0x0015, 15,  0, 35}, // 000000000010101
+    {0x0016, 15,  0, 34}, // 000000000010110
+    {0x0017, 15,  0, 33}, // 000000000010111
+    {0x0018, 15,  0, 32}, // 000000000011000
+    {0x0019, 15,  1, 14}, // 000000000011001
+    {0x001A, 15,  1, 13}, // 000000000011010
+    {0x001B, 15,  1, 12}, // 000000000011011
+    {0x001C, 15,  1, 11}, // 000000000011100
+    {0x001D, 15,  1, 10}, // 000000000011101
+    {0x001E, 15,  1,  9}, // 000000000011110
+    {0x001F, 15,  1,  8}, // 000000000011111
+    {0x0010, 16,  1, 18}, // 0000000000010000
+    {0x0011, 16,  1, 17}, // 0000000000010001
+    {0x0012, 16,  1, 16}, // 0000000000010010
+    {0x0013, 16,  1, 15}, // 0000000000010011
+    {0x0014, 16,  6,  3}, // 0000000000010100
+    {0x0015, 16, 16,  2}, // 0000000000010101
+    {0x0016, 16, 15,  2}, // 0000000000010110
+    {0x0017, 16, 14,  2}, // 0000000000010111
+    {0x0018, 16, 13,  2}, // 0000000000011000
+    {0x0019, 16, 12,  2}, // 0000000000011001
+    {0x001A, 16, 11,  2}, // 0000000000011010
+    {0x001B, 16, 31,  1}, // 0000000000011011
+    {0x001C, 16, 30,  1}, // 0000000000011100
+    {0x001D, 16, 29,  1}, // 0000000000011101
+    {0x001E, 16, 28,  1}, // 0000000000011110
+    {0x001F, 16, 27,  1}, // 0000000000011111
+    {0, 0, 0, 0}
+};
+
+// Table B.15, DCT coefficients table one (sign bit excluded)
+static const mpegv_vbi_vlc Mpegv_Vbi_dct_coefficients_1[]=
+{
+    {0x0002,  2,  0,  1}, // 10
+    {0x0002,  3,  1,  1}, // 010
+    {0x0006,  3,  0,  2}, // 110
+    {0x0006,  4, 255,  0}, // 0110
+    {0x0007,  4,  0,  3}, // 0111
+    {0x0005,  5,  2,  1}, // 00101
+    {0x0006,  5,  1,  2}, // 00110
+    {0x0007,  5,  3,  1}, // 00111
+    {0x001C,  5,  0,  4}, // 11100
+    {0x001D,  5,  0,  5}, // 11101
+    {0x0001,  6, 254,  0}, // 000001
+    {0x0004,  6,  0,  7}, // 000100
+    {0x0005,  6,  0,  6}, // 000101
+    {0x0006,  6,  4,  1}, // 000110
+    {0x0007,  6,  5,  1}, // 000111
+    {0x0004,  7,  7,  1}, // 0000100
+    {0x0005,  7,  8,  1}, // 0000101
+    {0x0006,  7,  6,  1}, // 0000110
+    {0x0007,  7,  2,  2}, // 0000111
+    {0x0078,  7,  9,  1}, // 1111000
+    {0x0079,  7,  1,  3}, // 1111001
+    {0x007A,  7, 10,  1}, // 1111010
+    {0x007B,  7,  0,  8}, // 1111011
+    {0x007C,  7,  0,  9}, // 1111100
+    {0x0020,  8,  1,  5}, // 00100000
+    {0x0021,  8, 11,  1}, // 00100001
+    {0x0022,  8,  0, 11}, // 00100010
+    {0x0023,  8,  0, 10}, // 00100011
+    {0x0024,  8, 13,  1}, // 00100100
+    {0x0025,  8, 12,  1}, // 00100101
+    {0x0026,  8,  3,  2}, // 00100110
+    {0x0027,  8,  1,  4}, // 00100111
+    {0x00FA,  8,  0, 12}, // 11111010
+    {0x00FB,  8,  0, 13}, // 11111011
+    {0x00FC,  8,  2,  3}, // 11111100
+    {0x00FD,  8,  4,  2}, // 11111101
+    {0x00FE,  8,  0, 14}, // 11111110
+    {0x00FF,  8,  0, 15}, // 11111111
+    {0x0004,  9,  5,  2}, // 000000100
+    {0x0005,  9, 14,  1}, // 000000101
+    {0x0007,  9, 15,  1}, // 000000111
+    {0x000C, 10,  2,  4}, // 0000001100
+    {0x000D, 10, 16,  1}, // 0000001101
+    {0x0011, 12,  8,  2}, // 000000010001
+    {0x0012, 12,  4,  3}, // 000000010010
+    {0x0015, 12,  7,  2}, // 000000010101
+    {0x0016, 12, 21,  1}, // 000000010110
+    {0x0017, 12, 20,  1}, // 000000010111
+    {0x0019, 12, 19,  1}, // 000000011001
+    {0x001A, 12, 18,  1}, // 000000011010
+    {0x001C, 12,  3,  3}, // 000000011100
+    {0x001E, 12,  6,  2}, // 000000011110
+    {0x001F, 12, 17,  1}, // 000000011111
+    {0x0010, 13, 10,  2}, // 0000000010000
+    {0x0011, 13,  9,  2}, // 0000000010001
+    {0x0012, 13,  5,  3}, // 0000000010010
+    {0x0013, 13,  3,  4}, // 0000000010011
+    {0x0014, 13,  2,  5}, // 0000000010100
+    {0x0015, 13,  1,  7}, // 0000000010101
+    {0x0016, 13,  1,  6}, // 0000000010110
+    {0x001B, 13, 26,  1}, // 0000000011011
+    {0x001C, 13, 25,  1}, // 0000000011100
+    {0x001D, 13, 24,  1}, // 0000000011101
+    {0x001E, 13, 23,  1}, // 0000000011110
+    {0x001F, 13, 22,  1}, // 0000000011111
+    {0x0010, 14,  0, 31}, // 00000000010000
+    {0x0011, 14,  0, 30}, // 00000000010001
+    {0x0012, 14,  0, 29}, // 00000000010010
+    {0x0013, 14,  0, 28}, // 00000000010011
+    {0x0014, 14,  0, 27}, // 00000000010100
+    {0x0015, 14,  0, 26}, // 00000000010101
+    {0x0016, 14,  0, 25}, // 00000000010110
+    {0x0017, 14,  0, 24}, // 00000000010111
+    {0x0018, 14,  0, 23}, // 00000000011000
+    {0x0019, 14,  0, 22}, // 00000000011001
+    {0x001A, 14,  0, 21}, // 00000000011010
+    {0x001B, 14,  0, 20}, // 00000000011011
+    {0x001C, 14,  0, 19}, // 00000000011100
+    {0x001D, 14,  0, 18}, // 00000000011101
+    {0x001E, 14,  0, 17}, // 00000000011110
+    {0x001F, 14,  0, 16}, // 00000000011111
+    {0x0010, 15,  0, 40}, // 000000000010000
+    {0x0011, 15,  0, 39}, // 000000000010001
+    {0x0012, 15,  0, 38}, // 000000000010010
+    {0x0013, 15,  0, 37}, // 000000000010011
+    {0x0014, 15,  0, 36}, // 000000000010100
+    {0x0015, 15,  0, 35}, // 000000000010101
+    {0x0016, 15,  0, 34}, // 000000000010110
+    {0x0017, 15,  0, 33}, // 000000000010111
+    {0x0018, 15,  0, 32}, // 000000000011000
+    {0x0019, 15,  1, 14}, // 000000000011001
+    {0x001A, 15,  1, 13}, // 000000000011010
+    {0x001B, 15,  1, 12}, // 000000000011011
+    {0x001C, 15,  1, 11}, // 000000000011100
+    {0x001D, 15,  1, 10}, // 000000000011101
+    {0x001E, 15,  1,  9}, // 000000000011110
+    {0x001F, 15,  1,  8}, // 000000000011111
+    {0x0010, 16,  1, 18}, // 0000000000010000
+    {0x0011, 16,  1, 17}, // 0000000000010001
+    {0x0012, 16,  1, 16}, // 0000000000010010
+    {0x0013, 16,  1, 15}, // 0000000000010011
+    {0x0014, 16,  6,  3}, // 0000000000010100
+    {0x0015, 16, 16,  2}, // 0000000000010101
+    {0x0016, 16, 15,  2}, // 0000000000010110
+    {0x0017, 16, 14,  2}, // 0000000000010111
+    {0x0018, 16, 13,  2}, // 0000000000011000
+    {0x0019, 16, 12,  2}, // 0000000000011001
+    {0x001A, 16, 11,  2}, // 0000000000011010
+    {0x001B, 16, 31,  1}, // 0000000000011011
+    {0x001C, 16, 30,  1}, // 0000000000011100
+    {0x001D, 16, 29,  1}, // 0000000000011101
+    {0x001E, 16, 28,  1}, // 0000000000011110
+    {0x001F, 16, 27,  1}, // 0000000000011111
+    {0, 0, 0, 0}
+};
+
+// Table B.1, macroblock_address_increment (level field), run 0xFE = macroblock_escape
+static const mpegv_vbi_vlc Mpegv_Vbi_macroblock_address_increment[]=
+{
+    {0x0001,  1,  0,  1}, // 1
+    {0x0002,  3,  0,  3}, // 010
+    {0x0003,  3,  0,  2}, // 011
+    {0x0002,  4,  0,  5}, // 0010
+    {0x0003,  4,  0,  4}, // 0011
+    {0x0002,  5,  0,  7}, // 00010
+    {0x0003,  5,  0,  6}, // 00011
+    {0x0006,  7,  0,  9}, // 0000110
+    {0x0007,  7,  0,  8}, // 0000111
+    {0x0006,  8,  0, 15}, // 00000110
+    {0x0007,  8,  0, 14}, // 00000111
+    {0x0008,  8,  0, 13}, // 00001000
+    {0x0009,  8,  0, 12}, // 00001001
+    {0x000A,  8,  0, 11}, // 00001010
+    {0x000B,  8,  0, 10}, // 00001011
+    {0x0012, 10,  0, 21}, // 0000010010
+    {0x0013, 10,  0, 20}, // 0000010011
+    {0x0014, 10,  0, 19}, // 0000010100
+    {0x0015, 10,  0, 18}, // 0000010101
+    {0x0016, 10,  0, 17}, // 0000010110
+    {0x0017, 10,  0, 16}, // 0000010111
+    {0x0008, 11, 254, 33}, // 00000001000
+    {0x0018, 11,  0, 33}, // 00000011000
+    {0x0019, 11,  0, 32}, // 00000011001
+    {0x001A, 11,  0, 31}, // 00000011010
+    {0x001B, 11,  0, 30}, // 00000011011
+    {0x001C, 11,  0, 29}, // 00000011100
+    {0x001D, 11,  0, 28}, // 00000011101
+    {0x001E, 11,  0, 27}, // 00000011110
+    {0x001F, 11,  0, 26}, // 00000011111
+    {0x0020, 11,  0, 25}, // 00000100000
+    {0x0021, 11,  0, 24}, // 00000100001
+    {0x0022, 11,  0, 23}, // 00000100010
+    {0x0023, 11,  0, 22}, // 00000100011
+    {0, 0, 0, 0}
+};
+
+// Table B.10, motion_code magnitude (level field), sign bit excluded
+static const mpegv_vbi_vlc Mpegv_Vbi_motion_code[]=
+{
+    {0x0001,  1,  0,  0}, // 1
+    {0x0001,  2,  0,  1}, // 01
+    {0x0001,  3,  0,  2}, // 001
+    {0x0001,  4,  0,  3}, // 0001
+    {0x0003,  6,  0,  4}, // 000011
+    {0x0003,  7,  0,  7}, // 0000011
+    {0x0004,  7,  0,  6}, // 0000100
+    {0x0005,  7,  0,  5}, // 0000101
+    {0x0009,  9,  0, 10}, // 000001001
+    {0x000A,  9,  0,  9}, // 000001010
+    {0x000B,  9,  0,  8}, // 000001011
+    {0x000C, 10,  0, 16}, // 0000001100
+    {0x000D, 10,  0, 15}, // 0000001101
+    {0x000E, 10,  0, 14}, // 0000001110
+    {0x000F, 10,  0, 13}, // 0000001111
+    {0x0010, 10,  0, 12}, // 0000010000
+    {0x0011, 10,  0, 11}, // 0000010001
+    {0, 0, 0, 0}
+};
+
+// Table B.12, dct_dc_size_luminance (level field)
+static const mpegv_vbi_vlc Mpegv_Vbi_dct_dc_size_luminance[]=
+{
+    {0x0000,  2,  0,  1}, // 00
+    {0x0001,  2,  0,  2}, // 01
+    {0x0004,  3,  0,  0}, // 100
+    {0x0005,  3,  0,  3}, // 101
+    {0x0006,  3,  0,  4}, // 110
+    {0x000E,  4,  0,  5}, // 1110
+    {0x001E,  5,  0,  6}, // 11110
+    {0x003E,  6,  0,  7}, // 111110
+    {0x007E,  7,  0,  8}, // 1111110
+    {0x00FE,  8,  0,  9}, // 11111110
+    {0x01FE,  9,  0, 10}, // 111111110
+    {0x01FF,  9,  0, 11}, // 111111111
+    {0, 0, 0, 0}
+};
+
+// Table B.13, dct_dc_size_chrominance (level field)
+static const mpegv_vbi_vlc Mpegv_Vbi_dct_dc_size_chrominance[]=
+{
+    {0x0000,  2,  0,  0}, // 00
+    {0x0001,  2,  0,  1}, // 01
+    {0x0002,  2,  0,  2}, // 10
+    {0x0006,  3,  0,  3}, // 110
+    {0x000E,  4,  0,  4}, // 1110
+    {0x001E,  5,  0,  5}, // 11110
+    {0x003E,  6,  0,  6}, // 111110
+    {0x007E,  7,  0,  7}, // 1111110
+    {0x00FE,  8,  0,  8}, // 11111110
+    {0x01FE,  9,  0,  9}, // 111111110
+    {0x03FE, 10,  0, 10}, // 1111111110
+    {0x03FF, 10,  0, 11}, // 1111111111
+    {0, 0, 0, 0}
+};
+
+//---------------------------------------------------------------------------
+// Natural order position (v*8+u) of each coefficient of the scan, zigzag then alternate
+static const int8u Mpegv_Vbi_scan[2][64]=
+{
+    {
+         0,  1,  8, 16,  9,  2,  3, 10, 17, 24, 32, 25, 18, 11,  4,  5,
+        12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13,  6,  7, 14, 21, 28,
+        35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+        58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+    },
+    {
+         0,  8, 16, 24,  1,  9,  2, 10, 17, 25, 32, 40, 48, 56, 57, 49,
+        41, 33, 26, 18,  3, 11,  4, 12, 19, 27, 34, 42, 50, 58, 35, 43,
+        51, 59, 20, 28,  5, 13,  6, 14, 21, 29, 36, 44, 52, 60, 37, 45,
+        53, 61, 22, 30,  7, 15, 23, 31, 38, 46, 54, 62, 39, 47, 55, 63,
+    },
+};
+
+//---------------------------------------------------------------------------
+// Default intra quantiser matrix, natural order
+static const int8u Mpegv_Vbi_default_intra_quantiser_matrix[64]=
+{
+     8, 16, 19, 22, 26, 27, 29, 34,
+    16, 16, 22, 24, 27, 29, 34, 37,
+    19, 22, 26, 27, 29, 34, 34, 38,
+    22, 22, 26, 27, 29, 34, 37, 40,
+    22, 26, 27, 29, 32, 35, 40, 48,
+    26, 27, 29, 32, 35, 40, 48, 58,
+    26, 27, 29, 34, 38, 46, 56, 69,
+    27, 29, 35, 38, 46, 56, 69, 83,
+};
+
+//---------------------------------------------------------------------------
+// quantiser_scale for q_scale_type 1
+static const int8u Mpegv_Vbi_quantiser_scale_1[32]=
+{
+     0,  1,  2,  3,  4,  5,  6,  7,  8, 10, 12, 14, 16, 18, 20, 22,
+    24, 28, 32, 36, 40, 44, 48, 52, 56, 64, 72, 80, 88, 96,104,112,
+};
+
+//---------------------------------------------------------------------------
+class mpegv_vbi_bitstream
+{
+public:
+    mpegv_vbi_bitstream(const int8u* Buffer_, size_t Size_)
+        : Buffer(Buffer_), Size(Size_), Pos(0) {}
+
+    int32u Peek(int8u Bits) const //1 to 24 bits, 0 after the end
+    {
+        size_t Byte=Pos>>3;
+        int32u Value;
+        if (Byte+4<=Size)
+            Value=BigEndian2int32u(Buffer+Byte);
+        else
+        {
+            Value=0;
+            for (size_t i=0; i<4; i++)
+            {
+                Value<<=8;
+                if (Byte+i<Size)
+                    Value|=Buffer[Byte+i];
+            }
+        }
+        return (Value<<(Pos&7))>>(32-Bits);
+    }
+    void Skip(size_t Bits) {Pos+=Bits;}
+    int32u Get(int8u Bits) {int32u Value=Peek(Bits); Skip(Bits); return Value;}
+    const mpegv_vbi_vlc* Get(const mpegv_vbi_vlc* Vlc) //Codes up to 16 bits, sorted by length
+    {
+        int32u Value=Peek(16);
+        for (; Vlc->Length; Vlc++)
+            if ((Value>>(16-Vlc->Length))==Vlc->Code)
+            {
+                Skip(Vlc->Length);
+                return Vlc;
+            }
+        return nullptr;
+    }
+    bool IsOverflow() const {return Pos>Size*8;}
+
+private:
+    const int8u* Buffer;
+    size_t       Size;
+    size_t       Pos;
+};
+
+//---------------------------------------------------------------------------
+// 8x8 inverse DCT, ITU-T H.262 Annex A formula, only the rows of Rows_Mask are written in the picture
+static void Mpegv_Vbi_Idct(const int32s* F, int8u* Out, size_t Out_Stride, int8u Rows_Mask)
+{
+    struct cosines
+    {
+        float32 C[8][8]; //C[u][x]=C(u)/2*cos((2x+1)u*pi/16)
+        cosines()
+        {
+            for (int u=0; u<8; u++)
+                for (int x=0; x<8; x++)
+                    C[u][x]=(float32)((u?0.5:0.5/sqrt(2.0))*cos((2*x+1)*u*3.14159265358979323846/16));
+        }
+    };
+    static const cosines Cos;
+
+    float32 Temp[8][8];
+    for (int v=0; v<8; v++)
+    {
+        const int32s* F_Row=F+v*8;
+        bool IsZero=true;
+        for (int u=0; u<8; u++)
+            if (F_Row[u])
+                IsZero=false;
+        for (int x=0; x<8; x++)
+        {
+            float32 Sum=0;
+            if (!IsZero)
+                for (int u=0; u<8; u++)
+                    Sum+=Cos.C[u][x]*F_Row[u];
+            Temp[v][x]=Sum;
+        }
+    }
+    for (int y=0; y<8; y++)
+    {
+        if (!((Rows_Mask>>y)&1))
+            continue;
+        for (int x=0; x<8; x++)
+        {
+            float32 Sum=0;
+            for (int v=0; v<8; v++)
+                Sum+=Cos.C[v][y]*Temp[v][x];
+            int32s Value=(int32s)floor(Sum+0.5);
+            Out[y*Out_Stride+x]=(int8u)(Value<0?0:(Value>255?255:Value));
+        }
+    }
+}
+
+//---------------------------------------------------------------------------
+struct mpegv_vbi_picture
+{
+    const int8u*            W; //Intra quantiser matrix, natural order
+    const int8u*            Scan;
+    const mpegv_vbi_vlc*    Dct;
+    int8u*                  Luma;
+    size_t                  Luma_Stride;
+    size_t                  mb_width;
+    size_t                  mb_Count[2]; //Count of decoded macroblocks per row
+    int32u                  Rows_Needed; //Bit per row of the picture
+    int8u                   f_code[2]; //Forward, for concealment motion vectors
+    int8u                   intra_dc_precision;
+    int8u                   block_count;
+    bool                    frame_pred_frame_dct;
+    bool                    concealment_motion_vectors;
+    bool                    q_scale_type;
+};
+
+//---------------------------------------------------------------------------
+// Intra slice of a frame picture, only luma blocks are reconstructed
+static bool Mpegv_Vbi_Slice(mpegv_vbi_picture& P, const int8u* Buffer, size_t Size, size_t mb_row)
+{
+    mpegv_vbi_bitstream BS(Buffer, Size);
+    int8u quantiser_scale_code=(int8u)BS.Get(5);
+    if (BS.Peek(1))
+    {
+        BS.Skip(9); //intra_slice_flag, intra_slice, reserved_bits
+        while (BS.Peek(1) && !BS.IsOverflow())
+            BS.Skip(9); //extra_bit_slice, extra_information_slice
+    }
+    BS.Skip(1); //extra_bit_slice
+    int32s dc_dct_pred[3];
+    for (int cc=0; cc<3; cc++)
+        dc_dct_pred[cc]=1<<(7+P.intra_dc_precision);
+
+    size_t mb_x=(size_t)-1;
+    do
+    {
+        //macroblock_address_increment
+        size_t macroblock_address_increment=0;
+        for (;;)
+        {
+            const mpegv_vbi_vlc* Vlc=BS.Get(Mpegv_Vbi_macroblock_address_increment);
+            if (!Vlc)
+                return false;
+            macroblock_address_increment+=Vlc->Level;
+            if (Vlc->Run!=0xFE)
+                break;
+        }
+        if (mb_x==(size_t)-1)
+            mb_x=macroblock_address_increment-1;
+        else if (macroblock_address_increment!=1)
+            return false; //No skipped macroblock in intra pictures
+        else
+            mb_x++;
+        if (mb_x>=P.mb_width)
+            return false;
+
+        //macroblock_modes
+        bool macroblock_quant;
+        if (BS.Peek(1))
+        {
+            BS.Skip(1);
+            macroblock_quant=false;
+        }
+        else if (BS.Peek(2)==1)
+        {
+            BS.Skip(2);
+            macroblock_quant=true;
+        }
+        else
+            return false; //Not an intra macroblock
+        bool dct_type=!P.frame_pred_frame_dct && BS.Get(1);
+        if (macroblock_quant)
+            quantiser_scale_code=(int8u)BS.Get(5);
+        if (P.concealment_motion_vectors)
+        {
+            for (int t=0; t<2; t++)
+            {
+                const mpegv_vbi_vlc* Vlc=BS.Get(Mpegv_Vbi_motion_code);
+                if (!Vlc)
+                    return false;
+                if (Vlc->Level)
+                {
+                    BS.Skip(1); //Sign
+                    if (P.f_code[t]>1 && P.f_code[t]<15)
+                        BS.Skip(P.f_code[t]-1); //motion_residual
+                }
+            }
+            BS.Skip(1); //marker_bit
+        }
+        int32s quantiser_scale=P.q_scale_type?Mpegv_Vbi_quantiser_scale_1[quantiser_scale_code]:(quantiser_scale_code<<1);
+
+        //Blocks
+        for (int8u b=0; b<P.block_count; b++)
+        {
+            int cc=b<4?0:(1+((b-4)&1));
+
+            //DC coefficient
+            const mpegv_vbi_vlc* dct_dc_size=BS.Get(cc?Mpegv_Vbi_dct_dc_size_chrominance:Mpegv_Vbi_dct_dc_size_luminance);
+            if (!dct_dc_size)
+                return false;
+            if (dct_dc_size->Level)
+            {
+                int32s dct_dc_differential=(int32s)BS.Get(dct_dc_size->Level);
+                if (!(dct_dc_differential>>(dct_dc_size->Level-1)))
+                    dct_dc_differential-=(1<<dct_dc_size->Level)-1;
+                dc_dct_pred[cc]+=dct_dc_differential;
+            }
+            int32s F[64];
+            if (b<4)
+            {
+                memset(F, 0, sizeof(F));
+                F[0]=dc_dct_pred[cc]<<(3-P.intra_dc_precision); //intra_dc_mult
+            }
+
+            //AC coefficients
+            size_t n=1;
+            for (;;)
+            {
+                const mpegv_vbi_vlc* Vlc=BS.Get(P.Dct);
+                if (!Vlc || BS.IsOverflow())
+                    return false;
+                if (Vlc->Run==0xFF)
+                    break; //End of Block
+                int32s Run, Level;
+                if (Vlc->Run==0xFE)
+                {
+                    //Escape
+                    Run=(int32s)BS.Get(6);
+                    Level=(int32s)BS.Get(12);
+                    if (!(Level&0x7FF))
+                        return false; //0 and -2048 are forbidden
+                    if (Level&0x800)
+                        Level-=0x1000;
+                }
+                else
+                {
+                    Run=Vlc->Run;
+                    Level=Vlc->Level;
+                    if (BS.Get(1))
+                        Level=-Level;
+                }
+                n+=Run;
+                if (n>=64)
+                    return false;
+                if (b<4)
+                {
+                    int8u Pos=P.Scan[n];
+                    F[Pos]=(2*Level*P.W[Pos]*quantiser_scale)/32;
+                }
+                n++;
+            }
+
+            //Luma reconstruction
+            if (b<4)
+            {
+                //Saturation and mismatch control
+                int32s Sum=0;
+                for (int i=0; i<64; i++)
+                {
+                    if (F[i]>2047)
+                        F[i]=2047;
+                    else if (F[i]<-2048)
+                        F[i]=-2048;
+                    Sum+=F[i];
+                }
+                if (!(Sum&1))
+                    F[63]^=1;
+
+                //Inverse DCT of the needed rows, frame or field DCT
+                size_t x=mb_x*16+(b&1)*8;
+                size_t y=mb_row*16+(dct_type?(b>>1):((b>>1)*8));
+                size_t y_Step=dct_type?2:1;
+                int8u Rows_Mask=0;
+                for (int i=0; i<8; i++)
+                    if ((P.Rows_Needed>>(y+i*y_Step))&1)
+                        Rows_Mask|=1<<i;
+                if (Rows_Mask)
+                    Mpegv_Vbi_Idct(F, P.Luma+y*P.Luma_Stride+x, P.Luma_Stride*y_Step, Rows_Mask);
+            }
+        }
+        if (BS.IsOverflow())
+            return false;
+        P.mb_Count[mb_row]++;
+    }
+    while (BS.Peek(23)); //Stuffing then next start code or end of data
+    return true;
+}
+#endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+
 #if !MEDIAINFO_ADVANCED
     const int64u Config_VariableGopDetection_Occurences=4;
 #endif // MEDIAINFO_ADVANCED
@@ -1132,6 +1832,12 @@ File_Mpegv::File_Mpegv()
     #if defined(MEDIAINFO_AFDBARDATA_YES)
         AfdBarData_Parser=NULL;
     #endif //defined(MEDIAINFO_AFDBARDATA_YES)
+    #if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+        Vbi_Parser=NULL;
+        Vbi_Rows_Detected=0;
+        Vbi_Frame_Count=0;
+        memcpy(Vbi_intra_quantiser_matrix, Mpegv_Vbi_default_intra_quantiser_matrix, 64);
+    #endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
 
     //Temp
     SizeToAnalyse_Begin=1*1024*1024;
@@ -1236,6 +1942,9 @@ File_Mpegv::~File_Mpegv()
         delete GA94_06_Parser; //GA94_06_Parser=NULL;
         delete AfdBarData_Parser; //AfdBarData_Parser=NULL;
     #endif //defined(MEDIAINFO_AFDBARDATA_YES)
+    #if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+        delete Vbi_Parser; //Vbi_Parser=NULL;
+    #endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
 
     //Macroblocks
     #if MEDIAINFO_MACROBLOCKS
@@ -1251,6 +1960,18 @@ File_Mpegv::~File_Mpegv()
             delete[] dct_coefficients_0.BitsToSkip; //dct_coefficients_0.Size=NULL;
             delete[] dct_coefficients_1.Array; //dct_coefficients_1.Array=NULL;
             delete[] dct_coefficients_1.BitsToSkip; //dct_coefficients_1.Size=NULL;
+            delete[] macroblock_type_I.Array; //macroblock_type_I.Array=NULL;
+            delete[] macroblock_type_I.BitsToSkip; //macroblock_type_I.Size=NULL;
+            delete[] macroblock_type_P.Array; //macroblock_type_P.Array=NULL;
+            delete[] macroblock_type_P.BitsToSkip; //macroblock_type_P.Size=NULL;
+            delete[] macroblock_type_B.Array; //macroblock_type_B.Array=NULL;
+            delete[] macroblock_type_B.BitsToSkip; //macroblock_type_B.Size=NULL;
+            delete[] motion_code.Array; //motion_code.Array=NULL;
+            delete[] motion_code.BitsToSkip; //motion_code.Size=NULL;
+            delete[] dmvector.Array; //dmvector.Array=NULL;
+            delete[] dmvector.BitsToSkip; //dmvector.Size=NULL;
+            delete[] coded_block_pattern.Array; //coded_block_pattern.Array=NULL;
+            delete[] coded_block_pattern.BitsToSkip; //coded_block_pattern.Size=NULL;
         }
     #endif //MEDIAINFO_MACROBLOCKS
 }
@@ -1291,7 +2012,7 @@ void File_Mpegv::Streams_Update()
                 if (!LawRating.empty())
                     Fill(Stream_General, 0, General_LawRating, LawRating, true);
                 Ztring Title=(*Text_Positions[Text_Positions_Pos].Parser)->Retrieve(Stream_General, 0, General_Title);
-                if (!Title.empty() && Retrieve(Stream_General, 0, General_Title).empty())
+                if (!Title.empty() && Retrieve_IsEmpty(Stream_General, 0, General_Title))
                     Fill(Stream_General, 0, General_Title, Title);
 
                 if (IsNewStream)
@@ -1471,9 +2192,9 @@ void File_Mpegv::Streams_Fill()
     if (colour_description)
     {
         Fill(Stream_Video, 0, Video_colour_description_present, "Yes");
-        Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_primaries(colour_primaries));
-        Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_transfer_characteristics(transfer_characteristics));
-        Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_matrix_coefficients(matrix_coefficients));
+        Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_description(Mpegv_colour_primaries(colour_primaries), colour_primaries).c_str());
+        Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_colour_description(Mpegv_transfer_characteristics(transfer_characteristics), transfer_characteristics).c_str());
+        Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_colour_description(Mpegv_matrix_coefficients(matrix_coefficients), matrix_coefficients).c_str());
         if (matrix_coefficients!=2)
             Fill(Stream_Video, 0, Video_ColorSpace, Mpegv_matrix_coefficients_ColorSpace(matrix_coefficients), Unlimited, true, true);
     }
@@ -1595,7 +2316,7 @@ void File_Mpegv::Streams_Fill()
             if (!LawRating.empty())
                 Fill(Stream_General, 0, General_LawRating, LawRating, true);
             Ztring Title=GA94_06_Parser->Retrieve(Stream_General, 0, General_Title);
-            if (!Title.empty() && Retrieve(Stream_General, 0, General_Title).empty())
+            if (!Title.empty() && Retrieve_IsEmpty(Stream_General, 0, General_Title))
                 Fill(Stream_General, 0, General_Title, Title);
         }
     #endif //defined(MEDIAINFO_AFDBARDATA_YES)
@@ -1623,14 +2344,14 @@ void File_Mpegv::Streams_Fill()
          && Retrieve(Stream_Video, 0, Video_ScanType)==__T("Progressive")
          && (Retrieve(Stream_Video, 0, Video_FrameRate)==__T("60.000") || Retrieve(Stream_Video, 0, Video_FrameRate)==__T("59.940") || Retrieve(Stream_Video, 0, Video_FrameRate)==__T("30.000") || Retrieve(Stream_Video, 0, Video_FrameRate)==__T("29.970") || Retrieve(Stream_Video, 0, Video_FrameRate)==__T("24.000") || Retrieve(Stream_Video, 0, Video_FrameRate)==__T("23.976") || Retrieve(Stream_Video, 0, Video_FrameRate)==__T("50.000") || Retrieve(Stream_Video, 0, Video_FrameRate)==__T("25.000"))
          && (Retrieve(Stream_Video, 0, Video_Format_Profile)==__T("Main@High") || Retrieve(Stream_Video, 0, Video_Format_Profile)==__T("Main@High 1440"))
-         && Retrieve(Stream_Video, 0, Video_BitRate).To_int64u()<20000000 && Retrieve(Stream_Video, 0, Video_BitRate_Maximum).To_int64u()<20000000)
+         && Retrieve_Value(Stream_Video, 0, Video_BitRate).To_int64u()<20000000 && Retrieve_Value(Stream_Video, 0, Video_BitRate_Maximum).To_int64u()<20000000)
             Fill(Stream_Video, 0, Video_Format_Commercial_IfAny, "HDV 720p");
 
         //HDV2
         if (Retrieve(Stream_Video, 0, Video_Width)==__T("1440")
          && Retrieve(Stream_Video, 0, Video_Height)==__T("1080")
          && Retrieve(Stream_Video, 0, Video_Format_Profile)==__T("Main@High 1440")
-         && Retrieve(Stream_Video, 0, Video_BitRate).To_int64u()<27000000 && Retrieve(Stream_Video, 0, Video_BitRate_Maximum).To_int64u()<27000000)
+         && Retrieve_Value(Stream_Video, 0, Video_BitRate).To_int64u()<27000000 && Retrieve_Value(Stream_Video, 0, Video_BitRate_Maximum).To_int64u()<27000000)
         {
             //Interlaced
             if (Retrieve(Stream_Video, 0, Video_ScanType)==__T("Interlaced")
@@ -1774,6 +2495,9 @@ void File_Mpegv::Streams_Finish()
         if (Cdp_Parser && !Cdp_Parser->Status[IsFinished] && Cdp_Parser->Status[IsAccepted])
             Finish(Cdp_Parser);
     #endif //defined(MEDIAINFO_CDP_YES)
+    for (size_t Text_Positions_Pos=0; Text_Positions_Pos<Text_Positions.size(); Text_Positions_Pos++)
+        if (*Text_Positions[Text_Positions_Pos].Parser && (*Text_Positions[Text_Positions_Pos].Parser)->Status[IsUpdated])
+            Status[IsUpdated]=true; //Captions merged by the update at the end of the parsing, also after a previous update (e.g. information requested during the parsing)
     #if defined(MEDIAINFO_AFDBARDATA_YES)
         if (AfdBarData_Parser && !AfdBarData_Parser->Status[IsFinished] && AfdBarData_Parser->Status[IsAccepted])
         {
@@ -1781,6 +2505,18 @@ void File_Mpegv::Streams_Finish()
             Merge(*AfdBarData_Parser, Stream_Video, 0, 0);
         }
     #endif //defined(MEDIAINFO_AFDBARDATA_YES)
+    #if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+        if (Vbi_Parser && !Vbi_Parser->Status[IsFinished] && Vbi_Parser->Status[IsAccepted])
+        {
+            Finish(Vbi_Parser);
+            for (const auto StreamKind : {Stream_Text, Stream_Other})
+                for (size_t StreamPos=0; StreamPos<Vbi_Parser->Count_Get(StreamKind); StreamPos++)
+                {
+                    Stream_Prepare(StreamKind);
+                    Merge(*Vbi_Parser, StreamKind, StreamPos, StreamPos_Last);
+                }
+        }
+    #endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
 
     #if MEDIAINFO_IBIUSAGE
         int64u Numerator=0, Denominator=0;
@@ -2048,8 +2784,13 @@ bool File_Mpegv::Demux_UnpacketizeContainer_Test()
                 Demux_Offset++;
             }
 
-            if (Demux_Offset+4>Buffer_Size && !Config->IsFinishing)
-                return false; //No complete frame
+            if (Demux_Offset+4>Buffer_Size)
+            {
+                if (FrameIsAlwaysComplete)
+                    Demux_Offset=Buffer_Size; //We are sure that the next bytes are a start
+                else if (!Config->IsFinishing)
+                    return false; //No complete frame
+            }
         }
 
         bool RandomAccess=Buffer[Buffer_Offset+3]==0xB3;
@@ -2058,6 +2799,7 @@ bool File_Mpegv::Demux_UnpacketizeContainer_Test()
             if (Config->Demux_EventWasSent)
                 return false;
             File_Mpegv* MI=new File_Mpegv;
+            MI->FrameIsAlwaysComplete=FrameIsAlwaysComplete;
             Element_Code=(int64u)-1;
             Open_Buffer_Init(MI);
             Open_Buffer_Continue(MI, Buffer, Buffer_Size);
@@ -2079,6 +2821,13 @@ bool File_Mpegv::Demux_UnpacketizeContainer_Test()
 //***************************************************************************
 // Buffer - Global
 //***************************************************************************
+
+//---------------------------------------------------------------------------
+void File_Mpegv::UserData_Search()
+{
+    Streams[0xB2].Searching_Payload=true;
+    EOF_AlreadyDetected=true; //As if the parsing is complete, Detect_EOF() would disable it again if there are few frames
+}
 
 //---------------------------------------------------------------------------
 void File_Mpegv::Read_Buffer_Unsynched()
@@ -2202,15 +2951,7 @@ bool File_Mpegv::Header_Parser_Fill_Size()
     //Look for next Sync word
     if (Buffer_Offset_Temp==0) //Buffer_Offset_Temp is not 0 if Header_Parse_Fill_Size() has already parsed first frames
         Buffer_Offset_Temp=Buffer_Offset+4;
-    while (Buffer_Offset_Temp+4<=Buffer_Size
-        && CC3(Buffer+Buffer_Offset_Temp)!=0x000001)
-    {
-        Buffer_Offset_Temp+=2;
-        while(Buffer_Offset_Temp<Buffer_Size && Buffer[Buffer_Offset_Temp]!=0x00)
-            Buffer_Offset_Temp+=2;
-        if (Buffer_Offset_Temp>=Buffer_Size || Buffer[Buffer_Offset_Temp-1]==0x00)
-            Buffer_Offset_Temp--;
-    }
+    Buffer_Offset_Temp=Search_0x000001(Buffer_Offset_Temp, 4);
 
     //Must wait more data?
     if (Buffer_Offset_Temp+4>Buffer_Size)
@@ -2281,6 +3022,85 @@ bool File_Mpegv::Header_Parser_QuickSearch()
 }
 
 //---------------------------------------------------------------------------
+// Size after the start code of an MPEG-PS pack header, system header or PES packet with a valid header, else 0
+static size_t Mpegv_MpegPs_Element_Size(int8u start_code, const int8u* Buffer, size_t Size)
+{
+    switch (start_code)
+    {
+        case 0xB9 : //MPEG_program_end_code, nothing to check
+                    return 0;
+        case 0xBA : //pack_header
+                    if (Size>=10 && (Buffer[0]&0xC4)==0x44) //MPEG-2
+                    {
+                        if (!(Buffer[2]&0x04) || !(Buffer[4]&0x04) || !(Buffer[5]&0x01) || (Buffer[8]&0x03)!=0x03)
+                            return 0;
+                        return 10+(Buffer[9]&0x07);
+                    }
+                    if (Size>=8 && (Buffer[0]&0xF1)==0x21) //MPEG-1
+                    {
+                        if (!(Buffer[2]&0x01) || !(Buffer[4]&0x01) || !(Buffer[5]&0x80) || !(Buffer[7]&0x01))
+                            return 0;
+                        return 8;
+                    }
+                    return 0;
+        case 0xBB : //system_header
+                    {
+                    if (Size<8)
+                        return 0;
+                    size_t header_length=BigEndian2int16u(Buffer);
+                    if (header_length<6 || !(Buffer[2]&0x80) || !(Buffer[4]&0x01) || !(Buffer[6]&0x20))
+                        return 0;
+                    return 2+header_length;
+                    }
+        default   : ;
+    }
+
+    //PES packet
+    if (Size<2)
+        return 0;
+    size_t PES_packet_length=BigEndian2int16u(Buffer);
+    if (!PES_packet_length) //Permitted only in transport streams
+        return 0;
+    switch (start_code)
+    {
+        case 0xBC : //program_stream_map
+        case 0xBE : //padding_stream
+        case 0xBF : //private_stream_2
+        case 0xF0 : //ECM
+        case 0xF1 : //EMM
+        case 0xF2 : //DSMCC
+        case 0xF8 : //H.222.1 type E
+        case 0xFF : //program_stream_directory
+                    return 2+PES_packet_length; //No PES header
+        default   : ;
+    }
+    if (Size>=5 && (Buffer[2]&0xC0)==0x80) //MPEG-2
+    {
+        if (3+(size_t)Buffer[4]>PES_packet_length || 5+(size_t)Buffer[4]>Size)
+            return 0;
+        return 2+PES_packet_length;
+    }
+    size_t Pos=2; //MPEG-1
+    while (Pos<Size && Pos<2+16 && Buffer[Pos]==0xFF) //stuffing_byte
+        Pos++;
+    if (Pos+2<=Size && (Buffer[Pos]&0xC0)==0x40) //STD_buffer
+        Pos+=2;
+    if (Pos>=Size)
+        return 0;
+    if (Buffer[Pos]==0x0F)
+        Pos++;
+    else if ((Buffer[Pos]&0xF1)==0x21) //PTS
+        Pos+=5;
+    else if ((Buffer[Pos]&0xF1)==0x31) //PTS and DTS
+        Pos+=10;
+    else
+        return 0;
+    if (Pos>Size || Pos-2>PES_packet_length)
+        return 0;
+    return 2+PES_packet_length;
+}
+
+//---------------------------------------------------------------------------
 void File_Mpegv::Data_Parse()
 {
     //Parsing
@@ -2299,6 +3119,23 @@ void File_Mpegv::Data_Parse()
         default:
             if (Element_Code>=0x01
              && Element_Code<=0xAF) slice_start();
+            else if (!IsSub && !Status[IsAccepted])
+            {
+                //A valid MPEG-PS element followed by another one before the first frame means a program or PES stream, other system start codes may be junk in an elementary stream
+                size_t MpegPs_Size=Mpegv_MpegPs_Element_Size((int8u)Element_Code, Buffer+Buffer_Offset, (size_t)Element_Size);
+                size_t MpegPs_End=Buffer_Offset+MpegPs_Size;
+                bool MpegPs_IsCoherent;
+                if (MpegPs_End+4<=Buffer_Size)
+                    MpegPs_IsCoherent=BigEndian2int24u(Buffer+MpegPs_End)==0x000001 && Buffer[MpegPs_End+3]>=0xB9;
+                else if (File_Offset+Buffer_Size<File_Size)
+                    MpegPs_IsCoherent=true; //Next element not yet available, the header is enough
+                else
+                    MpegPs_IsCoherent=MpegPs_End==Buffer_Size; //Element ending with the file
+                if (MpegPs_Size && MpegPs_IsCoherent)
+                    Reject("MPEG Video");
+                else
+                    Trusted_IsNot("Unattended element");
+            }
             else
                 Trusted_IsNot("Unattended element");
     }
@@ -2439,18 +3276,20 @@ void File_Mpegv::picture_start()
         //Config
         progressive_frame=true;
         picture_structure=3; //Frame is default
+        f_code[0][0]=0;
+        f_code[0][1]=0;
+        f_code[1][0]=0;
+        f_code[1][1]=0;
+        frame_pred_frame_dct=false;
+        concealment_motion_vectors=false;
+        q_scale_type=false;
+        intra_vlc_format=false;
+        alternate_scan=false;
         #if MEDIAINFO_MACROBLOCKS
             if (Macroblocks_Parse)
             {
                 spatial_temporal_weight_code_table_index=0;
-                f_code[0][0]=0;
-                f_code[0][1]=0;
-                f_code[1][0]=0;
-                f_code[1][1]=0;
                 sequence_scalable_extension_Present=false;
-                frame_pred_frame_dct=false;
-                concealment_motion_vectors=false;
-                intra_vlc_format=false;
             }
         #endif //MEDIAINFO_MACROBLOCKS
 
@@ -2530,6 +3369,11 @@ void File_Mpegv::slice_start()
             return;
     }
     Element_Name("slice_start");
+
+    //VBI lines coded in the picture
+    #if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+        slice_start_Vbi();
+    #endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
 
     //Parsing
     #if MEDIAINFO_MACROBLOCKS
@@ -2701,7 +3545,7 @@ void File_Mpegv::slice_start()
         #endif //MEDIAINFO_TRACE
 
         //CDP
-        #if defined(MEDIAINFO_CDP_YES)
+        #if defined(MEDIAINFO_ANCILLARY_YES) && defined(MEDIAINFO_CDP_YES)
             if (Ancillary)
              {
                 Cdp_IsPresent=true;
@@ -2719,7 +3563,7 @@ void File_Mpegv::slice_start()
                     Open_Buffer_Continue((*Ancillary), Buffer+Buffer_Offset, 0);
                 Element_Trace_End0();
             }
-        #endif //defined(MEDIAINFO_CDP_YES)
+        #endif //defined(MEDIAINFO_ANCILLARY_YES) && defined(MEDIAINFO_CDP_YES)
 
         //Active Format Description & Bar Data
         #if defined(MEDIAINFO_AFDBARDATA_YES) && defined(MEDIAINFO_ANCILLARY_YES)
@@ -2829,7 +3673,7 @@ void File_Mpegv::slice_start()
         if (!Status[IsFilled] && Frame_Count>=Frame_Count_Valid)
         {
             Fill("MPEG Video");
-            if (File_Size==(int64u)-1)
+            if (File_Size==(int64u)-1 && !IsSub) //The size of a container does not tell where the stream ends, its container decides
                 Finish("MPEG Video");
             else if (!IsSub && 2*(File_Offset+Buffer_Size+SizeToAnalyse_End)<File_Size && Config->ParseSpeed<1.0)
             {
@@ -2891,6 +3735,111 @@ void File_Mpegv::slice_start()
         #endif // MEDIAINFO_ADVANCED || MEDIAINFO_EVENTS
     FILLING_END();
 }
+
+//---------------------------------------------------------------------------
+// Packet "01", VBI lines coded on top of the picture
+#if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+void File_Mpegv::slice_start_Vbi()
+{
+    //Only first slice of SMPTE 356 like intra frame pictures, 720x608 (625-line) or 720x512 (525-line) with 32 VBI lines
+    if (Element_Code!=0x01 || MPEG_Version!=2 || picture_coding_type!=1 || picture_structure!=3 || !chroma_format || intra_dc_precision>3)
+        return;
+    size_t Width=horizontal_size_value|(((size_t)horizontal_size_extension)<<12);
+    size_t Height=vertical_size_value|(((size_t)vertical_size_extension)<<12);
+    if (Width!=720 || (Height!=608 && Height!=512))
+        return;
+    if (Buffer_Offset<4 || BigEndian2int32u(Buffer+Buffer_Offset-4)!=0x00000101)
+        return;
+
+    //Search of the lines in the first frames, then only the detected lines
+    static const int8u Vbi_Frame_Count_Max=16;
+    bool IsSearching=Vbi_Frame_Count<Vbi_Frame_Count_Max;
+    if (IsSearching)
+        Vbi_Frame_Count++;
+    else if (!Vbi_Rows_Detected)
+        return;
+    int8u slice_vertical_position_Max=(IsSearching || (Vbi_Rows_Detected>>16))?2:1;
+
+    //Decoding of the slices of the 2 first macroblock rows, all slices are expected in the buffer
+    static const size_t Rows=32;
+    mpegv_vbi_picture P;
+    P.mb_width=(Width+15)/16;
+    P.Luma_Stride=P.mb_width*16;
+    std::vector<int8u> Luma(Rows*P.Luma_Stride);
+    P.Luma=Luma.data();
+    P.W=Vbi_intra_quantiser_matrix;
+    P.Scan=Mpegv_Vbi_scan[alternate_scan];
+    P.Dct=intra_vlc_format?Mpegv_Vbi_dct_coefficients_1:Mpegv_Vbi_dct_coefficients_0;
+    P.mb_Count[0]=0;
+    P.mb_Count[1]=0;
+    P.Rows_Needed=IsSearching?((int32u)-1):Vbi_Rows_Detected;
+    P.f_code[0]=f_code[0][0];
+    P.f_code[1]=f_code[0][1];
+    P.intra_dc_precision=intra_dc_precision;
+    P.block_count=chroma_format==1?6:(chroma_format==2?8:12);
+    P.frame_pred_frame_dct=frame_pred_frame_dct;
+    P.concealment_motion_vectors=concealment_motion_vectors;
+    P.q_scale_type=q_scale_type;
+    const int8u* Slice=Buffer+Buffer_Offset-4;
+    const int8u* End=Buffer+Buffer_Size;
+    while (Slice+4<=End && Slice[0]==0x00 && Slice[1]==0x00 && Slice[2]==0x01 && Slice[3]>=0x01 && Slice[3]<=slice_vertical_position_Max)
+    {
+        const int8u* Next=Slice+4;
+        while (Next+3<=End && (Next[0] || Next[1] || Next[2]!=0x01))
+            Next++;
+        if (Next+3>End)
+            Next=End;
+        if (!Mpegv_Vbi_Slice(P, Slice+4, Next-(Slice+4), Slice[3]-1))
+            return;
+        Slice=Next;
+    }
+
+    //Rows with a signal, from complete macroblock rows
+    size_t Row_Begin=P.mb_Count[0]==P.mb_width?0:16;
+    size_t Row_End=P.mb_Count[1]==P.mb_width?Rows:16;
+    std::vector<size_t> Rows_WithSignal;
+    for (size_t Row=Row_Begin; Row<Row_End; Row++)
+    {
+        if (!IsSearching && !((Vbi_Rows_Detected>>Row)&1))
+            continue;
+        const int8u* Line=P.Luma+Row*P.Luma_Stride;
+        int8u Min=Line[0], Max=Line[0];
+        for (size_t x=1; x<Width; x++)
+        {
+            if (Min>Line[x])
+                Min=Line[x];
+            if (Max<Line[x])
+                Max=Line[x];
+        }
+        if (Max-Min>=16)
+            Rows_WithSignal.push_back(Row);
+    }
+    if (Rows_WithSignal.empty())
+        return;
+
+    //Parsing of the lines, interlaced frame with top field first, frame row 2*n is line 7+n of field 1
+    if (!Vbi_Parser)
+    {
+        Vbi_Parser=new File_Vbi;
+        Open_Buffer_Init(Vbi_Parser);
+    }
+    File_Vbi* Vbi=(File_Vbi*)Vbi_Parser;
+    Element_Begin1("VBI");
+    for (size_t i=0; i<Rows_WithSignal.size(); i++)
+    {
+        size_t Row=Rows_WithSignal[i];
+        Vbi->WrappingType=1; //Interlaced frame
+        Vbi->SampleCoding=4; //8-bit luma samples
+        Vbi->LineNumber=(int16u)((Row&1)?((Height==608?320:270)+Row/2):(7+Row/2));
+        Vbi->IsLast=i+1==Rows_WithSignal.size();
+        Vbi->FrameInfo=FrameInfo;
+        Open_Buffer_Continue(Vbi_Parser, P.Luma+Row*P.Luma_Stride, Width);
+        if (Vbi->IsDetected(Vbi->LineNumber))
+            Vbi_Rows_Detected|=((int32u)1)<<Row;
+    }
+    Element_End0();
+}
+#endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
 
 //---------------------------------------------------------------------------
 // Packet Packet "01" --> "AF", slice_start, macroblock
@@ -3060,7 +4009,7 @@ void File_Mpegv::slice_start_macroblock_motion_vectors(bool s)
 //---------------------------------------------------------------------------
 // Packet Packet "01" --> "AF", slice_start, macroblock, motion_vectors, motion_vector
 #if MEDIAINFO_MACROBLOCKS
-void File_Mpegv::slice_start_macroblock_motion_vectors_motion_vector(bool r, bool s)
+void File_Mpegv::slice_start_macroblock_motion_vectors_motion_vector(bool /*r*/, bool s)
 {
     Element_Trace_Begin1("motion_vector");
     size_t motion_code_;
@@ -3432,6 +4381,7 @@ void File_Mpegv::user_data_start_3()
         buffer_data* BufferData=new buffer_data(Buffer+Buffer_Offset+(size_t)Element_Offset,(size_t)(Element_Size-Element_Offset));
         Ref->Scte.push_back(BufferData);
         Ref->Scte_Parsed.push_back(false);
+        Ref->Scte_picture_structure.push_back(Ref->picture_structure);
         if (Ref->Scte_Parsed.size()>=2 && Ref->Scte_Parsed[Ref->Scte_Parsed.size()-2] && Scte_TemporalReference_Offset==TemporalReference_Offset+temporal_reference+1)
             Scte_TemporalReference_Offset--;
 
@@ -3469,7 +4419,6 @@ void File_Mpegv::user_data_start_3()
                     Open_Buffer_Init(Scte_Parser);
                 }
                 //((File_Scte20*)Scte_Parser)->AspectRatio=MPEG_Version==1?Mpegv_aspect_ratio1[aspect_ratio_information]:Mpegv_aspect_ratio2[aspect_ratio_information];
-                ((File_Scte20*)Scte_Parser)->picture_structure=TemporalReference[Scte20_Pos]->picture_structure;
                 ((File_Scte20*)Scte_Parser)->progressive_sequence=progressive_sequence;
                 ((File_Scte20*)Scte_Parser)->progressive_frame=TemporalReference[Scte20_Pos]->progressive_frame;
                 ((File_Scte20*)Scte_Parser)->top_field_first=TemporalReference[Scte20_Pos]->top_field_first;
@@ -3477,11 +4426,12 @@ void File_Mpegv::user_data_start_3()
                 for (size_t Pos=0; Pos<TemporalReference[Scte20_Pos]->Scte.size(); Pos++)
                     if (!TemporalReference[Scte20_Pos]->Scte_Parsed[Pos])
                     {
+                        ((File_Scte20*)Scte_Parser)->picture_structure=TemporalReference[Scte20_Pos]->Scte_picture_structure[Pos];
                         if (Scte_Parser->PTS_DTS_Needed)
                         {
                             Scte_Parser->FrameInfo.PCR=FrameInfo.PCR;
-                            Scte_Parser->FrameInfo.PTS=FrameInfo.PTS-(TemporalReference.size()-1-Scte20_Pos)*tc;
-                            Scte_Parser->FrameInfo.DTS=FrameInfo.DTS-(TemporalReference.size()-1-Scte20_Pos)*tc;
+                            Scte_Parser->FrameInfo.PTS=FrameInfo.PTS-(FrameInfo.PTS!=(int64u)-1?((TemporalReference.size()-1-Scte20_Pos)*tc):0);
+                            Scte_Parser->FrameInfo.DTS=FrameInfo.DTS-(FrameInfo.DTS!=(int64u)-1?((TemporalReference.size()-1-Scte20_Pos)*tc):0);
                         }
                         #if MEDIAINFO_DEMUX
                             int8u Demux_Level_Save=Demux_Level;
@@ -3716,12 +4666,18 @@ void File_Mpegv::sequence_header()
     Mark_1 ();
     Get_S2 (10, vbv_buffer_size_value,                          "vbv_buffer_size_value"); Param_Info2(2*1024*((int32u)vbv_buffer_size_value), " bytes");
     Skip_SB(                                                    "constrained_parameters_flag");
+    #if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+        memcpy(Vbi_intra_quantiser_matrix, Mpegv_Vbi_default_intra_quantiser_matrix, 64);
+    #endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
     TEST_SB_GET(load_intra_quantiser_matrix,                    "load_intra_quantiser_matrix");
         bool FillMatrix=Matrix_intra.empty();
         for (size_t Pos=0; Pos<64; Pos++)
         {
             int8u intra_quantiser;
             Get_S1 (8, intra_quantiser,                         "intra_quantiser");
+            #if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+                Vbi_intra_quantiser_matrix[Mpegv_Vbi_scan[0][Pos]]=intra_quantiser;
+            #endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
             if (FillMatrix)
             {
                 Ztring Value=Ztring::ToZtring(intra_quantiser, 16);
@@ -3920,52 +4876,38 @@ void File_Mpegv::extension_start()
                     BS_End();
                 }
                 break;
+        #if defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
+        case  3 : //Quant Matrix
+                {
+                    //Parsing
+                    TEST_SB_SKIP(                               "load_intra_quantiser_matrix");
+                        for (size_t Pos=0; Pos<64; Pos++)
+                        {
+                            int8u intra_quantiser;
+                            Get_S1 (8, intra_quantiser,         "intra_quantiser");
+                            Vbi_intra_quantiser_matrix[Mpegv_Vbi_scan[0][Pos]]=intra_quantiser;
+                        }
+                    TEST_SB_END();
+                    BS_End();
+                    Skip_XX(Element_Size-Element_Offset,        "data");
+                }
+                break;
+        #endif //defined(MEDIAINFO_VBI_YES) && MEDIAINFO_ADVANCED
         case  8 : //Picture Coding
                 {
                     //Parsing
-                    #if MEDIAINFO_MACROBLOCKS
-                    if (Macroblocks_Parse)
-                    {
-                        Get_S1 ( 4, f_code[0][0],               "f_code_forward_horizontal");
-                        Get_S1 ( 4, f_code[0][1],               "f_code_forward_vertical");
-                        Get_S1 ( 4, f_code[1][0],               "f_code_backward_horizontal");
-                        Get_S1 ( 4, f_code[1][1],               "f_code_backward_vertical");
-                    }
-                    else
-                    #endif //MEDIAINFO_MACROBLOCKS
-                    {
-                        Skip_S1( 4,                             "f_code_forward_horizontal");
-                        Skip_S1( 4,                             "f_code_forward_vertical");
-                        Skip_S1( 4,                             "f_code_backward_horizontal");
-                        Skip_S1( 4,                             "f_code_backward_vertical");
-                    }
+                    Get_S1 ( 4, f_code[0][0],                  "f_code_forward_horizontal");
+                    Get_S1 ( 4, f_code[0][1],                   "f_code_forward_vertical");
+                    Get_S1 ( 4, f_code[1][0],                   "f_code_backward_horizontal");
+                    Get_S1 ( 4, f_code[1][1],                   "f_code_backward_vertical");
                     Get_S1 ( 2, intra_dc_precision,             "intra_dc_precision");
                     Get_S1 ( 2, picture_structure,              "picture_structure"); Param_Info1(Mpegv_picture_structure[picture_structure]);
                     Get_SB (    top_field_first,                "top_field_first");
-                    #if MEDIAINFO_MACROBLOCKS
-                    if (Macroblocks_Parse)
-                    {
-                        Get_SB (    frame_pred_frame_dct,       "frame_pred_frame_dct");
-                        Get_SB (    concealment_motion_vectors, "concealment_motion_vectors");
-                    }
-                    else
-                    #endif //MEDIAINFO_MACROBLOCKS
-                    {
-                        Skip_SB(                                "frame_pred_frame_dct");
-                        Skip_SB(                                "concealment_motion_vectors");
-                    }
-                    Skip_SB(                                    "q_scale_type");
-                    #if MEDIAINFO_MACROBLOCKS
-                    if (Macroblocks_Parse)
-                    {
-                        Get_SB (    intra_vlc_format,           "intra_vlc_format");
-                    }
-                    else
-                    #endif //MEDIAINFO_MACROBLOCKS
-                    {
-                        Skip_SB(                                "intra_vlc_format");
-                    }
-                    Skip_SB(                                    "alternate_scan");
+                    Get_SB (    frame_pred_frame_dct,           "frame_pred_frame_dct");
+                    Get_SB (    concealment_motion_vectors,     "concealment_motion_vectors");
+                    Get_SB (    q_scale_type,                   "q_scale_type");
+                    Get_SB (    intra_vlc_format,               "intra_vlc_format");
+                    Get_SB (    alternate_scan,                 "alternate_scan");
                     Get_SB (    repeat_first_field,             "repeat_first_field");
                     Skip_SB(                                    "chroma_420_type");
                     Get_SB (    progressive_frame,              "progressive_frame");
@@ -4009,6 +4951,7 @@ void File_Mpegv::extension_start()
                             }
                             FirstFieldFound=!FirstFieldFound;
                             PictureStructure_Field++;
+                            GetTemporalReference()->picture_structure=picture_structure;
                         }
                     }
                     else

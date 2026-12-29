@@ -38,6 +38,7 @@ private :
     void Read_Buffer_Init();
     void Read_Buffer_Unsynched();
     void Read_Buffer_Continue();
+    void Read_Buffer_Continue_Block(const int8u* Block, size_t Block_Size, bool Block_IsLast);
 
     //Temp
     std::vector<File__Analyze*> Parser;

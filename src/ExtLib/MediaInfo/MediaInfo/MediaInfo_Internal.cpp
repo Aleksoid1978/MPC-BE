@@ -21,6 +21,10 @@
 #include "MediaInfo/MediaInfo_Config.h"
 #include "MediaInfo/File__Analyze.h"
 #include "MediaInfo/File__MultipleParsing.h"
+#include "MediaInfo/OutputHelpers.h"
+#if defined(MEDIAINFO_EBUCORE_YES)
+    #include "MediaInfo/Export/Export_EbuCorePlus.h"
+#endif //defined(MEDIAINFO_EBUCORE_YES)
 #if defined(MEDIAINFO_FILE_YES)
 #include "ZenLib/File.h"
 #endif //defined(MEDIAINFO_DIRECTORY_YES)
@@ -28,6 +32,9 @@
 #include "ZenLib/Dir.h"
 #endif //defined(MEDIAINFO_DIRECTORY_YES)
 #include "ZenLib/FileName.h"
+#if !defined(UNICODE) //Only used without Unicode
+    #include "ZenLib/OS_Utils.h"
+#endif //!defined(UNICODE)
 #if defined(MEDIAINFO_DIRECTORY_YES)
     #include "MediaInfo/Reader/Reader_Directory.h"
 #endif
@@ -66,6 +73,7 @@
 #endif //MEDIAINFO_ADVANCED
 #if MEDIAINFO_ADVANCED && defined(MEDIAINFO_FILE_YES)
     #include <limits>
+    #include <signal.h>
     #ifdef WINDOWS
         #ifndef WIN32_LEAN_AND_MEAN
             #define WIN32_LEAN_AND_MEAN
@@ -77,7 +85,6 @@
         #undef Yield
     #else
         #include <unistd.h>
-        #include <signal.h>
         #if defined(_POSIX_PRIORITY_SCHEDULING) // Note: unistd.h must be included first
             #include <sched.h>
         #endif //_POSIX_PRIORITY_SCHEDULING
@@ -90,6 +97,23 @@ using namespace std;
 
 namespace MediaInfoLib
 {
+
+//---------------------------------------------------------------------------
+//Without Unicode, the name of the file as UTF-8 text, as the other strings, also from bytes in the encoding of the locale (the code page on
+//Windows) given as they are, and when these bytes are also valid UTF-8 but only the name in this encoding exists (see ZenLib): the names made
+//from it (e.g. the other files of a package) and the outputs are UTF-8 text
+#if !defined(UNICODE)
+static Ztring FileName_UTF8(const Ztring& File_Name)
+{
+    #if defined(WINDOWS) && !defined(WINDOWS_UWP)
+        return Ztring().From_Unicode(FileName_To_Wide_Existing(File_Name)); //The name for the wide functions, as File and Dir of ZenLib open it
+    #elif defined(WINDOWS)
+        return Ztring().From_Unicode(File_Name.To_Unicode()); //The bytes of the code page are decoded (see Ztring::To_Unicode())
+    #else //defined(WINDOWS)
+        return FileName_From_Native(FileName_To_Native(File_Name).c_str()); //The existing name, decoded with the locale (see ZenLib)
+    #endif //defined(WINDOWS)
+}
+#endif //!defined(UNICODE)
 
 //---------------------------------------------------------------------------
 //To clarify the code
@@ -332,7 +356,7 @@ static const char* ChannelLayout_2018[][2] =
     { "Lfh", "Tfl" },
     { "Lh", "Tfl" },
     { "Lhr", "Tbl" },
-    { "Lhs", "Tfl" },
+    { "Lhs", "Tsl" },
     { "Lrh", "Tbl" },
     { "Lrs", "Lb" },
     { "Lsc", "Lscr" },
@@ -344,10 +368,10 @@ static const char* ChannelLayout_2018[][2] =
     { "Lvr", "Tbl" },
     { "Lvss", "Tsl" },
     { "Oh", "Tc" },
-    { "Rfh", "Tfrr" },
+    { "Rfh", "Tfr" },
     { "Rh", "Tfr" },
     { "Rhr", "Tbr" },
-    { "Rhs", "Tfr" },
+    { "Rhs", "Tsr" },
     { "RC", "Rc" },
     { "RI", "Bfr" },
     { "RS", "Rs" },
@@ -428,7 +452,7 @@ Ztring ChannelLayout_2018_Rename(const Ztring& Channels, const Ztring& Format)
     Ztring ToReturn=List.Read();
     return ToReturn;
 }
-Ztring ChannelLayout_2018_Rename(stream_t StreamKind, size_t Parameter, ZtringList& Info, const Ztring& StreamFormat, bool &ShouldReturn)
+Ztring ChannelLayout_2018_Rename(stream_t StreamKind, size_t Parameter, const Variant& Info, const Ztring& StreamFormat, bool &ShouldReturn)
 {
     bool ShouldReturn_Save=ShouldReturn;
     ShouldReturn=true;
@@ -439,14 +463,14 @@ Ztring ChannelLayout_2018_Rename(stream_t StreamKind, size_t Parameter, ZtringLi
             {
                 case Audio_ChannelLayout:
                 case Audio_ChannelLayout_Original:
-                    return ChannelLayout_2018_Rename(Info[Parameter], StreamFormat);
+                    return ChannelLayout_2018_Rename(Info[Parameter].To_Ztring(), StreamFormat);
                 default:;
             }
             break;
         default:;
     }
     ShouldReturn=ShouldReturn_Save;
-    return Info[Parameter];
+    return Info[Parameter].To_Ztring();
 }
 Ztring ChannelLayout_2018_Rename(stream_t StreamKind, const Ztring Parameter, const Ztring Value, const Ztring StreamFormat, bool &ShouldReturn)
 {
@@ -509,8 +533,25 @@ Ztring ChannelLayout_2018_Rename(stream_t StreamKind, const Ztring Parameter, co
 //***************************************************************************
 // Modifiers - Highest format
 //***************************************************************************
-Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& Info, bool &ShouldReturn)
+// SBR with a base audio object type other than AAC LC, e.g. "Main SBR PS / Main SBR / Main"
+static bool IsAacSbrProfile(const Ztring& Profile)
 {
+    const Ztring First=Profile.substr(0, Profile.find(__T(" / ")));
+    return First==__T("SBR") || First==__T("SBR PS") || First.find(__T(" SBR"))!=string::npos;
+}
+
+// Texts of the values of a stream, by parameter
+struct stream_texts
+{
+    const Variant& Values;
+    explicit stream_texts(const Variant& Values_) : Values(Values_) {}
+    size_t size() const {return Values.size();}
+    Ztring operator[](size_t Parameter) const {return Values[Parameter].To_Ztring();}
+};
+
+Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const Variant& Stream_Item, bool &ShouldReturn)
+{
+    const stream_texts Info(Stream_Item);
     if (Parameter>=Info.size())
         return Ztring();
 
@@ -558,33 +599,25 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
     static const Char* AC3=__T("AC-3");
     static const Char* EAC3=__T("E-AC-3");
     static const Char* EAC3Dep=__T("E-AC-3+Dep");
-    static const Char* EAC3JOC=__T("E-AC-3 JOC");
     static const Char* AAC=__T("AAC");
-    static const Char* AACLC=__T("AAC LC");
-    static const Char* AACLTP=__T("AAC LTP");
-    static const Char* AACMain=__T("AAC Main");
-    static const Char* AACSSR=__T("AAC SSR");
-    static const Char* AACLCSBR=__T("AAC LC SBR");
-    static const Char* AACLCSBRPS=__T("AAC LC SBR PS");
     static const Char* Core=__T("Core");
     static const Char* Discrete=__T("ES Discrete without ES Matrix");
     static const Char* Dep=__T("Dep");
     static const Char* DTS=__T("DTS");
     static const Char* ERAAC=__T("ER AAC");
-    static const Char* ERAACLC=__T("ER AAC LC");
-    static const Char* ERAACLTP=__T("ER AAC LTP");
-    static const Char* ERAACScalable=__T("ER AAC scalable");
     static const Char* ESMatrix=__T("ES Matrix");
     static const Char* ESDiscrete=__T("ES Discrete");
     static const Char* Express=__T("Express");
     static const Char* HEAACv2 = __T("HE-AACv2");
     static const Char* HEAAC = __T("HE-AAC");
     static const Char* HEAAC_ESBR = __T("HE-AAC+eSBR");
+    static const Char* HEAACv2_ESBR = __T("HE-AACv2+eSBR");
     static const Char* JOC=__T("JOC");
     static const Char* LC=__T("LC");
     static const Char* LCSBR=__T("LC SBR");
     static const Char* LCSBRPS=__T("LC SBR PS");
     static const Char* LCESBR=__T("LC SBR eSBR");
+    static const Char* LCSBRPSESBR=__T("LC SBR PS eSBR");
     static const Char* LTP=__T("LTP");
     static const Char* X=__T("X");
     static const Char* IMAX=__T("IMAX");
@@ -592,13 +625,9 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
     static const Char* Main=__T("Main");
     static const Char* MLP=__T("MLP");
     static const Char* MLPFBA=__T("MLP FBA");
-    static const Char* NonCore=__T("non-core");
     static const Char* Scalable=__T("scalable");
     static const Char* SSR=__T("SSR");
     static const Char* XBR=__T("XBR");
-    static const Char* XCh=__T("XCh");
-    static const Char* XCH=__T("XCH");
-    static const Char* XXCh=__T("XXCh");
     static const Char* XXCH=__T("XXCH");
     static const Char* X96=__T("X96");
     static const Char* x96=__T("x96");
@@ -625,7 +654,7 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
             if (Info[Parameter_Format]==AC3 || Info[Parameter_Format]==EAC3)
             {
                 Ztring ToReturn=Info[Parameter_Format];
-                Ztring AdditionalFeatures=HighestFormat(StreamKind, Parameter_Format_AdditionalFeatures, Info, ShouldReturn);
+                Ztring AdditionalFeatures=HighestFormat(StreamKind, Parameter_Format_AdditionalFeatures, Stream_Item, ShouldReturn);
                 if (!AdditionalFeatures.find(EAC3))
                     ToReturn.clear();
 
@@ -653,8 +682,8 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
             }
             else
             {
-                Ztring ToReturn=HighestFormat(StreamKind, Parameter_Format, Info, ShouldReturn);
-                Ztring AdditionalFeatures=HighestFormat(StreamKind, Parameter_Format_AdditionalFeatures, Info, ShouldReturn);
+                Ztring ToReturn=HighestFormat(StreamKind, Parameter_Format, Stream_Item, ShouldReturn);
+                Ztring AdditionalFeatures=HighestFormat(StreamKind, Parameter_Format_AdditionalFeatures, Stream_Item, ShouldReturn);
                 if (!AdditionalFeatures.empty())
                     ToReturn+=__T(' ')+AdditionalFeatures;
                 return ToReturn;
@@ -667,12 +696,16 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
             if (Info[Parameter_Format]==AAC)
             {
                 const Ztring& Profile=Info[Parameter_Format_Profile];
+                if (Profile.find(HEAACv2_ESBR)!=string::npos)
+                    return LCSBRPSESBR;
                 if (Profile.find(HEAACv2)!=string::npos)
                     return LCSBRPS;
                 if (Profile.find(HEAAC_ESBR)!=string::npos)
                     return LCESBR;
                 if (Profile.find(HEAAC)!=string::npos)
                     return LCSBR;
+                if (IsAacSbrProfile(Profile))
+                    return Profile.substr(0, Profile.find(__T(" / ")));
                 if (Profile.find(LC)!=string::npos)
                     return LC;
                 if (Profile.find(LTP)!=string::npos)
@@ -711,6 +744,8 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
             if (Info[Parameter_Format]==ERAAC)
             {
                 const Ztring& Profile=Info[Parameter_Format_Profile];
+                if (IsAacSbrProfile(Profile))
+                    return Profile.substr(0, Profile.find(__T(" / ")));
                 if (Profile.find(LC)!=string::npos)
                     return LC;
                 if (Profile.find(LTP)!=string::npos)
@@ -767,6 +802,8 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
             if (Info[Parameter_Format]==AAC)
             {
                 const Ztring& Profile=Info[Audio_Format_Profile];
+                if (Profile.find(HEAACv2_ESBR)!=string::npos)
+                    return "Advanced Audio Codec Low Complexity with Enhanced Spectral Band Replication and Parametric Stereo";
                 if (Profile.find(HEAACv2)!=string::npos)
                     return "Advanced Audio Codec Low Complexity with Spectral Band Replication and Parametric Stereo";
                 if (Profile.find(HEAAC)!=string::npos)
@@ -782,9 +819,9 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
             if (Info[Parameter_Format].find(MLP)!=string::npos || Info[Parameter_Format_Profile].find(MLP)!=string::npos)
             {
                 Ztring ToReturn;
-                if (Info[Parameter_Format]==AC3)
+                if (Info[Parameter_Format].find(AC3)!=string::npos)
                     ToReturn=__T("Audio Coding 3");
-                else if (Info[Parameter_Format]==EAC3)
+                else if (Info[Parameter_Format].find(EAC3)!=string::npos)
                     ToReturn=__T("Enhanced AC-3");
                 if (!ToReturn.empty())
                 {
@@ -793,7 +830,7 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
                     ToReturn+=__T(" + ");
                 }
                 ToReturn+=__T("Meridian Lossless Packing");
-                if (Info[Parameter_Format]==MLPFBA || Info[Parameter_Format_Profile].find(MLPFBA)!=string::npos)
+                if (Info[Parameter_Format].find(MLPFBA)!=string::npos || Info[Parameter_Format_Profile].find(MLPFBA)!=string::npos)
                     ToReturn+=__T(" FBA");
                 if (Info[Parameter_Format_Profile].find(_16ch)!=string::npos)
                     ToReturn+=__T(" with 16-channel presentation");
@@ -814,6 +851,8 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
             if (Info[Parameter_Format]==AAC)
             {
                 const Ztring& Profile=Info[Parameter_Format_Profile];
+                if (Profile.find(HEAACv2_ESBR)!=string::npos)
+                    return "HE-AACv2 eSBR";
                 if (Profile.find(HEAAC_ESBR)!=string::npos)
                     return "HE-AAC eSBR";
                 if (Profile.find(HEAACv2)!=string::npos)
@@ -879,6 +918,7 @@ Ztring HighestFormat(stream_t StreamKind, size_t Parameter, const ZtringList& In
     return Info[Parameter];
 }
 
+#if MEDIAINFO_ADVANCED
 static stream_t Text2StreamT(const Ztring& ParameterName, size_t ToRemove)
 {
     Ztring StreamKind_Text=ParameterName.substr(0, ParameterName.size()-ToRemove);
@@ -899,123 +939,176 @@ static stream_t Text2StreamT(const Ztring& ParameterName, size_t ToRemove)
         StreamKind2=Stream_Menu;
     return StreamKind2;
 }
+#endif //MEDIAINFO_ADVANCED
 
 //***************************************************************************
 // std::cin threaded interface
 //***************************************************************************
 
 #if MEDIAINFO_ADVANCED && defined(MEDIAINFO_FILE_YES) && !defined(WINDOWS_UWP) && !defined(__BORLANDC__)
-class Reader_Cin_Thread;
-set<Reader_Cin_Thread*> ToTerminate;
-CriticalSection ToTerminate_CS;
+static size_t Reader_Cin_Count=0;
+static CriticalSection Reader_Cin_Count_CS;
+static volatile sig_atomic_t CtrlC_IsReceived=0;
 
 static void CtrlC_Register();
 static void CtrlC_Unregister();
 
-static void Reader_Cin_Add(Reader_Cin_Thread* Thread)
+static void Reader_Cin_Add()
 {
-    CriticalSectionLocker ToTerminate_CSL(ToTerminate_CS);
-    if (ToTerminate.empty() && MediaInfoLib::Config.AcceptSignals_Get())
+    CriticalSectionLocker Reader_Cin_Count_CSL(Reader_Cin_Count_CS);
+    if (!Reader_Cin_Count && MediaInfoLib::Config.AcceptSignals_Get())
+    {
+        CtrlC_IsReceived=0;
         CtrlC_Register();
-    ToTerminate.insert(Thread);
+    }
+    Reader_Cin_Count++;
 }
 
-static void Reader_Cin_Remove(Reader_Cin_Thread* Thread)
+static void Reader_Cin_Remove()
 {
-    CriticalSectionLocker ToTerminate_CSL(ToTerminate_CS);
-    ToTerminate.erase(Thread);
-    if (ToTerminate.empty() && MediaInfoLib::Config.AcceptSignals_Get())
+    CriticalSectionLocker Reader_Cin_Count_CSL(Reader_Cin_Count_CS);
+    Reader_Cin_Count--;
+    if (!Reader_Cin_Count && MediaInfoLib::Config.AcceptSignals_Get())
         CtrlC_Unregister();
 }
 
 class Reader_Cin_Thread : public Thread
 {
 public:
-    int8u* Buffer[2];
-    size_t Buffer_Size[2];
+    static const size_t Buffer_Count=3; //One more than the buffers being read and parsed, so a full block is not held long for the next read
+    int8u* Buffer[Buffer_Count];
+    size_t Buffer_Size[Buffer_Count];
     size_t Buffer_MaxSize;
-    bool   Buffer_Filling;
-    bool   Buffer_Used;
+    size_t Buffer_Filling;
+    size_t Buffer_Used;
+    bool   IsReading;
+    bool   IsEnded;
+    bool   IsStopped;
+    CriticalSection CS;
 
     Reader_Cin_Thread()
     {
         Buffer_MaxSize=64*1024;
-        Buffer[0]=new int8u[Buffer_MaxSize];
-        Buffer[1]=new int8u[Buffer_MaxSize];
-        Buffer_Size[0]=0;
-        Buffer_Size[1]=0;
-        Buffer_Filling=false;
-        Buffer_Used=false;
-        Reader_Cin_Add(this);
+        for (size_t Pos=0; Pos<Buffer_Count; Pos++)
+        {
+            Buffer[Pos]=new int8u[Buffer_MaxSize];
+            Buffer_Size[Pos]=0;
+        }
+        Buffer_Filling=0;
+        Buffer_Used=0;
+        IsReading=false;
+        IsEnded=false;
+        IsStopped=false;
+        Reader_Cin_Add();
     }
 
     ~Reader_Cin_Thread()
     {
-        Reader_Cin_Remove(this);
+        for (size_t Pos=0; Pos<Buffer_Count; Pos++)
+            delete[] Buffer[Pos];
     }
 
-    void Current(int8u*& Buffer_New, size_t& Buffer_Size_New)
+    bool Current(int8u*& Buffer_New, size_t& Buffer_Size_New, bool& IsLast, bool& IsHeld, bool NoWait=false)
     {
+        CriticalSectionLocker CSL(CS);
+
         //If the current buffer is full
         Buffer_New=Buffer[Buffer_Used];
         Buffer_Size_New=Buffer_Size[Buffer_Used];
+        bool Next_IsEmpty=!Buffer_Size[(Buffer_Used+1)%Buffer_Count];
+        IsLast=IsEnded && Next_IsEmpty;
+        IsHeld=false;
         if (Buffer_Size_New==Buffer_MaxSize)
-            return;
+        {
+            if (!IsEnded && Next_IsEmpty && !NoWait)
+            {
+                Buffer_Size_New=0; //Given after the next read, which says if it is the last block
+                IsHeld=true;
+            }
+            return IsEnded;
+        }
 
         //Not full, we accept it only if read is finished
-        if (IsRunning())
+        if (!IsEnded)
             Buffer_Size_New=0;
+        return IsEnded;
     }
 
     void IsManaged()
     {
+        CriticalSectionLocker CSL(CS);
         Buffer_Size[Buffer_Used]=0;
-        Buffer_Used=!Buffer_Used;
+        Buffer_Used=(Buffer_Used+1)%Buffer_Count;
+    }
+
+    void Stop()
+    {
+        Reader_Cin_Remove();
+        CriticalSectionLocker CSL(CS);
+        IsStopped=true;
+    }
+
+    //Returns false if the thread still waits for stdin data, which may never come, the object is then still used by the thread
+    bool Wait_Exit()
+    {
+        {
+            CriticalSectionLocker CSL(CS);
+            if (IsReading)
+                return false;
+        }
+        while (!IsExited())
+            Yield();
+        RequestTerminate(); //The exited state is set with the thread lock held, wait for the lock to be released
+        return true;
     }
 
     void Entry()
     {
-        while (!IsTerminating() && !IsExited())
+        for (;;)
         {
-            if (Buffer_Size[Buffer_Filling]==Buffer_MaxSize) //If end of buffer is reached
+            int8u* ToRead=NULL;
+            size_t ToRead_Size=0;
             {
-                Buffer_Filling=!Buffer_Filling;
-                while (Buffer_Size[Buffer_Filling]) //Wait for first byte free
-                    Yield(); //TODO: use condition_variable
-                continue; //Check again the condition before next step
+                CriticalSectionLocker CSL(CS);
+                if (IsStopped)
+                    return;
+                if (Buffer_Size[Buffer_Filling]!=Buffer_MaxSize) //Else the buffer is not parsed yet
+                {
+                    ToRead=Buffer[Buffer_Filling]+Buffer_Size[Buffer_Filling];
+                    ToRead_Size=Buffer_MaxSize-Buffer_Size[Buffer_Filling];
+                    IsReading=true;
+                }
+            }
+            if (!ToRead_Size)
+            {
+                Yield(); //Wait for the buffer to be parsed
+                continue;
             }
 
             //Read from stdin
-            int NewChar=getchar();
-            if (NewChar==EOF)
-                break;
-            Buffer[Buffer_Filling][Buffer_Size[Buffer_Filling]++]=(int8u)NewChar; //Fill the new char then increase offset
-        }
+            #ifdef WINDOWS
+                int Read=_read(_fileno(stdin), ToRead, (unsigned int)ToRead_Size);
+            #else //WINDOWS
+                ssize_t Read=read(STDIN_FILENO, ToRead, ToRead_Size);
+            #endif //WINDOWS
 
-        RequestTerminate();
-        while (Buffer_Size[Buffer_Filling])
-            Yield(); //Wait for the all buffer are cleared by the read thread
+            CriticalSectionLocker CSL(CS);
+            IsReading=false;
+            if (Read<=0)
+            {
+                IsEnded=true;
+                return;
+            }
+            Buffer_Size[Buffer_Filling]+=(size_t)Read;
+            if (Buffer_Size[Buffer_Filling]==Buffer_MaxSize) //If end of buffer is reached
+                Buffer_Filling=(Buffer_Filling+1)%Buffer_Count;
+        }
     }
 };
 
-static void Reader_Cin_ForceTerminate()
-{
-    CriticalSectionLocker ToTerminate_CSL(ToTerminate_CS);
-    for (set<Reader_Cin_Thread*>::iterator ToTerminate_Item=ToTerminate.begin(); ToTerminate_Item!=ToTerminate.end(); ++ToTerminate_Item)
-        (*ToTerminate_Item)->ForceTerminate();
-    ToTerminate.clear();
-}
-
-static void Reader_Cin_ForceTerminate(Reader_Cin_Thread* Thread)
-{
-    CriticalSectionLocker ToTerminate_CSL(ToTerminate_CS);
-    Thread->ForceTerminate();
-    ToTerminate.erase(Thread);
-}
-
 static void CtrlC_Received()
 {
-    Reader_Cin_ForceTerminate();
+    CtrlC_IsReceived=1;
     CtrlC_Unregister();
 }
 
@@ -1080,6 +1173,7 @@ MediaInfo_Internal::MediaInfo_Internal()
         Reader=NULL;
     #endif //!defined(MEDIAINFO_READER_NO)
     Info_IsMultipleParsing=false;
+    Inform_InCustomTemplate=false;
 
     Stream.resize(Stream_Max);
     Stream_More.resize(Stream_Max);
@@ -1116,8 +1210,13 @@ MediaInfo_Internal::~MediaInfo_Internal()
 //***************************************************************************
 
 //---------------------------------------------------------------------------
-size_t MediaInfo_Internal::Open(const String &File_Name_)
+size_t MediaInfo_Internal::Open(const String &File_Name_Given)
 {
+    #if !defined(UNICODE)
+        const String File_Name_=FileName_UTF8(File_Name_Given);
+    #else //!defined(UNICODE)
+        const String &File_Name_=File_Name_Given;
+    #endif //!defined(UNICODE)
     Close();
 
     //External IBI
@@ -1152,6 +1251,29 @@ size_t MediaInfo_Internal::Open(const String &File_Name_)
     }
     else if (!File_Name_.empty())
         Config.File_Names.push_back(File_Name_);
+    }
+
+    return Open_FileNames();
+}
+
+//---------------------------------------------------------------------------
+size_t MediaInfo_Internal::Open(const std::vector<Ztring> &File_Names)
+{
+    Close();
+
+    {
+    CriticalSectionLocker CSL(CS);
+    Config.File_Names.assign(File_Names.begin(), File_Names.end());
+    }
+
+    return Open_FileNames();
+}
+
+//---------------------------------------------------------------------------
+size_t MediaInfo_Internal::Open_FileNames()
+{
+    {
+    CriticalSectionLocker CSL(CS);
     if (Config.File_Names.empty())
     {
         return 0;
@@ -1251,7 +1373,14 @@ void MediaInfo_Internal::Entry()
 
     #if defined(MEDIAINFO_DIRECTORY_YES)
         else if (Dir::Exists(Config.File_Names[0]))
+        {
             Reader_Directory().Format_Test(this, Config.File_Names[0]);
+
+            #if MEDIAINFO_NEXTPACKET
+                if (Config.NextPacket_Get() && Reader) //A clip of the directory is being read
+                    return;
+            #endif //MEDIAINFO_NEXTPACKET
+        }
     #endif //MEDIAINFO_DIRECTORY_YES
 
     #if defined(MEDIAINFO_FILE_YES)
@@ -1262,136 +1391,85 @@ void MediaInfo_Internal::Entry()
                 if (Config.File_CheckSideCarFiles_Get() && !Config.File_IsReferenced_Get())
                 {
                     FileName Test(Config.File_Names[0]);
-                    Ztring FileExtension=Test.Extension_Get();
+                    const FileName Main_Name(Test.FullName_Get());
+                    Ztring FileExtension=Main_Name.Extension_Get();
                     FileExtension.MakeLowerCase();
 
-                    if (FileExtension!=__T("cap"))
-                    {
-                        Test.Extension_Set(__T("cap"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".cap\" />\r\n";
-                    }
-                    if (FileExtension!=__T("dfxp"))
-                    {
-                        Test.Extension_Set(__T("dfxp"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".dfxp\" />\r\n";
-                    }
-                    if (FileExtension!=__T("sami"))
-                    {
-                        Test.Extension_Set(__T("sami"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".sami\" />\r\n";
-                    }
-                    if (FileExtension!=__T("sc2"))
-                    {
-                        Test.Extension_Set(__T("sc2"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".sc2\" />\r\n";
-                    }
-                    if (FileExtension!=__T("scc"))
-                    {
-                        Test.Extension_Set(__T("scc"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".scc\" />\r\n";
-                    }
-                    if (FileExtension!=__T("smi"))
-                    {
-                        Test.Extension_Set(__T("smi"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".smi\" />\r\n";
-                    }
-                    if (FileExtension!=__T("srt"))
-                    {
-                        Test.Extension_Set(__T("srt"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".srt\" />\r\n";
-                    }
-                    if (FileExtension!=__T("stl"))
-                    {
-                        Test.Extension_Set(__T("stl"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".stl\" />\r\n";
-                    }
-                    if (FileExtension!=__T("ttml"))
-                    {
-                        Test.Extension_Set(__T("ttml"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".ttml\" />\r\n";
-                    }
-                    if (FileExtension!=__T("ssa"))
-                    {
-                        Test.Extension_Set(__T("ssa"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".ssa\" />\r\n";
-                    }
-                    if (FileExtension!=__T("ass"))
-                    {
-                        Test.Extension_Set(__T("ass"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".ass\" />\r\n";
-                    }
-                    if (FileExtension!=__T("vtt"))
-                    {
-                        Test.Extension_Set(__T("vtt"));
-                        if (File::Exists(Test))
-                            Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".vtt\" />\r\n";
-                    }
+                    //Names as in a DXW file next to the file, from its folder
+                    static const Char* const SideCar_Extensions[]={__T("cap"), __T("dfxp"), __T("sami"), __T("sc2"), __T("scc"), __T("smi"), __T("srt"), __T("stl"), __T("ttml"), __T("ssa"), __T("ass"), __T("vtt")};
+                    for (size_t Pos=0; Pos<sizeof(SideCar_Extensions)/sizeof(*SideCar_Extensions); Pos++)
+                        if (FileExtension!=SideCar_Extensions[Pos])
+                        {
+                            Ztring SideCar_Name=Main_Name.Name_Get()+__T('.')+SideCar_Extensions[Pos];
+                            if (File::Exists(Test.FromFolder_Get(SideCar_Name)))
+                                Dxw+=" <clip file=\""+XML_Encode(SideCar_Name.To_UTF8())+"\" />\r\n";
+                        }
                     if (FileExtension!=__T("xml"))
                     {
-                        Test.Extension_Set(__T("xml"));
-                        if (File::Exists(Test))
+                        Ztring SideCar_Name=Main_Name.Name_Get()+__T(".xml");
+                        if (File::Exists(Test.FromFolder_Get(SideCar_Name)))
                         {
                             MediaInfo_Internal MI;
                             Ztring ParseSpeed_Save=MI.Option(__T("ParseSpeed_Get"), __T(""));
                             Ztring Demux_Save=MI.Option(__T("Demux_Get"), __T(""));
                             MI.Option(__T("ParseSpeed"), __T("0"));
                             MI.Option(__T("Demux"), Ztring());
-                            size_t MiOpenResult=MI.Open(Test);
+                            size_t MiOpenResult=MI.Open(Test.FromFolder_Get(SideCar_Name));
                             MI.Option(__T("ParseSpeed"), ParseSpeed_Save); //This is a global value, need to reset it. TODO: local value
                             MI.Option(__T("Demux"), Demux_Save); //This is a global value, need to reset it. TODO: local value
                             if (MiOpenResult)
                             {
                                 Ztring Format=MI.Get(Stream_General, 0, General_Format);
                                 if (Format==__T("TTML"))
-                                    Dxw+=" <clip file=\""+Test.Name_Get().To_UTF8()+".xml\" />\r\n";
+                                    Dxw+=" <clip file=\""+XML_Encode(SideCar_Name.To_UTF8())+"\" />\r\n";
                             }
                         }
                     }
 
                     #if defined(MEDIAINFO_DIRECTORY_YES)
-                    Ztring Name=Test.Name_Get();
-                    Ztring BaseName=Name.SubString(Ztring(), __T("_"));
+                    Ztring BaseName=Main_Name.Name_Get(); //Up to the first "_", empty without it
+                    size_t BaseName_Size=0;
+                    for (size_t Pos=FileName::FullName_RFind(BaseName, __T('_')); Pos!=string::npos; Pos=FileName::FullName_RFind(BaseName.substr(0, Pos), __T('_')))
+                        BaseName_Size=Pos;
+                    BaseName.resize(BaseName_Size);
                     if (!BaseName.empty())
                     {
                         ZtringList List;
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_audio.mp4"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_sub.dfxp"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_sub.sami"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_sub.sc2"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_sub.scc"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_sub.smi"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_sub.srt"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_sub.stl"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_sub.vtt"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_forcesub.dfxp"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_forcesub.sami"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_forcesub.sc2"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_forcesub.scc"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_forcesub.smi"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_forcesub.srt"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_forcesub.stl"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_forcesub.vtt"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_cc.dfxp"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_cc.sami"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_cc.sc2"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_cc.scc"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_cc.smi"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_cc.srt"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_cc.stl"), Dir::Include_Files);
-                        List+=Dir::GetAllFileNames(Test.Path_Get()+PathSeparator+BaseName+__T("_*_cc.vtt"), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_audio.mp4")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_sub.dfxp")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_sub.sami")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_sub.sc2")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_sub.scc")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_sub.smi")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_sub.srt")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_sub.stl")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_sub.vtt")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_forcesub.dfxp")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_forcesub.sami")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_forcesub.sc2")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_forcesub.scc")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_forcesub.smi")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_forcesub.srt")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_forcesub.stl")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_forcesub.vtt")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_cc.dfxp")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_cc.sami")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_cc.sc2")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_cc.scc")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_cc.smi")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_cc.srt")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_cc.stl")), Dir::Include_Files);
+                        List+=Dir::GetAllFileNames(Test.FromFolder_Get(BaseName+__T("_*_cc.vtt")), Dir::Include_Files);
                         for (size_t Pos=0; Pos<List.size(); Pos++)
-                            Dxw+=" <clip file=\""+List[Pos].To_UTF8()+"\" />\r\n";
+                        {
+                            Ztring SideCar_Name=FileName::FullName_Get(List[Pos]);
+                            #if defined(WINDOWS)
+                            if (!SideCar_Name.Compare(Main_Name)) //e.g. "clip_en_audio.mp4", the main file is not a side-car file, also typed with another case
+                            #else //defined(WINDOWS)
+                            if (SideCar_Name!=Main_Name) //e.g. "clip_en_audio.mp4", the main file is not a side-car file
+                            #endif //defined(WINDOWS)
+                                Dxw+=" <clip file=\""+XML_Encode(SideCar_Name.To_UTF8())+"\" />\r\n";
+                        }
                     }
                     #endif //defined(MEDIAINFO_DIRECTORY_YES)
 
@@ -1399,7 +1477,7 @@ void MediaInfo_Internal::Entry()
                     {
                         Dxw.insert(0, "<?xml version=\"1.0\" encoding=\"UTF-8\" ?>\r\n"
                                 "<indexFile xmlns=\"urn:digimetrics-xml-wrapper\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xsi:schemaLocation=\"urn:digimetrics-xml-wrapper DMSCLIP.XSD\">\r\n"
-                                " <clip source=\"main\" file=\""+FileName(Config.File_Names[0]).Name_Get().To_UTF8()+"."+FileName(Config.File_Names[0]).Extension_Get().To_UTF8()+"\" />\r\n");
+                                " <clip source=\"main\" file=\""+XML_Encode(Main_Name.To_UTF8())+"\" />\r\n");
                         Dxw.append("</indexFile>\r\n");
                         Config.File_FileNameFormat_Set(__T("Dxw"));
                     }
@@ -1420,8 +1498,30 @@ void MediaInfo_Internal::Entry()
                 }
                 else
                 {
-                    Open_Buffer_Init(Dxw.size(), FileName(Config.File_Names[0]).Path_Get()+PathSeparator+FileName(Config.File_Names[0]).Name_Get());
+                    const Ztring Dxw_Name=Config.File_Names[0]+__T(".dxw"); //As a DXW file next to the file, its name is never the one of the main file (circular reference), also for a main file without extension or with the DXW extension
+                    Config.File_IsSideCarDxw=true;
+                    Open_Buffer_Init(Dxw.size(), Dxw_Name);
                     Open_Buffer_Continue((const int8u*)Dxw.c_str(), Dxw.size());
+                    {
+                        //This DXW file does not exist, the names are the ones of the opened file, without the dates of a file having its name
+                        CriticalSectionLocker CSL(CS);
+                        if (Info && Info->Count_Get(Stream_General))
+                        {
+                            const FileName Main(Config.File_Names[0]);
+                            if (Info->Retrieve(Stream_General, 0, General_CompleteName)==Dxw_Name)
+                            {
+                                Info->Fill(Stream_General, 0, General_CompleteName, Main, true);
+                                Config.File_Environment_CompleteName_Set(Main);
+                                Info->Fill(Stream_General, 0, General_FileExtension, Main.Extension_Get(), true);
+                            }
+                            Info->Fill(Stream_General, 0, General_FileName, Main.Name_Get(), true);
+                            Info->Fill(Stream_General, 0, General_FileNameExtension, Main.Extension_Get().empty()?Main.Name_Get():Ztring(Main.Name_Get()+__T('.')+Main.Extension_Get()), true);
+                            Info->Clear(Stream_General, 0, General_File_Created_Date);
+                            Info->Clear(Stream_General, 0, General_File_Created_Date_Local);
+                            Info->Clear(Stream_General, 0, General_File_Modified_Date);
+                            Info->Clear(Stream_General, 0, General_File_Modified_Date_Local);
+                        }
+                    }
                     #if MEDIAINFO_NEXTPACKET
                         if (Config.NextPacket_Get())
                             return;
@@ -1454,40 +1554,97 @@ void MediaInfo_Internal::Entry()
             #endif //defined(WINDOWS) && !defined(WINDOWS_UWP) && !defined(__BORLANDC__)
             )
         {
-            Reader_Cin_Thread Cin;
-            Cin.Run();
-            Open_Buffer_Init();
-            clock_t LastIn=-1;
+            const bool File_IsSeekable_Old=Config.File_IsSeekable_Get();
+            Config.File_IsSeekable_Set(false); //Parsers avoid the jumps back they can avoid, the data before the block in memory is no longer available
+            Config.File_IsForwardOnly=true;
+            Reader_Cin_Thread* Cin=new Reader_Cin_Thread;
+            Cin->Run();
+            int64u Cin_Offset=0;
+            bool Cin_IsRead=false;
+            bool Cin_IsStopped=false;
+            bool Cin_IsParsed=false;
+            const auto Cin_Size_Set=[this](int64u Size) //End of the input known during the parsing
+            {
+                CriticalSectionLocker CSL(CS);
+                Config.File_Size=Config.File_Current_Size=Size;
+                if (Info)
+                    Info->Open_Buffer_Size_Set(Size);
+            };
+            const auto Cin_Parse=[&](int8u* Buffer_New, size_t Buffer_Size_New, bool IsLast) //Returns true if the parsing is finished
+            {
+                if (IsLast) //The size of the input is known before the parsing of its last block, as with a file
+                {
+                    if (!Cin_Offset)
+                        Open_Buffer_Init(Buffer_Size_New);
+                    else
+                        Cin_Size_Set(Cin_Offset+Buffer_Size_New);
+                }
+                else if (!Cin_Offset)
+                    Open_Buffer_Init();
+                bool IsFinished=Cin_IsParsed || Open_Buffer_Continue(Buffer_New, Buffer_Size_New)[File__Analyze::IsFinished]; //After the end of the parsing, the input is read only for its size
+
+                //A jump inside this data is done with it, stdin can not seek
+                std::vector<int64u> Jumps;
+                while (!IsFinished && !Config.RequestTerminate)
+                {
+                    int64u GoTo=Open_Buffer_Continue_GoTo_Get();
+                    if (GoTo<Cin_Offset || GoTo>=Cin_Offset+Buffer_Size_New) //Also when there is no jump
+                        break;
+                    size_t Jumps_Pos=0;
+                    while (Jumps_Pos<Jumps.size() && Jumps[Jumps_Pos]!=GoTo)
+                        Jumps_Pos++;
+                    if (Jumps_Pos<Jumps.size())
+                        break; //Already jumped there in this data, endless loop
+                    Jumps.push_back(GoTo);
+                    Open_Buffer_Init((int64u)-1, GoTo);
+                    IsFinished=Open_Buffer_Continue(Buffer_New+(size_t)(GoTo-Cin_Offset), (size_t)(Cin_Offset+Buffer_Size_New-GoTo))[File__Analyze::IsFinished];
+                }
+                Cin_Offset+=Buffer_Size_New;
+
+                Cin->IsManaged();
+                return IsFinished;
+            };
+            clock_t LastIn=(clock_t)-1;
             int64u TimeOut_Temp=MediaInfoLib::Config.TimeOut_Get();
             int64u TimeOut_Temp2=TimeOut_Temp*CLOCKS_PER_SEC;
-            clock_t TimeOut=(!CLOCKS_PER_SEC || !TimeOut_Temp || TimeOut_Temp2/CLOCKS_PER_SEC==TimeOut_Temp)?((clock_t)TimeOut_Temp2):-1;
+            clock_t TimeOut=(!CLOCKS_PER_SEC || !TimeOut_Temp || TimeOut_Temp2/CLOCKS_PER_SEC==TimeOut_Temp)?((clock_t)TimeOut_Temp2):(clock_t)-1;
 
             for (;;)
             {
+                if (CtrlC_IsReceived)
+                {
+                    Cin_IsStopped=true;
+                    break;
+                }
                 int8u* Buffer_New;
                 size_t Buffer_Size_New;
-                if (Cin.IsExited())
-                    break;
-                Cin.Current(Buffer_New, Buffer_Size_New);
+                bool IsLast, IsHeld;
+                bool IsEnded=Cin->Current(Buffer_New, Buffer_Size_New, IsLast, IsHeld);
                 if (Buffer_Size_New)
                 {
-                    if (Open_Buffer_Continue(Buffer_New, Buffer_Size_New)[File__Analyze::IsFinished])
-                        Reader_Cin_ForceTerminate(&Cin);
-                    if (Config.RequestTerminate)
-                        Cin.RequestTerminate();
-                    Cin.IsManaged();
-                    if (TimeOut!=-1)
+                    bool IsFinished=Cin_Parse(Buffer_New, Buffer_Size_New, IsLast);
+                    if ((IsFinished && Config.File_ParseSpeed_Get()<1) || Config.RequestTerminate)
+                        break;
+                    Cin_IsParsed=IsFinished; //Full parsing: the input is read to its end, for its size as with a file
+                    if (TimeOut!=(clock_t)-1)
                         LastIn=clock();
                 }
                 else
                 {
-                    if (LastIn!=-1)
+                    if (IsEnded)
+                    {
+                        Cin_IsRead=true;
+                        break;
+                    }
+                    if (IsHeld && LastIn==(clock_t)-1 && TimeOut!=(clock_t)-1)
+                        LastIn=clock(); //Data is read but held for the next read, a stall after it also times out
+                    if (LastIn!=(clock_t)-1)
                     {
                         clock_t NewLastIn=clock();
                         if (NewLastIn-LastIn>=TimeOut)
                         {
-                            Reader_Cin_ForceTerminate(&Cin);
-                            LastIn=-1;
+                            Cin_IsStopped=true;
+                            break;
                         }
                     }
 
@@ -1498,9 +1655,31 @@ void MediaInfo_Internal::Entry()
                     #endif //_POSIX_PRIORITY_SCHEDULING
                 }
             }
+            if (Cin_IsStopped) //Ctrl+C or time out, the full block held for the next read is parsed as the data already read
+            {
+                int8u* Buffer_New;
+                size_t Buffer_Size_New;
+                bool IsLast, IsHeld;
+                Cin->Current(Buffer_New, Buffer_Size_New, IsLast, IsHeld, true);
+                if (Buffer_Size_New)
+                    Cin_Parse(Buffer_New, Buffer_Size_New, IsLast);
+            }
+            Cin->Stop();
+            if (!Cin_Offset)
+                Open_Buffer_Init(Cin_IsRead?0:(int64u)-1);
             Open_Buffer_Finalize();
+            Config.File_IsSeekable_Set(File_IsSeekable_Old);
+            Config.File_IsForwardOnly=false;
+            if (Cin->Wait_Exit())
+                delete Cin;
+            else
+                Cin->RequestTerminateAndDelete();
         }
     #endif //MEDIAINFO_ADVANCED && defined(MEDIAINFO_FILE_YES) && !defined(WINDOWS_UWP) && !defined(__BORLANDC__)
+    #if defined(MEDIAINFO_FILE_YES)
+        else
+            MediaInfoLib::Config.Log_Send(0xC0, 0xFF, 0, __T("File not found: ")+Config.File_Names[0]);
+    #endif //MEDIAINFO_FILE_YES
 
     Config.State_Set(1);
 }
@@ -1537,6 +1716,7 @@ size_t MediaInfo_Internal::Open_Buffer_Init (int64u File_Size_, const String &Fi
 
     if (Info==NULL)
     {
+        HumanReadable_Fill(); //Of the previous content if it is not closed
         Ztring ForceParser = Config.File_ForceParser_Get();
         if (!ForceParser.empty())
         {
@@ -1602,12 +1782,12 @@ size_t MediaInfo_Internal::Open_Buffer_Init (int64u File_Size_, int64u File_Offs
             if (!Config.File_Sizes.empty())
                 Config.File_Sizes[Config.File_Sizes.size()-1]=File_Size_;
 
-            if (Info && !Info->Retrieve(Stream_General, 0, General_FileSize).empty())
+            if (Info && !Info->Retrieve_IsEmpty(Stream_General, 0, General_FileSize))
                 Info->Fill(Stream_General, 0, General_FileSize, File_Size_, 10, true); //TODO: avoid multiple tests of file size field, refactor it in order to have a single place for file size info
         }
     }
 
-    if (Info==NULL || File_Size_!=(int64u)-1)
+    if (Info==NULL || (File_Size_!=(int64u)-1 && File_Size_!=Info->File_Size))
         Open_Buffer_Init(File_Size_);
 
     if (File_Offset_!=(int64u)-1 && Info)
@@ -1745,11 +1925,20 @@ std::bitset<32> MediaInfo_Internal::Open_Buffer_Continue (const int8u* ToAdd, si
     return 1;
     #else
     //The parser wanted seek but the buffer is not seekable
-    if (Info->File_GoTo!=(int64u)-1 && Config.File_IsSeekable_Get()==0)
+    if (Info->File_GoTo!=(int64u)-1 && Config.File_IsSeekable_Get()==0 && !Config.File_IsForwardOnly) //A forward only reader does the jumps forward by skipping the data, and the jumps inside the data it has
     {
         Info->Fill();
         Info->File_GoTo=(int64u)-1;
     }
+
+    #if MEDIAINFO_HASH
+        if (Info->Status[File__Analyze::IsFinished] && Info->Hash_Only_Offset!=(int64u)-1)
+        {
+            std::bitset<32> Status=Info->Status;
+            Status[File__Analyze::IsFinished]=false; //The remaining content is read for the hash
+            return Status;
+        }
+    #endif //MEDIAINFO_HASH
 
     return Info->Status;
     #endif
@@ -1761,6 +1950,11 @@ int64u MediaInfo_Internal::Open_Buffer_Continue_GoTo_Get ()
     CriticalSectionLocker CSL(CS);
     if (Info==NULL)
         return (int64u)-1;
+
+    #if MEDIAINFO_HASH
+        if (Info->Hash_Only_Offset!=(int64u)-1) //The content is read for the hash only, from the offset of the hash
+            return (Info->Hash_Offset>=Info->Hash_Only_Offset && Info->Hash_Offset<Info->Hash_Only_Offset+0x10000)?(int64u)-1:Info->Hash_Offset;
+    #endif //MEDIAINFO_HASH
 
     if (Info->File_GoTo==(int64u)-1
      || (Info->File_GoTo>=Info->File_Offset && Info->File_GoTo<Info->File_Offset+0x10000)) //If jump is tiny, this is not worth the performance cost due to seek
@@ -1830,9 +2024,10 @@ size_t MediaInfo_Internal::Open_Buffer_Finalize ()
         delete[] Config.File_Buffer; Config.File_Buffer=NULL; Config.File_Buffer_Size=0; Config.File_Buffer_Size_Max=0;
     }
     #if MEDIAINFO_EVENTS
-        if (!Config.File_IsReferenced_Get()) //TODO: get its own metadata in order to know if it was created by this instance
+        if (Config.Config_PerPackage_IsOwned)
         {
             delete Config.Config_PerPackage; Config.Config_PerPackage=NULL;
+            Config.Config_PerPackage_IsOwned=false;
         }
     #endif //MEDIAINFO_EVENTS
 
@@ -1845,7 +2040,7 @@ std::bitset<32> MediaInfo_Internal::Open_NextPacket ()
     CriticalSectionLocker CSL(CS);
 
     bool Demux_EventWasSent=false;
-    if (Info==NULL || !Info->Status[File__Analyze::IsFinished])
+    if (Info && !Info->Status[File__Analyze::IsFinished]) //There is no more Info after the end of the parsing
     {
         #if !defined(MEDIAINFO_READER_NO)
             if (Reader)
@@ -1895,14 +2090,55 @@ void MediaInfo_Internal::Close()
     Stream_More.clear();
     Stream_More.resize(Stream_Max);
     delete Info; Info=NULL;
+    Config.HumanReadable_IsPending=false;
     #if !defined(MEDIAINFO_READER_NO)
         delete Reader; Reader=NULL;
     #endif //defined(MEDIAINFO_READER_NO)
+    #if defined(MEDIAINFO_REFERENCES_YES)
+        Config.File_IsSideCarDxw=false;
+    #endif //defined(MEDIAINFO_REFERENCES_YES)
 }
 
 //***************************************************************************
 // Get File info
 //***************************************************************************
+
+//---------------------------------------------------------------------------
+bool MediaInfo_Internal::HumanReadable_IsIn(stream_t StreamKind, size_t Parameter)
+{
+    if (StreamKind>=Stream_Max)
+        return false;
+    const auto& Fields=MediaInfoLib::Config.Info_Get(StreamKind);
+    if (Parameter==General_Count || Parameter>=Fields.size())
+        return true; //There may be additional fields
+    const Ztring& Name=Fields.Read(Parameter, Info_Name);
+    return Name.find(__T("/String"))!=string::npos || Name.find(__T("_Proportion"))!=string::npos;
+}
+
+//---------------------------------------------------------------------------
+void MediaInfo_Internal::HumanReadable_Fill()
+{
+    if (!Config.HumanReadable_IsPending)
+        return;
+    Config.HumanReadable_IsPending=false;
+
+    if (Info)
+    {
+        const bool IsUpdated=Info->Status[File__Analyze::IsUpdated];
+        Info->Streams_Finish_HumanReadable();
+        Info->Status[File__Analyze::IsUpdated]=IsUpdated; //No new content
+        return;
+    }
+
+    //The parser of the file is already deleted, only the values are needed
+    File__Analyze Parser;
+    #if MEDIAINFO_TRACE
+        Parser.Init(&Config, &Details, &Stream, &Stream_More);
+    #else //MEDIAINFO_TRACE
+        Parser.Init(&Config, &Stream, &Stream_More);
+    #endif //MEDIAINFO_TRACE
+    Parser.Streams_Finish_HumanReadable();
+}
 
 /*//---------------------------------------------------------------------------
 Ztring MediaInfo_Internal::Inform(size_t)
@@ -1946,7 +2182,6 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, size_t Par
                 {
                     if (i)
                         Temp+=__T(" / ");
-                    size_t Temp_Size=Temp.size();
                     Temp+=Get(StreamKind2, i, Parameter2, Info_Text);
                 }
                 return (Temp.size()>(Count-1)*3)?Temp:Ztring();
@@ -1968,7 +2203,6 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, size_t Par
                 {
                     if (i)
                         Temp+=__T(" / ");
-                    size_t Temp_Size=Temp.size();
                     Temp+=Get(StreamKind2, i, Parameter2, Info_Text);
                 }
                 return (Temp.size()>(Count-1)*3)?Temp:Ztring();
@@ -1989,7 +2223,6 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, size_t Par
                 {
                     if (i)
                         Temp+=__T(" / ");
-                    size_t Temp_Size=Temp.size();
                     Temp+=Get(StreamKind2, i, Parameter2, Info_Text);
                     Ztring Hint=Get(StreamKind2, i, File__Analyze::Fill_Parameter(StreamKind2, Generic_CodecID_Hint), Info_Text);
                     if (!Hint.empty())
@@ -2017,7 +2250,6 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, size_t Par
                 {
                     if (i)
                         Temp+=__T(" / ");
-                    size_t Temp_Size=Temp.size();
                     Temp+=Get(StreamKind2, i, Parameter2, Info_Text);
                 }
                 return (Temp.size()>(Count-1)*3)?Temp:Ztring();
@@ -2051,6 +2283,8 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, size_t Par
         for (size_t Pos=File__Analyze::User_16; Pos<File__Analyze::User_16+16; Pos++)
             Info->Status[Pos]=false;
     }
+    if (Config.HumanReadable_IsPending && HumanReadable_IsIn(StreamKind, Parameter))
+        HumanReadable_Fill();
 
     //Check integrity
     if (StreamKind>=Stream_Max || StreamPos>=Stream[StreamKind].size() || Parameter>=MediaInfoLib::Config.Info_Get(StreamKind).size()+Stream_More[StreamKind][StreamPos].size() || KindOfInfo>=Info_Max)
@@ -2061,6 +2295,8 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, size_t Par
         //Optimization : KindOfInfo>Info_Text is in static lists
         if (KindOfInfo!=Info_Text)
             EXECUTE_STRING(MediaInfoLib::Config.Info_Get(StreamKind, Parameter, KindOfInfo), Debug+=__T("Get, will return ");Debug+=ToReturn;) //look for static information only
+        else if (Parameter==General_StreamCount)
+            EXECUTE_STRING(Ztring::ToZtring(Stream[StreamKind].size()), Debug+=__T("Get, will return ");Debug+=ToReturn;) //Not stored, storing it in all streams of this kind at each new stream is too slow for files with thousands of streams
         else if (Parameter<Stream[StreamKind][StreamPos].size())
         {
             bool ShouldReturn=false;
@@ -2072,7 +2308,7 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, size_t Par
                 {
                     ZtringList List;
                     List.Separator_Set(0, __T(" / "));
-                    List.Write(Stream[Stream_General][StreamPos][Parameter]);
+                    List.Write(Stream[Stream_General][StreamPos][Parameter].To_Ztring());
                     for (size_t i=0; i<List.size(); i++)
                         List[i]=HighestFormat(Stream_Audio, Audio_Format_String, Stream[Stream_Audio][i], ShouldReturn);
                     if (ShouldReturn)
@@ -2095,13 +2331,13 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, size_t Par
             {
                 Ztring ToReturn;
                 if (Format_Pos<Stream[StreamKind][StreamPos].size())
-                    ToReturn=ChannelLayout_2018_Rename(StreamKind, Parameter, Stream[StreamKind][StreamPos], Stream[StreamKind][StreamPos][Format_Pos], ShouldReturn);
+                    ToReturn=ChannelLayout_2018_Rename(StreamKind, Parameter, Stream[StreamKind][StreamPos], Stream[StreamKind][StreamPos][Format_Pos].To_Ztring(), ShouldReturn);
                 if (ShouldReturn)
                     EXECUTE_STRING(ToReturn, Debug+=__T("Get, will return "); Debug += ToReturn;)
             }
             if (Format_Pos<Stream[StreamKind][StreamPos].size() && Stream[StreamKind][StreamPos][Parameter].empty() && Parameter==File__Analyze::Fill_Parameter(StreamKind, Generic_Format_String))
-                EXECUTE_STRING(Stream[StreamKind][StreamPos][Format_Pos], Debug += __T("Get, will return "); Debug+=ToReturn;)
-            EXECUTE_STRING(Stream[StreamKind][StreamPos][Parameter], Debug += __T("Get, will return "); Debug+=ToReturn;)
+                EXECUTE_STRING(Stream[StreamKind][StreamPos][Format_Pos].To_Ztring(), Debug += __T("Get, will return "); Debug+=ToReturn;)
+            EXECUTE_STRING(Stream[StreamKind][StreamPos][Parameter].To_Ztring(), Debug += __T("Get, will return "); Debug+=ToReturn;)
         }
         else
             EXECUTE_STRING(MediaInfoLib::Config.EmptyString_Get(), Debug+=__T("Get, will return ");Debug+=ToReturn;) //This parameter is known, but not filled
@@ -2116,11 +2352,14 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, size_t Par
             Ztring ToReturn;
             bool ShouldReturn=false;
             if (Format_Pos<Stream[StreamKind][StreamPos].size())
-                ToReturn=ChannelLayout_2018_Rename(StreamKind, Stream_More[StreamKind][StreamPos][Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size()][Info_Name], Stream_More[StreamKind][StreamPos][Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size()](KindOfInfo), Stream[StreamKind][StreamPos][Format_Pos], ShouldReturn);
+            {
+                const Ztring Name=Stream_More[StreamKind][StreamPos][Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size()][Info_Name].To_Ztring(); //Before the item of the line is created if needed
+                ToReturn=ChannelLayout_2018_Rename(StreamKind, Name, Stream_More[StreamKind][StreamPos](Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size())(KindOfInfo).To_Ztring(), Stream[StreamKind][StreamPos][Format_Pos].To_Ztring(), ShouldReturn);
+            }
             if (ShouldReturn)
                 EXECUTE_STRING(ToReturn, Debug+=__T("Get, will return ");Debug+=ToReturn;)
         }
-        EXECUTE_STRING(Stream_More[StreamKind][StreamPos][Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size()](KindOfInfo), Debug+=__T("Get, will return ");Debug+=ToReturn;)
+        EXECUTE_STRING(Stream_More[StreamKind][StreamPos](Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size())(KindOfInfo).To_Ztring(), Debug+=__T("Get, will return ");Debug+=ToReturn;)
     }
 }
 
@@ -2174,9 +2413,14 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, const Stri
         return Get(Stream_General, StreamPos, __T("OverallBitRate_Maximum/String"), KindOfInfo, KindOfSearch);
     if (Parameter==__T("AFD"))
         return Get(StreamKind, StreamPos, __T("ActiveFormatDescription"), KindOfInfo, KindOfSearch);
-    if (Parameter==__T("Encoded_Application") && Info && !Info->Retrieve(StreamKind, StreamPos, "Encoded_Application/String").empty())
+    if (Info && Config.HumanReadable_IsPending)
+    {
+        CriticalSectionLocker CSL(CS);
+        HumanReadable_Fill();
+    }
+    if (Parameter==__T("Encoded_Application") && Info && !Info->Retrieve_IsEmpty(StreamKind, StreamPos, "Encoded_Application/String"))
         return Get(StreamKind, StreamPos, __T("Encoded_Application/String"), KindOfInfo, KindOfSearch);
-    if (Parameter==__T("Encoded_Library") && Info && !Info->Retrieve(StreamKind, StreamPos, "Encoded_Library/String").empty())
+    if (Parameter==__T("Encoded_Library") && Info && !Info->Retrieve_IsEmpty(StreamKind, StreamPos, "Encoded_Library/String"))
         return Get(StreamKind, StreamPos, __T("Encoded_Library/String"), KindOfInfo, KindOfSearch);
     if (Parameter==__T("Encoded_Library/String") && !MediaInfoLib::Config.ReadByHuman_Get())
     {
@@ -2220,17 +2464,18 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, const Stri
         CS.Leave();
         const Ztring InformZtring=Inform(StreamKind, StreamPos, true);
         CS.Enter();
-        size_t Pos=MediaInfoLib::Config.Info_Get(StreamKind).Find(__T("Inform"));
+        size_t Pos=MediaInfoLib::Config.Info_Find(StreamKind, __T("Inform"));
         if (Pos!=Error)
-            Stream[StreamKind][StreamPos](Pos)=InformZtring;
+            Stream[StreamKind][StreamPos].Set(Pos, Variant::From_Text(InformZtring));
     }
 #endif
 
     //Case of specific info
-    size_t ParameterI=MediaInfoLib::Config.Info_Get(StreamKind).Find(Parameter, KindOfSearch);
+    size_t ParameterI=MediaInfoLib::Config.Info_Find(StreamKind, Parameter, KindOfSearch);
     if (ParameterI==Error)
     {
-        ParameterI=Stream_More[StreamKind][StreamPos].Find(Parameter, KindOfSearch);
+        HumanReadable_Fill();
+        ParameterI=File__Base::Stream_More_Line_Find(Stream_More[StreamKind][StreamPos], Parameter, KindOfSearch);
         if (ParameterI==Error)
         {
             #ifdef MEDIAINFO_DEBUG_WARNING_GET
@@ -2251,11 +2496,14 @@ Ztring MediaInfo_Internal::Get(stream_t StreamKind, size_t StreamPos, const Stri
             Ztring ToReturn;
             bool ShouldReturn=false;
             if (Format_Pos<Stream[StreamKind][StreamPos].size())
-                ToReturn=ChannelLayout_2018_Rename(StreamKind, Stream_More[StreamKind][StreamPos][ParameterI][Info_Name], Stream_More[StreamKind][StreamPos][ParameterI](KindOfInfo), Stream[StreamKind][StreamPos][Format_Pos], ShouldReturn);
+            {
+                const Ztring Name=Stream_More[StreamKind][StreamPos][ParameterI][Info_Name].To_Ztring(); //Before the item of the line is created if needed
+                ToReturn=ChannelLayout_2018_Rename(StreamKind, Name, Stream_More[StreamKind][StreamPos](ParameterI)(KindOfInfo).To_Ztring(), Stream[StreamKind][StreamPos][Format_Pos].To_Ztring(), ShouldReturn);
+            }
             if (ShouldReturn)
                 EXECUTE_STRING(ToReturn, Debug+=__T("Get, will return ");Debug+=ToReturn;)
         }
-        EXECUTE_STRING(Stream_More[StreamKind][StreamPos][ParameterI](KindOfInfo), Debug+=__T("Get, will return ");Debug+=ToReturn;)
+        EXECUTE_STRING(Stream_More[StreamKind][StreamPos](ParameterI)(KindOfInfo).To_Ztring(), Debug+=__T("Get, will return ");Debug+=ToReturn;)
     }
 
     CS.Leave();
@@ -2273,6 +2521,7 @@ size_t MediaInfo_Internal::Set(const String &ToSet, stream_t StreamKind, size_t 
     CriticalSectionLocker CSL(CS);
     if (!Info)
         return 0;
+    HumanReadable_Fill();
 
     return Info->Set(StreamKind, StreamPos, Parameter, ToSet, OldValue);
 }
@@ -2283,6 +2532,7 @@ size_t MediaInfo_Internal::Set(const String &ToSet, stream_t StreamKind, size_t 
     CriticalSectionLocker CSL(CS);
     if (!Info)
         return 0;
+    HumanReadable_Fill();
 
     return Info->Set(StreamKind, StreamPos, Parameter, ToSet, OldValue);
 }
@@ -2363,6 +2613,8 @@ String MediaInfo_Internal::Option (const String &Option, const String &Value)
             #if !defined(MEDIAINFO_READER_NO)
                 if (Reader==NULL && Info==NULL)
                     return __T("Error: Reader pointer is empty");
+                if (Info==NULL)
+                    return __T("Error: the parsing is already finished");
             #endif //MEDIAINFO_READER_NO
 
             size_t Method=(size_t)-1;
@@ -2519,6 +2771,8 @@ size_t MediaInfo_Internal::Count_Get (stream_t StreamKind, size_t StreamPos)
     if (StreamPos>=Stream[StreamKind].size())
         return 0;
 
+    HumanReadable_Fill();
+
     //Count of piece of information in a stream
     return MediaInfoLib::Config.Info_Get(StreamKind).size()+Stream_More[StreamKind][StreamPos].size();
 }
@@ -2558,6 +2812,29 @@ Ztring MediaInfo_Internal::Inform(MediaInfo_Internal* Info)
 }
 
 //---------------------------------------------------------------------------
+// Content may be big (e.g. a trace), if it has room for Result, Result is inserted in Content instead of copying Content
+static void Append_Big(Ztring& Result, Ztring& Content)
+{
+    if (Result.size()<=Content.capacity()-Content.size())
+    {
+        Content.insert(0, Result);
+        Result.swap(Content);
+    }
+    else
+        Result+=Content;
+}
+
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_XML_YES)
+static Ztring CreatingLibrary(const Ztring& LineSeparator)
+{
+    if (MediaInfoLib::Config.Inform_HideEnvironment_Get())
+        return Ztring();
+    return __T("<creatingLibrary version=\"")+Ztring(MediaInfo_Version).SubString(__T(" - v"), Ztring())+__T("\" url=\"http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/MediaInfo\">MediaInfoLib</creatingLibrary>")+LineSeparator;
+}
+#endif //defined(MEDIAINFO_XML_YES)
+
+//---------------------------------------------------------------------------
 Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
 {
     Ztring Result;
@@ -2577,11 +2854,13 @@ Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
         Result+=MediaInfoLib::Config.LineSeparator_Get();
         Result+=__T("    version=\"0.1\"");
         Result+=__T(">")+MediaInfoLib::Config.LineSeparator_Get();
-        Result+=__T("<creatingLibrary version=\"")+Ztring(MediaInfo_Version).SubString(__T(" - v"), Ztring())+__T("\" url=\"http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/MediaInfo\">MediaInfoLib</creatingLibrary>");
-        Result+=MediaInfoLib::Config.LineSeparator_Get();
+        Result+=CreatingLibrary(MediaInfoLib::Config.LineSeparator_Get());
 
         for (size_t FilePos=0; FilePos<Info.size(); FilePos++)
-            Result+=Info[FilePos]->Inform();
+        {
+            Ztring Inform_File=Info[FilePos]->Inform();
+            Append_Big(Result, Inform_File);
+        }
 
         if (!Result.empty() && Result[Result.size()-1]!=__T('\r') && Result[Result.size()-1]!=__T('\n'))
             Result+=MediaInfoLib::Config.LineSeparator_Get();
@@ -2603,21 +2882,21 @@ Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
         Result+=MediaInfoLib::Config.LineSeparator_Get();
         Result+=__T("    version=\"0.2\"");
         Result+=__T(">")+MediaInfoLib::Config.LineSeparator_Get();
-        Result+=__T("<creatingLibrary version=\"")+Ztring(MediaInfo_Version).SubString(__T(" - v"), Ztring())+__T("\" url=\"http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/MediaInfo\">MediaInfoLib</creatingLibrary>");
-        Result+=MediaInfoLib::Config.LineSeparator_Get();
+        Result+=CreatingLibrary(MediaInfoLib::Config.LineSeparator_Get());
 
         for (size_t FilePos=0; FilePos<Info.size(); FilePos++)
         {
             size_t Modified;
             Result+=__T("<media");
             Ztring Options=Info[FilePos]->Get(Stream_General, 0, General_CompleteName, Info_Options);
-            if (InfoOption_ShowInInform<Options.size() && Options[InfoOption_ShowInInform]==__T('Y'))
+            if (InfoOption_ShowInInform<Options.size() && Options[InfoOption_ShowInInform]==__T('Y') && !(MediaInfoLib::Config.Inform_HideEnvironment_Get() && Field_IsEnvironment(*Info[FilePos], Stream_General, General_CompleteName)))
                 Result+=__T(" ref=\"")+MediaInfo_Internal::Xml_Content_Escape(Info[FilePos]->Get(Stream_General, 0, General_CompleteName), Modified)+__T("\"");
             if (Info[FilePos] && !Info[FilePos]->ParserName.empty())
                 Result+=__T(" parser=\"")+Info[FilePos]->ParserName+=__T("\"");
             Result+= __T('>');
             Result+=MediaInfoLib::Config.LineSeparator_Get();
-            Result+=Info[FilePos]->Inform();
+            Ztring Inform_File=Info[FilePos]->Inform();
+            Append_Big(Result, Inform_File);
             if (!Result.empty() && Result[Result.size()-1]!=__T('\r') && Result[Result.size()-1]!=__T('\n'))
                 Result+=MediaInfoLib::Config.LineSeparator_Get();
             Result+=__T("</media>");
@@ -2639,19 +2918,20 @@ Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
         Result+=__T(" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"");
         Result+=__T(" mtsl=\"http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/micromediatrace http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/micromediatrace/micromediatrace.xsd\"");
         Result+=__T(" version=\"0.1\">");
-        Result+=__T("<creatingLibrary version=\"")+Ztring(MediaInfo_Version).SubString(__T(" - v"), Ztring())+__T("\" url=\"http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/MediaInfo\">MediaInfoLib</creatingLibrary>");
+        Result+=CreatingLibrary(Ztring());
 
         for (size_t FilePos=0; FilePos<Info.size(); FilePos++)
         {
             size_t Modified;
             Result+=__T("<media");
             Ztring Options=Info[FilePos]->Get(Stream_General, 0, General_CompleteName, Info_Options);
-            if (InfoOption_ShowInInform<Options.size() && Options[InfoOption_ShowInInform]==__T('Y'))
+            if (InfoOption_ShowInInform<Options.size() && Options[InfoOption_ShowInInform]==__T('Y') && !(MediaInfoLib::Config.Inform_HideEnvironment_Get() && Field_IsEnvironment(*Info[FilePos], Stream_General, General_CompleteName)))
                 Result+=__T(" ref=\"")+MediaInfo_Internal::Xml_Content_Escape(Info[FilePos]->Get(Stream_General, 0, General_CompleteName), Modified)+__T("\"");
             if (Info[FilePos] && !Info[FilePos]->ParserName.empty())
                 Result+=__T(" parser=\"")+Info[FilePos]->ParserName+=__T("\"");
             Result+= __T('>');
-            Result+=Info[FilePos]->Inform();
+            Ztring Inform_File=Info[FilePos]->Inform();
+            Append_Big(Result, Inform_File);
             Result+=__T("</media>");
         }
 
@@ -2672,8 +2952,7 @@ Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
         Result+=MediaInfoLib::Config.LineSeparator_Get();
         Result+=__T("    version=\"0.0\"");
         Result+=__T(">")+MediaInfoLib::Config.LineSeparator_Get();
-        Result+=__T("<creatingLibrary version=\"")+Ztring(MediaInfo_Version).SubString(__T(" - v"), Ztring())+__T("\" url=\"http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/MediaInfo\">MediaInfoLib</creatingLibrary>");
-        Result+=MediaInfoLib::Config.LineSeparator_Get();
+        Result+=CreatingLibrary(MediaInfoLib::Config.LineSeparator_Get());
 
         for (size_t FilePos=0; FilePos<Info.size(); FilePos++)
             Result+=Info[FilePos]->Inform();
@@ -2698,8 +2977,7 @@ Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
         Result+=MediaInfoLib::Config.LineSeparator_Get();
         Result+=__T("    version=\"2.0\"");
         Result+=__T(">")+MediaInfoLib::Config.LineSeparator_Get();
-        Result+=__T("<creatingLibrary version=\"")+Ztring(MediaInfo_Version).SubString(__T(" - v"), Ztring())+__T("\" url=\"http")+(MediaInfoLib::Config.Https_Get()?Ztring(__T("s")):Ztring())+__T("://mediaarea.net/MediaInfo\">MediaInfoLib</creatingLibrary>");
-        Result+=MediaInfoLib::Config.LineSeparator_Get();
+        Result+=CreatingLibrary(MediaInfoLib::Config.LineSeparator_Get());
 
         for (size_t FilePos=0; FilePos<Info.size(); FilePos++)
             Result+=Info[FilePos]->Inform();
@@ -2711,6 +2989,14 @@ Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
     }
     else
     #endif //defined(MEDIAINFO_XML_YES)
+    #if defined(MEDIAINFO_EBUCORE_YES)
+    if (Export_EbuCorePlus_IsRequested())
+    {
+        //One JSON-LD document for all files
+        Result=Export_EbuCorePlus().Transform(Info);
+    }
+    else
+    #endif //defined(MEDIAINFO_EBUCORE_YES)
     #if defined(MEDIAINFO_JSON_YES)
     if (MediaInfoLib::Config.Inform_Get()==__T("JSON"))
     {
@@ -2740,7 +3026,10 @@ Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
         if (XML)
         {
             Result+=__T("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")+MediaInfoLib::Config.LineSeparator_Get();
-            Result+=__T("<Mediainfo version=\"")+MediaInfoLib::Config.Info_Version_Get().SubString(__T(" v"), Ztring())+__T("\">");
+            if (MediaInfoLib::Config.Inform_HideEnvironment_Get())
+                Result+=__T("<Mediainfo>");
+            else
+                Result+=__T("<Mediainfo version=\"")+MediaInfoLib::Config.Info_Version_Get().SubString(__T(" v"), Ztring())+__T("\">");
             Result+=MediaInfoLib::Config.LineSeparator_Get();
         }
         else
@@ -2748,7 +3037,8 @@ Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
         Result+=MediaInfo_Custom_View("Page_Begin");
         while (FilePos<Info.size())
         {
-            Result+=Info[FilePos]->Inform();
+            Ztring Inform_File=Info[FilePos]->Inform();
+            Append_Big(Result, Inform_File);
             if (FilePos<Info.size()-1)
             {
                 Result+=MediaInfo_Custom_View("Page_Middle");
@@ -2798,7 +3088,11 @@ Ztring MediaInfo_Internal::Inform(std::vector<MediaInfo_Internal*>& Info)
         }
     #endif //MEDIAINFO_COMPRESS
 
-    return Result.c_str();
+    //Up to the first NUL, as a copy of the C string would be, but without copy
+    size_t Result_Size=std::char_traits<Char>::length(Result.c_str());
+    if (Result_Size<Result.size())
+        Result.resize(Result_Size);
+    return Result;
 }
 
 } //NameSpace

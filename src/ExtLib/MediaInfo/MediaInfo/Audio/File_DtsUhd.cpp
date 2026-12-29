@@ -75,14 +75,6 @@ static constexpr float LongTermLoudnessMeasure[] =
      -7.00,  -6.00,  -5.00,  -4.00,  -3.00,  -2.00,  -1.00,   0.00,
 };
 
-static int CountBits(int32u Mask)
-{
-    int Count=0;
-    for (; Mask; Mask>>=1)
-        Count+=Mask&1;
-    return Count;
-}
-
 /** Read a variable number of bits from a buffer.
     In the ETSI TS 103 491 V1.2.1 specification, the pseudo code defaults
     the 'add' parameter to true.  Table 7-30 shows passing an explicit false,
@@ -92,6 +84,9 @@ static int CountBits(int32u Mask)
 */
 void File_DtsUhd::Get_VR(const uint8_t Table[], int32u& Value, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Element_Begin1(Name?Name:"?");
     static const uint8_t BitsUsed[8] = {1, 1, 1, 1, 2, 2, 3, 3};
     static const uint8_t IndexTable[8] = { 0, 0, 0, 0, 1, 1, 2, 3 };
@@ -188,20 +183,17 @@ void File_DtsUhd::ExtractObjectInfo(MDObject* Object)
         { 0x020000, 0x0C000000 },
         { 0x140000, 0x30000000 },
         { 0x080000, 0xC0000000 },
-        { 0 } // Terminator
+        { 0, 0 } // Terminator
     };
 
     for (int i = 0; ActivityMap[i].ActivityMask; i++)
         if (ActivityMap[i].ActivityMask & Object->ChActivityMask)
             FrameDescriptor.ChannelMask |= ActivityMap[i].ChannelMask;
 
-    FrameDescriptor.ChannelCount = CountBits(FrameDescriptor.ChannelMask);
     FrameDescriptor.RepType = Object->RepType;
 }
 
-/* Assemble information for MP4 Sample Entry box.  Sample Size is always
-   16 bits.  The coding name is the name of the SampleEntry sub-box and is
-   'dtsx' unless the version of the bitstream is > 2.
+/* Assemble the stream information.
    If DecoderProfile == 2, then MaxPayloadCode will be zero.
 */
 void File_DtsUhd::UpdateDescriptor()
@@ -223,11 +215,8 @@ void File_DtsUhd::UpdateDescriptor()
         }
     }
 
-    FrameDescriptor.BaseSampleFreqCode=SampleRate==48000;
-    FrameDescriptor.ChannelCount=CountBits(FrameDescriptor.ChannelMask);
     FrameDescriptor.DecoderProfileCode=StreamMajorVerNum-2;
-    FrameDescriptor.MaxPayloadCode=0+(StreamMajorVerNum>=2);
-    FrameDescriptor.NumPresCode=NumAudioPres-1;
+    FrameDescriptor.MaxPayloadCode=0+(StreamMajorVerNum>2);
     FrameDescriptor.SampleCount=(FrameDuration*SampleRate)/(ClockRateInHz*Fraction);
 }
 
@@ -265,7 +254,8 @@ int File_DtsUhd::ResolveAudPresParams()
         else
             Get_VR (Table, NumAudioPres,                        "NumAudioPres");
         NumAudioPres++;
-        memset(AudPresParam, 0, sizeof(AudPresParam[0])*NumAudioPres);
+        for (int32u AuPresInd=0; AuPresInd<NumAudioPres; AuPresInd++)
+            AudPresParam[AuPresInd]=UHDAudPresParam();
     }
 
     for (int32u AuPresInd=0; AuPresInd<NumAudioPres; AuPresInd++)
@@ -308,48 +298,14 @@ int File_DtsUhd::ResolveAudPresParams()
 }
 
 //---------------------------------------------------------------------------
-static const int16u CRC_CCIT_Table[256]=
-{
-    0x0000, 0x2110, 0x4220, 0x6330, 0x8440, 0xA550, 0xC660, 0xE770,
-    0x0881, 0x2991, 0x4AA1, 0x6BB1, 0x8CC1, 0xADD1, 0xCEE1, 0xEFF1,
-    0x3112, 0x1002, 0x7332, 0x5222, 0xB552, 0x9442, 0xF772, 0xD662,
-    0x3993, 0x1883, 0x7BB3, 0x5AA3, 0xBDD3, 0x9CC3, 0xFFF3, 0xDEE3,
-    0x6224, 0x4334, 0x2004, 0x0114, 0xE664, 0xC774, 0xA444, 0x8554,
-    0x6AA5, 0x4BB5, 0x2885, 0x0995, 0xEEE5, 0xCFF5, 0xACC5, 0x8DD5,
-    0x5336, 0x7226, 0x1116, 0x3006, 0xD776, 0xF666, 0x9556, 0xB446,
-    0x5BB7, 0x7AA7, 0x1997, 0x3887, 0xDFF7, 0xFEE7, 0x9DD7, 0xBCC7,
-    0xC448, 0xE558, 0x8668, 0xA778, 0x4008, 0x6118, 0x0228, 0x2338,
-    0xCCC9, 0xEDD9, 0x8EE9, 0xAFF9, 0x4889, 0x6999, 0x0AA9, 0x2BB9,
-    0xF55A, 0xD44A, 0xB77A, 0x966A, 0x711A, 0x500A, 0x333A, 0x122A,
-    0xFDDB, 0xDCCB, 0xBFFB, 0x9EEB, 0x799B, 0x588B, 0x3BBB, 0x1AAB,
-    0xA66C, 0x877C, 0xE44C, 0xC55C, 0x222C, 0x033C, 0x600C, 0x411C,
-    0xAEED, 0x8FFD, 0xECCD, 0xCDDD, 0x2AAD, 0x0BBD, 0x688D, 0x499D,
-    0x977E, 0xB66E, 0xD55E, 0xF44E, 0x133E, 0x322E, 0x511E, 0x700E,
-    0x9FFF, 0xBEEF, 0xDDDF, 0xFCCF, 0x1BBF, 0x3AAF, 0x599F, 0x788F,
-    0x8891, 0xA981, 0xCAB1, 0xEBA1, 0x0CD1, 0x2DC1, 0x4EF1, 0x6FE1,
-    0x8010, 0xA100, 0xC230, 0xE320, 0x0450, 0x2540, 0x4670, 0x6760,
-    0xB983, 0x9893, 0xFBA3, 0xDAB3, 0x3DC3, 0x1CD3, 0x7FE3, 0x5EF3,
-    0xB102, 0x9012, 0xF322, 0xD232, 0x3542, 0x1452, 0x7762, 0x5672,
-    0xEAB5, 0xCBA5, 0xA895, 0x8985, 0x6EF5, 0x4FE5, 0x2CD5, 0x0DC5,
-    0xE234, 0xC324, 0xA014, 0x8104, 0x6674, 0x4764, 0x2454, 0x0544,
-    0xDBA7, 0xFAB7, 0x9987, 0xB897, 0x5FE7, 0x7EF7, 0x1DC7, 0x3CD7,
-    0xD326, 0xF236, 0x9106, 0xB016, 0x5766, 0x7676, 0x1546, 0x3456,
-    0x4CD9, 0x6DC9, 0x0EF9, 0x2FE9, 0xC899, 0xE989, 0x8AB9, 0xABA9,
-    0x4458, 0x6548, 0x0678, 0x2768, 0xC018, 0xE108, 0x8238, 0xA328,
-    0x7DCB, 0x5CDB, 0x3FEB, 0x1EFB, 0xF98B, 0xD89B, 0xBBAB, 0x9ABB,
-    0x754A, 0x545A, 0x376A, 0x167A, 0xF10A, 0xD01A, 0xB32A, 0x923A,
-    0x2EFD, 0x0FED, 0x6CDD, 0x4DCD, 0xAABD, 0x8BAD, 0xE89D, 0xC98D,
-    0x267C, 0x076C, 0x645C, 0x454C, 0xA23C, 0x832C, 0xE01C, 0xC10C,
-    0x1FEF, 0x3EFF, 0x5DCF, 0x7CDF, 0x9BAF, 0xBABF, 0xD98F, 0xF89F,
-    0x176E, 0x367E, 0x554E, 0x745E, 0x932E, 0xB23E, 0xD10E, 0xF01E,
-};
+extern const int16u CRC_16_CCITT_Table[256];
 static int16u CheckCRC(const int8u* Buffer, int Size)
 {
     int16u C=0xFFFF;
     const uint8_t *End=Buffer+Size;
 
     while (Buffer<End)
-        C = (C>>8)^CRC_CCIT_Table[((int8u)C)^*Buffer++];
+        C = (C>>8)^CRC_16_CCITT_Table[((int8u)C)^*Buffer++];
 
     return C;
 }
@@ -433,10 +389,10 @@ int File_DtsUhd::NaviFindIndex(int DesiredIndex, int32u* ListIndex)
 {
     for (auto& Navi : Audio_Chunks)
     {
-        if (Navi.Index==DesiredIndex)
+        if (Navi.Index==(int32u)DesiredIndex)
         {
             Navi.Present=true;
-            *ListIndex=Navi.Index;
+            *ListIndex=(int32u)(&Navi-Audio_Chunks.data());
             return 0;
         }
     }
@@ -444,7 +400,7 @@ int File_DtsUhd::NaviFindIndex(int DesiredIndex, int32u* ListIndex)
     size_t Index=0;
     for (auto& Navi : Audio_Chunks)
     {
-        if (Navi.Present&&Navi.AudioChunkSize==0)
+        if (!Navi.Present&&Navi.AudioChunkSize==0)
             break;
         Index++;
     }
@@ -456,7 +412,7 @@ int File_DtsUhd::NaviFindIndex(int DesiredIndex, int32u* ListIndex)
     Navi.AudioChunkSize=0;
     Navi.Present=true;
     Navi.AudioChunkID=256;
-    Navi.Index=Index;
+    Navi.Index=DesiredIndex;
     *ListIndex=Index;
 
     return 0;
@@ -524,7 +480,10 @@ int File_DtsUhd::ExtractChunkNaviData()
             Get_SB (ACIDsPresentFlag,                           "ACIDsPresentFlag");
         if (ACIDsPresentFlag)
             Get_VR (Table2468, Audio_Chunks[AudioChunkIndex].AudioChunkID, "AudioChunkID");
-        Get_VR(TableAudioChunkSizes, Audio_Chunks[AudioChunkIndex].AudioChunkSize, "AudioChunkSize");
+        if (Audio_Chunks[AudioChunkIndex].AudioChunkID)
+            Get_VR(TableAudioChunkSizes, Audio_Chunks[AudioChunkIndex].AudioChunkSize, "AudioChunkSize");
+        else
+            Audio_Chunks[AudioChunkIndex].AudioChunkSize=0; //NULL chunk
         ChunkBytes+=Audio_Chunks[AudioChunkIndex].AudioChunkSize;
     }
 
@@ -532,6 +491,31 @@ int File_DtsUhd::ExtractChunkNaviData()
 
     Element_End0();
     return 0;
+}
+
+/* Table 6-26 */
+void File_DtsUhd::ExtractPBRSmoothParams()
+{
+    if (SyncFrameFlag)
+        Get_SB (VBRSmoothingBufferEnabled,                      "VBRSmoothingBufferEnabled");
+    if (!VBRSmoothingBufferEnabled)
+        return;
+
+    Element_Begin1("ExtractPBRSmoothParams");
+    int8u BitsforCumACPayload;
+    bool ACFirstXLLSyncPresent;
+    Get_S1 (2, BitsforCumACPayload,                             "BitsforCumACPayload");
+    BitsforCumACPayload=9+3*BitsforCumACPayload;
+    Param_Info2(BitsforCumACPayload, " bits");
+    Skip_S3(BitsforCumACPayload,                                "AudioChunksCumulSmoothPayload");
+    Get_SB (ACFirstXLLSyncPresent,                              "ACFirstXLLSyncPresent");
+    if (ACFirstXLLSyncPresent)
+    {
+        Skip_S1(2,                                              "VBRSmoothingBuffSzkB");
+        Skip_S1(8,                                              "InitACXLLDecDlyFrames");
+        Skip_S3(BitsforCumACPayload-2,                          "ACFirstXLLSyncOffsInDWORDS");
+    }
+    Element_End0();
 }
 
 
@@ -548,9 +532,10 @@ int File_DtsUhd::ExtractMDChunkObjIDList(MD01* MD01)
     {
         constexpr int8u Table[4] = {3, 4, 6, 8};
         Get_VR (Table, MD01->NumObjects,                        "NumObjects");
+        MD01->NumObjects++;
         if (MD01->NumObjects>sizeof(MD01->ObjectList)/sizeof(*MD01->ObjectList))
         {
-            Param_Error("NumObjects");
+            Param_Error("NumObjects", conformance::DtsUhd_NumObjects_MoreThanSupported);
             Element_End0();
             return 1;
         }
@@ -569,7 +554,7 @@ int File_DtsUhd::ExtractMDChunkObjIDList(MD01* MD01)
 
 
 /* Table 7-9 */
-void File_DtsUhd::ExtractLTLMParamSet(MD01* MD01, bool NominalLD_DescriptionFlag)
+void File_DtsUhd::ExtractLTLMParamSet(MD01* /*MD01*/, bool NominalLD_DescriptionFlag)
 {
     Element_Begin1("ExtractLTLMParamSet");
     Get_S1 (6, LongTermLoudnessIndex,                           "LongTermLoudnessMeasureIndex"); /* rLoudness */
@@ -578,7 +563,7 @@ void File_DtsUhd::ExtractLTLMParamSet(MD01* MD01, bool NominalLD_DescriptionFlag
     if (!NominalLD_DescriptionFlag)
         Skip_S1(5,                                              "AssociatedAssetType");
 
-    Skip_S1(NominalLD_DescriptionFlag?2:4,                      "BitWidth");
+    Skip_S1(NominalLD_DescriptionFlag?2:4,                      "LoudnessMsrmType");
     Element_End0();
 }
 
@@ -607,11 +592,16 @@ int File_DtsUhd::ParseStaticMDParams(MD01* MD01, bool OnlyFirst)
         Param_Info2(NumLongTermLoudnessMsrmSets, " sets");
     }
 
+    int8u FirstLongTermLoudnessIndex=0;
     for (int i=0; i<NumLongTermLoudnessMsrmSets; i++)
+    {
         ExtractLTLMParamSet(MD01, NominalLD_DescriptionFlag);
-
-    if (OnlyFirst)
-        return 0;
+        if (OnlyFirst)
+            return 0; //Only the first set is sure to be in the first packet (clause 7.7.2, Table 7-8)
+        if (!i)
+            FirstLongTermLoudnessIndex=LongTermLoudnessIndex;
+    }
+    LongTermLoudnessIndex=FirstLongTermLoudnessIndex; //The first set is the one of the complete presentation (clause 7.7.2)
 
     if (!NominalLD_DescriptionFlag)
         Skip_SB(                                                "IsLTLoudnMsrsmOffLine");
@@ -671,16 +661,9 @@ int File_DtsUhd::ExtractMultiFrameDistribStaticMD(MD01* MD01)
             MD01->StaticMDPacketByteSize+=3;
         }
 
-        if (MD01->NumStaticMDPackets*MD01->StaticMDPacketByteSize>0x10000) //Arbitrary limit of 64 KiB, real streams use only few bytes
-        {
-            MD01->NumStaticMDPackets=0;
-            MD01->StaticMDPacketByteSize=0;
-            MD01->Buffer.clear();
-            Trusted_IsNot("Static metadata too big");
-            Element_End0();
-            return 1;
-        }
-        MD01->Buffer.resize(MD01->NumStaticMDPackets*MD01->StaticMDPacketByteSize);
+        //Up to 4673 packets of 2722 bytes are valid but real streams use only few bytes: above 64 KiB, only the first packet is kept, it has the loudness of the complete presentation (clause 7.7.2)
+        auto StaticMDSize=(size_t)MD01->NumStaticMDPackets*MD01->StaticMDPacketByteSize;
+        MD01->Buffer.resize(StaticMDSize<=0x10000?StaticMDSize:MD01->StaticMDPacketByteSize);
         if (MD01->NumStaticMDPackets>1)
             Get_SB (MD01->StaticMetadataUpdtFlag,               "StaticMetadataUpdtFlag");
         else
@@ -689,14 +672,26 @@ int File_DtsUhd::ExtractMultiFrameDistribStaticMD(MD01* MD01)
 
     if (MD01->PacketsAcquired<MD01->NumStaticMDPackets)
     {
+        if (Data_BS_Remain()<(size_t)MD01->StaticMDPacketByteSize*8)
+        {
+            Trusted_IsNot("Static metadata packet is bigger than the frame");
+            Element_End0();
+            return 1;
+        }
         int n=MD01->PacketsAcquired*MD01->StaticMDPacketByteSize;
-        for (int32u i = 0; i < MD01->StaticMDPacketByteSize; i++)
-            Get_S1 (8/*i==1?6:8*/, MD01->Buffer[n+i],                       ("MetadataPacketPayload[" + std::to_string(n+i) + "]").c_str()); //TEMP, only with p2.mp4
+        auto IsFullyBuffered=MD01->Buffer.size()==(size_t)MD01->NumStaticMDPackets*MD01->StaticMDPacketByteSize;
+        if (!IsFullyBuffered && MD01->PacketsAcquired)
+            Skip_BS(MD01->StaticMDPacketByteSize*8,             "MetadataPacketPayload");
+        else
+        {
+            for (int32u i = 0; i < MD01->StaticMDPacketByteSize; i++)
+                Get_S1 (8/*i==1?6:8*/, MD01->Buffer[n+i],                   ("MetadataPacketPayload[" + std::to_string(n+i) + "]").c_str()); //TEMP, only with p2.mp4
+        }
         //MD01->Buffer[1]<<=2; //TEMP, only with p2.mp4
         //MD01->Buffer.resize(3); //TEMP, only with p2.mp4
         MD01->PacketsAcquired++;
 
-        if (MD01->PacketsAcquired==MD01->NumStaticMDPackets || MD01->PacketsAcquired==1)
+        if ((MD01->PacketsAcquired==MD01->NumStaticMDPackets && IsFullyBuffered) || MD01->PacketsAcquired==1)
         {
             if (MD01->StaticMetadataUpdtFlag||!MD01->StaticMDParamsExtracted)
             {
@@ -705,7 +700,7 @@ int File_DtsUhd::ExtractMultiFrameDistribStaticMD(MD01* MD01)
                 size_t Save_Buffer_Size=0;
                 int64u Save_Element_Offset=0;
                 int64u Save_Element_Size=0;
-                BitStream_Fast Save_BS;
+                BitStream_Fast_Mixed Save_BS;
                 #if MEDIAINFO_TRACE
                     size_t Save_BS_Size=0;
                 #endif
@@ -734,7 +729,7 @@ int File_DtsUhd::ExtractMultiFrameDistribStaticMD(MD01* MD01)
                 {
                     //Back to normal buffer
                     if (Data_BS_Remain())
-                        Skip_BS(Data_BS_Remain(),               "Padding");
+                        Skip_BS(Data_BS_Remain(),               MD01->PacketsAcquired==MD01->NumStaticMDPackets?"Padding":"(Not parsed with the first packet)");
                     BS_End();
                     Buffer=Save_Buffer;
                     Buffer_Offset=Save_Buffer_Offset;
@@ -761,30 +756,38 @@ int File_DtsUhd::ExtractMultiFrameDistribStaticMD(MD01* MD01)
 }
 
 /* Return 1 if suitable, 0 if not.  Table 7-18.  OBJGROUPIDSTART=224 Sec 7.8.7 p75 */
-bool File_DtsUhd::CheckIfMDIsSuitableforImplObjRenderer(MD01* MD01, int ObjectId)
+bool File_DtsUhd::CheckIfMDIsSuitableforImplObjRenderer(MD01* /*MD01*/, int ObjectId)
 {
     if (ObjectId>=224)
         return true;
     Element_Begin1("CheckIfMDIsSuitableforImplObjRenderer");
     bool MDUsedByAllRenderersFlag;
     Get_SB (MDUsedByAllRenderersFlag,                           "MDUsedByAllRenderersFlag");
+    if (MDUsedByAllRenderersFlag)
+    {
+        Element_End0();
+        return true;
+    }
+
+    int32u NumBits2Skip;
+    constexpr int8u Table[4] = {8, 10, 12, 14};
+    bool RequiredRendererType;
+    Get_SB (RequiredRendererType,                               "RequiredRendererType"); Param_Info1(RequiredRendererType?"Extended":"Basic");
+    Get_VR (Table, NumBits2Skip,                                "NumBits2Skip");
+    if (!RequiredRendererType) //Metadata for the basic renderer
     {
         Element_End0();
         return true;
     }
 
     /*  Reject the render and skip the render data. */
-    int32u NumBits2Skip;
-    constexpr int8u Table[4] = {8, 10, 12, 14};
-    Skip_SB(                                                    "RequiredRendererType");
-    Get_VR (Table, NumBits2Skip,                                "NumBits2Skip");
     Skip_BS (1+NumBits2Skip,                                    "data");
     Element_End0();
     return false;
 }
 
 /* Table 7-26 */
-void File_DtsUhd::ExtractChMaskParams(MD01* MD01, MDObject* Object)
+void File_DtsUhd::ExtractChMaskParams(MD01* /*MD01*/, MDObject* Object)
 {
     Element_Begin1("ExtractChMaskParams");
     constexpr int32u MaskTable[14] = /* Table 7-27 */
@@ -882,24 +885,27 @@ int File_DtsUhd::ParseMD01(MD01 *MD01, int AuPresInd)
 {
     if (AudPresParam[AuPresInd].Selectable)
     {
-        Element_Begin1("ExtractPresScalingParams");
-        for (int i = 0; i<4; i++)  /* Table 7-5.  Scaling data. */
+        if (SyncFrameFlag)
         {
-            bool OutScalePresent;
-            Get_SB (OutScalePresent,                            "OutScalePresent");
-            if (OutScalePresent)
-                Skip_S1(5,                                      "OutScale");
+            Element_Begin1("ExtractPresScalingParams");
+            for (int i = 0; i<4; i++)  /* Table 7-5.  Scaling data. */
+            {
+                bool OutScalePresent;
+                Get_SB (OutScalePresent,                        "OutScalePresent");
+                if (OutScalePresent)
+                    Skip_S1(5,                                  "OutScale");
+            }
+            Element_End0();
+            Get_SB (MD01->MFDistrStaticMDPresent,               "MFDistrStaticMDPresent");
         }
-        Element_End0();
-        bool MFDistrStaticMDPresent;
-        Get_SB (MFDistrStaticMDPresent,                         "MFDistrStaticMDPresent");
-        if (MFDistrStaticMDPresent && ExtractMultiFrameDistribStaticMD(MD01))
+        if (MD01->MFDistrStaticMDPresent && ExtractMultiFrameDistribStaticMD(MD01))
             return 1;
     }
+    else
+        MD01->MFDistrStaticMDPresent=false;
 
     /* Table 7-16: Object metadata. */
-    memset(MD01->Object, 0, sizeof(MD01->Object));
-    if (!FullChannelBasedMixFlag)
+    if (SyncFrameFlag && !FullChannelBasedMixFlag)
     {
         bool MixStudioParamsPresent;
         Get_SB (MixStudioParamsPresent,                     "MixStudioParamsPresent");
@@ -935,11 +941,15 @@ int File_DtsUhd::ParseMD01(MD01 *MD01, int AuPresInd)
 int File_DtsUhd::UnpackMDFrame()
 {
     Element_Begin1("UnpackMDFrame");
+    if (SyncFrameFlag) //Table 7-16: the object list is reset only in sync frames
+        for (auto& MD01 : MD01List)
+            for (auto& Object : MD01.Object)
+                Object=MDObject();
     for (auto& MDChunk : MD_Chunks)
     {
         if (!MDChunk.MDChunkSize)
             continue;
-        if (MDChunk.MDChunkCRCFlag && CheckCRC(Buffer+Buffer_Offset, MDChunk.MDChunkSize))
+        if (MDChunk.MDChunkCRCFlag && (Element_Offset+MDChunk.MDChunkSize>Element_Size || CheckCRC(Buffer+Buffer_Offset+(size_t)Element_Offset, MDChunk.MDChunkSize)))
         {
             Element_End0();
             return 1;
@@ -994,12 +1004,12 @@ void File_DtsUhd::UnpackMDFrame_1(int8u MDChunkID)
     BS_End();
 }
 
-/** Parse a single DTS:X Profile 2 frame.
+/** Parse the FTOC of a single DTS:X Profile 2 frame and compute the frame size.
     The frame must start at the first byte of the data buffer, and enough
     of the frame must be present to decode the majority of the FTOC.
     From Table 6-11 p52.  A sync frame must be provided.
 */
-int File_DtsUhd::Frame()
+int File_DtsUhd::FTOC()
 {
     int32u SyncWord;
     Get_B4 (SyncWord,                                           "SyncWord");
@@ -1009,7 +1019,7 @@ int File_DtsUhd::Frame()
     static constexpr int8u Table[4]={5, 8, 10, 12};
     Get_VR (Table, FTOCPayloadinBytes,                          "FTOCPayloadinBytes");
     FTOCPayloadinBytes++;
-    if (FTOCPayloadinBytes<=4 || FTOCPayloadinBytes>=FrameSize)
+    if (FTOCPayloadinBytes<=4 || FTOCPayloadinBytes>FrameSize)
     {
         BS_End();
         return DTSUHD_INCOMPLETE;  //Data buffer does not contain entire FTOC
@@ -1029,24 +1039,41 @@ int File_DtsUhd::Frame()
         BS_End();
         return DTSUHD_INVALID_FRAME;
     }
-    size_t Remain8=Data_BS_Remain()%8;
-    if (Remain8)
-        Skip_S1(Remain8,                                        "Padding");
-    BS_End();
-    if (SyncFrameFlag || !FullChannelBasedMixFlag)
-        Skip_B2(                                                "CRC16");
-    if (Element_Offset!=FTOCPayloadinBytes)
+    size_t CRC_Size=(SyncFrameFlag || !FullChannelBasedMixFlag)?2:0;
+    int64u BitPos_CRC=((int64u)FTOCPayloadinBytes-CRC_Size)*8;
+    if (Element_Size*8-Data_BS_Remain()<BitPos_CRC)
+        ExtractPBRSmoothParams();
+    else if (SyncFrameFlag)
+        VBRSmoothingBufferEnabled=false; //Some streams have no room before the CRC for the smoothing flag, then not present
+
+    //Reserved fields and byte alignment (Table 6-27), up to the CRC
+    int64u BitPos=Element_Size*8-Data_BS_Remain();
+    if (BitPos>BitPos_CRC)
+    {
+        BS_End();
         return DTSUHD_INVALID_FRAME;
+    }
+    if (BitPos<BitPos_CRC)
+        Skip_BS((size_t)(BitPos_CRC-BitPos),                    "Reserved/Padding");
+    BS_End();
+    if (CRC_Size)
+        Skip_B2(                                                "CRC16");
 
     //At this point in the parsing, we can calculate the size of the frame.
     if (FrameSize<FTOCPayloadinBytes+ChunkBytes)
         return DTSUHD_INCOMPLETE;
     FrameSize=FTOCPayloadinBytes+ChunkBytes;
 
-    //Skip PBRSmoothParams (Table 6-26) and align to the chunks immediatelyfollowing the FTOC CRC.
-    if (Element_Offset<FTOCPayloadinBytes)
-        Skip_XX(FTOCPayloadinBytes-Element_Offset,              "PBRSmoothParams");
-    if (UnpackMDFrame())
+    return DTSUHD_OK;
+}
+
+/** Parse a single DTS:X Profile 2 frame. */
+int File_DtsUhd::Frame()
+{
+    auto Result=FTOC();
+    if (Result!=DTSUHD_OK)
+        return Result;
+    if (UnpackMDFrame() || !Element_IsOK())
         return DTSUHD_INVALID_FRAME;
     UpdateDescriptor();
 
@@ -1060,7 +1087,7 @@ const char* RepresentationTypeTable[8]=
     "Matrix 2D Channel Mask Based Representation",
     "Matrix 3D Channel Mask Based Representation",
     "Binaurally Processed Audio Representation",
-    "Ambisonic Representation Representation",
+    "Ambisonic Representation",
     "Audio Tracks with Mixing Matrix Representation",
     "3D Object with One 3D Source Per Waveform Representation",
     "Mono 3D Object with Multiple 3D Sources Per Waveform Representation",
@@ -1074,7 +1101,7 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
     // ETSI TS 103 491 V1.2.1 Table C-4: Speaker Labels for ChannelMask
     if (ChannelMask)
     {
-        if (ChannelMask & 0x00000003)
+        if (ChannelMask & 0x00001803)
         {
             Info.ChannelPositionsText+=", Front:";
             if (ChannelMask & 0x00000002)
@@ -1083,12 +1110,16 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
                 Info.ChannelPositionsText+=" L";
                 Info.CountFront++;
             }
+            if (ChannelMask & 0x00000800)
+                Info.ChannelPositionsText+=" Lc"; //Channel layout and count with the other Lc/Rc code
             if (ChannelMask & 0x00000001)
             {
                 Info.ChannelLayoutText+=" C";
                 Info.ChannelPositionsText+=" C";
                 Info.CountFront++;
             }
+            if (ChannelMask & 0x00001000)
+                Info.ChannelPositionsText+=" Rc";
             if (ChannelMask & 0x00000004)
             {
                 Info.ChannelLayoutText+=" R";
@@ -1133,7 +1164,7 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
 
         if (ChannelMask & 0x000001C0)
         {
-            Info.ChannelPositionsText+=", Rear:";
+            Info.ChannelPositionsText+=", Back:";
             if (ChannelMask & 0x00000080)
             {
                 Info.ChannelLayoutText+=" Lsr";
@@ -1177,7 +1208,7 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
             }
         }
 
-        if (ChannelMask & 0x0000E000)
+        if (ChannelMask & 0x3000E000)
         {
             Info.ChannelPositionsText+=", High:";
             if (ChannelMask & 0x00002000)
@@ -1198,6 +1229,10 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
                 Info.ChannelPositionsText+=" R";
                 Info.CountHeights++;
             }
+            if (ChannelMask & 0x10000000)
+                Info.ChannelPositionsText+=" L"; //Ltf, channel layout and count with the other Ltf/Rtf code
+            if (ChannelMask & 0x20000000)
+                Info.ChannelPositionsText+=" R"; //Rtf
         }
 
         if (ChannelMask & 0x00060000)
@@ -1207,31 +1242,25 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
             {
                 Info.ChannelLayoutText+=" Lw";
                 Info.ChannelPositionsText+=" L";
-                Info.CountFront++;
+                Info.CountSide++; //Between front and side
             }
             if (ChannelMask & 0x00040000)
             {
                 Info.ChannelLayoutText+=" Rw";
                 Info.ChannelPositionsText+=" R";
-                Info.CountFront++;
+                Info.CountSide++;
             }
         }
 
-        if (ChannelMask & 0x30000000)
+        if (ChannelMask & 0x10000000)
         {
-            Info.ChannelPositionsText+=", TopFront:";
-            if (ChannelMask & 0x10000000)
-            {
-                Info.ChannelLayoutText+=" Ltf";
-                Info.ChannelPositionsText+=" L";
-                Info.CountHeights++;
-            }
-            if (ChannelMask & 0x20000000)
-            {
-                Info.ChannelLayoutText+=" Rtf";
-                Info.ChannelPositionsText+=" R";
-                Info.CountHeights++;
-            }
+            Info.ChannelLayoutText+=" Ltf"; //In the high channel positions
+            Info.CountHeights++;
+        }
+        if (ChannelMask & 0x20000000)
+        {
+            Info.ChannelLayoutText+=" Rtf";
+            Info.CountHeights++;
         }
 
         if (ChannelMask & 0x00080000)
@@ -1241,43 +1270,31 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
             Info.CountHeights++;
         }
 
-        if (ChannelMask & 0x00001800)
+        if (ChannelMask & 0x00000800)
         {
-            Info.ChannelPositionsText+=", Center:";
-            if (ChannelMask & 0x00000800)
-            {
-                Info.ChannelLayoutText+=" Lc";
-                Info.ChannelPositionsText+=" L";
-                Info.CountFront++;
-            }
-            if (ChannelMask & 0x00001000)
-            {
-                Info.ChannelLayoutText+=" Rc";
-                Info.ChannelPositionsText+=" R";
-                Info.CountFront++;
-            }
+            Info.ChannelLayoutText+=" Lc"; //In the front channel positions
+            Info.CountFront++;
+        }
+        if (ChannelMask & 0x00001000)
+        {
+            Info.ChannelLayoutText+=" Rc";
+            Info.CountFront++;
         }
 
-        if (ChannelMask & 0xC0000000)
+        if (ChannelMask & 0x40000000)
         {
-            Info.ChannelPositionsText+=", TopRear:";
-            if (ChannelMask & 0x40000000)
-            {
-                Info.ChannelLayoutText+=" Ltr";
-                Info.ChannelPositionsText+=" L";
-                Info.CountHeights++;
-            }
-            if (ChannelMask & 0x80000000)
-            {
-                Info.ChannelLayoutText+=" Rtr";
-                Info.ChannelPositionsText+=" R";
-                Info.CountHeights++;
-            }
+            Info.ChannelLayoutText+=" Ltr"; //In the high rear channel positions
+            Info.CountHeights++;
+        }
+        if (ChannelMask & 0x80000000)
+        {
+            Info.ChannelLayoutText+=" Rtr";
+            Info.CountHeights++;
         }
 
         if (ChannelMask & 0x00300000)
         {
-            Info.ChannelPositionsText+=", HighSide:";
+            Info.ChannelPositionsText+=", HiSide:";
             if (ChannelMask & 0x00100000)
             {
                 Info.ChannelLayoutText+=" Lhs";
@@ -1292,9 +1309,9 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
             }
         }
 
-        if (ChannelMask & 0x01C00000)
+        if (ChannelMask & 0xC1C00000)
         {
-            Info.ChannelPositionsText+=", HighRear:";
+            Info.ChannelPositionsText+=", HiRear:";
             if (ChannelMask & 0x00800000)
             {
                 Info.ChannelLayoutText+=" Lhr";
@@ -1313,6 +1330,10 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
                 Info.ChannelPositionsText+=" R";
                 Info.CountHeights++;
             }
+            if (ChannelMask & 0x40000000)
+                Info.ChannelPositionsText+=" L"; //Ltr, channel layout and count with the other Ltr/Rtr code
+            if (ChannelMask & 0x80000000)
+                Info.ChannelPositionsText+=" R"; //Rtr
         }
 
         if (ChannelMask & 0x00000020)
@@ -1330,9 +1351,10 @@ struct DTSUHD_ChannelMaskInfo DTSUHD_DecodeChannelMask(int32u ChannelMask)
         Info.ChannelPositionsText.erase(0, 2);
         Info.ChannelPositions2Text = std::to_string(Info.CountFront) + "/" +
                 std::to_string(Info.CountSide) + "/" +
-                std::to_string(Info.CountRear) + "." +
-                std::to_string(Info.CountLFE);
-        if (Info.CountHeights)
+                std::to_string(Info.CountRear);
+        if (Info.CountLFE || Info.CountHeights || Info.CountLows)
+            Info.ChannelPositions2Text+="." + std::to_string(Info.CountLFE);
+        if (Info.CountHeights || Info.CountLows)
             Info.ChannelPositions2Text+="." + std::to_string(Info.CountHeights);
         if (Info.CountLows)
             Info.ChannelPositions2Text+="." + std::to_string(Info.CountLows);
@@ -1390,6 +1412,7 @@ File_DtsUhd::File_DtsUhd()
         Trace_Layers_Update(8); //Stream
     #endif //MEDIAINFO_TRACE
     IsType1CertifiedContent=false;
+    VBRSmoothingBufferEnabled=false;
     LongTermLoudnessIndex=(int8u)-1;
     MustSynchronize=true;
     Buffer_TotalBytes_FirstSynched_Max=64*1024;
@@ -1402,10 +1425,10 @@ void File_DtsUhd::Streams_Fill()
 {
     DTSUHD_ChannelMaskInfo ChannelMaskInfo = DTSUHD_DecodeChannelMask(FrameDescriptor.ChannelMask);
     float32 BitRate_Max=0;
-    if (FrameDuration && Retrieve_Const(Stream_Audio, 0, Audio_BitRate_Maximum).empty()) // Only if not provided by header
+    if (FrameDuration && Retrieve_IsEmpty(Stream_Audio, 0, Audio_BitRate_Maximum)) // Only if not provided by header
     {
         int32u MaxPayload=2048<<FrameDescriptor.MaxPayloadCode;
-        BitRate_Max = 8.0f * MaxPayload * SampleRate / FrameDuration;
+        BitRate_Max = 8.0f * MaxPayload * ClockRateInHz / FrameDuration; //FrameDuration is in periods of the clock rate
     }
     std::string AudioCodec="dtsx", CommercialString="DTS:X P2";
     AudioCodec.back()+=FrameDescriptor.DecoderProfileCode > 0;
@@ -1469,7 +1492,7 @@ bool File_DtsUhd::Synched_Test()
         return false; //Need more data
     if (!Synched)
     {
-        if (Stream_Offset_Max!=-1 && File_Offset+Buffer_Offset==Stream_Offset_Max && File_Size!=-1)
+        if (Stream_Offset_Max!=(int64u)-1 && File_Offset+Buffer_Offset==Stream_Offset_Max && File_Size!=(int64u)-1)
             Synched=true; // It is the file footer
         return true;
     }
@@ -1487,6 +1510,32 @@ void File_DtsUhd::Read_Buffer_Unsynched()
 //---------------------------------------------------------------------------
 void File_DtsUhd::Header_Parse()
 {
+    if (!IsSub)
+    {
+        //Frame size from the FTOC (Table 6-11), the sync word found by the synchronization may be inside the chunks
+        //The FTOC is parsed again with the frame
+        #if MEDIAINFO_TRACE
+            auto Trace_Activated_Sav=Trace_Activated;
+            Trace_Activated=false;
+        #endif
+        auto FrameSize_Sav=FrameSize;
+        FrameSize=(int32u)Element_Size;
+        auto Result=FTOC();
+        #if MEDIAINFO_TRACE
+            Trace_Activated=Trace_Activated_Sav;
+        #endif
+        Element_Offset=0;
+        if (Result!=DTSUHD_OK)
+        {
+            FrameSize=FrameSize_Sav;
+            if (Result==DTSUHD_INCOMPLETE && File_Offset+Buffer_Size<File_Size)
+            {
+                Element_WaitForMoreData();
+                return;
+            }
+        }
+    }
+
     Header_Fill_Size(FrameSize);
 }
 
@@ -1512,7 +1561,7 @@ void File_DtsUhd::Data_Parse()
             //No more need data
             if (!IsSub && Config->ParseSpeed<1.0)
             {
-                if (Stream_Offset_Max!=-1)
+                if (Stream_Offset_Max!=(int64u)-1)
                     GoTo(Stream_Offset_Max);
                 else
                     Finish("DTS");

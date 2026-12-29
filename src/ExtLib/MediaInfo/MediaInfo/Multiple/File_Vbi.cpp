@@ -83,7 +83,7 @@ void File_Vbi::Streams_Finish()
             for (size_t StreamPos = Start[StreamKind]; StreamPos < End; StreamPos++) {
                 auto ID = Stream.first >= 313 ? (Stream.first - 313) : Stream.first >= 263 ? (Stream.first - 263) : Stream.first;
                 auto ID_String = Ztring::ToZtring(ID);
-                const auto& SubID = Retrieve_Const((stream_t)StreamKind, StreamPos, General_ID);
+                const auto& SubID = Retrieve((stream_t)StreamKind, StreamPos, General_ID);
                 if (!SubID.empty()) {
                     ID_String += __T('-');
                     ID_String += SubID;
@@ -91,16 +91,19 @@ void File_Vbi::Streams_Finish()
                 Fill((stream_t)StreamKind, StreamPos, General_ID, ID_String, true);
                 if (Stream.second.Type) {
                     Fill((stream_t)StreamKind, StreamPos, "MuxingMode", "VBI");
-                    if (Stream.first < 263 && Stream.second.Type == VbiType_Vitc) {
+                    if (Stream.second.Type == VbiType_Vitc) {
+                        Fill(Stream_Other, StreamPos, Other_Type, "Time code");
                         Fill(Stream_Other, StreamPos, Other_Format, "SMPTE TC"); // TODO: in timecode parser directly
                         Fill(Stream_Other, StreamPos, Other_BitRate_Mode, "CBR"); // TODO: in timecode parser directly
+                    }
+                    if (Stream.first < 263 && Stream.second.Type == VbiType_Vitc) {
                         auto Field2 = Streams.find(ID + 263); // NTSC
                         if (Field2 == Streams.end() || Field2->second.Type != Stream.second.Type) {
                             Field2 = Streams.find(ID + 313); //PAL
                         }
                         if (Field2 != Streams.end() && Field2->second.Type == Stream.second.Type) {
-                            const auto& TimeCode_FirstFrame1 = Stream.second.Parser->Retrieve_Const(Stream_Other, 0, Other_TimeCode_FirstFrame);
-                            const auto& TimeCode_FirstFrame2 = Field2->second.Parser->Retrieve_Const(Stream_Other, 0, Other_TimeCode_FirstFrame);
+                            const auto& TimeCode_FirstFrame1 = Stream.second.Parser->Retrieve(Stream_Other, 0, Other_TimeCode_FirstFrame);
+                            const auto& TimeCode_FirstFrame2 = Field2->second.Parser->Retrieve(Stream_Other, 0, Other_TimeCode_FirstFrame);
                             if (TimeCode_FirstFrame2 != TimeCode_FirstFrame1) {
                                 Fill(Stream_Other, StreamPos, Other_TimeCode_FirstFrame, TimeCode_FirstFrame2);
                             }
@@ -113,8 +116,8 @@ void File_Vbi::Streams_Finish()
                             Field2 = Streams.find(ID + 313); //PAL
                         }
                         if (Field2 != Streams.end() && Field2->second.Type == Stream.second.Type) {
-                            const auto& ID_FirstFrame1 = Stream.second.Parser->Retrieve_Const(StreamKind_Last, 0, General_ID);
-                            const auto& ID_FirstFrame2 = Field2->second.Parser->Retrieve_Const(StreamKind_Last, 0, General_ID);
+                            const auto& ID_FirstFrame1 = Stream.second.Parser->Retrieve(StreamKind_Last, 0, General_ID);
+                            const auto& ID_FirstFrame2 = Field2->second.Parser->Retrieve(StreamKind_Last, 0, General_ID);
                             if (ID_FirstFrame1 == ID_FirstFrame2) {
                                 Streams_ToErase.insert(Field2->first);
                             }
@@ -333,6 +336,7 @@ void File_Vbi::Line21()
     }
 
     // Parse the characters
+    #if defined(MEDIAINFO_EIA608_YES)
     int8u CC_Buffer[2];
     CC_Buffer[0] = ReverseBits(Pair >> 8);
     CC_Buffer[1] = ReverseBits(Pair & 0xFF);
@@ -344,6 +348,7 @@ void File_Vbi::Line21()
         Open_Buffer_Init(Stream.Parser);
     }
     Open_Buffer_Continue(Stream.Parser, CC_Buffer, 2);
+    #endif //defined(MEDIAINFO_EIA608_YES)
     Element_Offset = Element_Size;
 }
 
@@ -452,6 +457,7 @@ void File_Vbi::Vitc()
     }
 
     // Parse the characters
+    #if defined(MEDIAINFO_TIMECODE_YES)
     int8u TimeCode_UserBits_Buffer[8];
     for (int i = 0; i < 8; i++) {
         TimeCode_UserBits_Buffer[i] = ReverseBits((TimeCode_UserBits >> (8 * i)) & 0xFF);
@@ -466,6 +472,7 @@ void File_Vbi::Vitc()
         Open_Buffer_Init(Stream.Parser);
     }
     Open_Buffer_Continue(Stream.Parser, TimeCode_UserBits_Buffer, 8);
+    #endif //defined(MEDIAINFO_TIMECODE_YES)
     Element_Offset = Element_Size;
 }
 
@@ -600,6 +607,7 @@ void File_Vbi::Teletext()
     }
 
     // Parse the characters
+    #if defined(MEDIAINFO_TELETEXT_YES)
     if (!Stream.Parser)
     {
         Stream.Parser = new File_Teletext;
@@ -607,6 +615,7 @@ void File_Vbi::Teletext()
         Open_Buffer_Init(Stream.Parser);
     }
     Open_Buffer_Continue(Stream.Parser, Teletext_Buffer, 45);
+    #endif //defined(MEDIAINFO_TELETEXT_YES)
     Element_Offset = Element_Size;
 }
 

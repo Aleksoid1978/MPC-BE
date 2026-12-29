@@ -17,7 +17,7 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#if defined(MEDIAINFO_EXIF_YES)
+#if defined(MEDIAINFO_EXIF_YES) || defined(MEDIAINFO_TIFF_YES)
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
@@ -39,6 +39,7 @@
     #include "MediaInfo/Tag/File_Iim.h"
 #endif
 #include <cmath>
+#include <cstdlib>
 #include <memory>
 //---------------------------------------------------------------------------
 
@@ -78,6 +79,7 @@ namespace Exif_Type {
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Exif_Type_Name(int16u Type)
 {
     switch (Type)
@@ -99,9 +101,10 @@ static const char* Exif_Type_Name(int16u Type)
     default                     : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
-static const int8u Exif_Type_Size(int16u Type)
+static int8u Exif_Type_Size(int16u Type)
 {
     switch (Type)
     {
@@ -1183,6 +1186,7 @@ static string Exif_Tag_Description(int8u NameSpace, int16u Tag_ID)
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 namespace Exif_IFD0_Orientation {
     const int16u Horizontal                   = 1;
     const int16u MirrorHorizontal             = 2;
@@ -1193,8 +1197,10 @@ namespace Exif_IFD0_Orientation {
     const int16u MirrorHorizontalRotate90CW   = 7;
     const int16u Rotate270CW                  = 8;
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Exif_IFD0_Orientation_Name(int16u orientation)
 {
     switch (orientation)
@@ -1210,24 +1216,10 @@ static const char* Exif_IFD0_Orientation_Name(int16u orientation)
     default: return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
-// Clockwise rotation, then left-right mirror, like HEIF irot and imir
-static const struct {
-    int16u Rotation;
-    bool   Mirror;
-} Exif_IFD0_Orientation_Transform[] = {
-    {   0, false },
-    {   0, true  },
-    { 180, false },
-    { 180, true  },
-    {  90, true  },
-    {  90, false },
-    { 270, true  },
-    { 270, false },
-};
-
-//---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Exif_ExifIFD_Tag_LightSource_Name(int16u value) {
     switch (value) {
     case 0: return "Unknown";
@@ -1255,6 +1247,7 @@ static const char* Exif_ExifIFD_Tag_LightSource_Name(int16u value) {
     default: return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static string Exif_IFDExif_Flash_Name(int8u value) {
@@ -1283,6 +1276,7 @@ static string Exif_IFDExif_Flash_Name(int8u value) {
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Exif_IFDExif_ColorSpace_Name(int16u value)
 {
     switch (value)
@@ -1295,6 +1289,7 @@ static const char* Exif_IFDExif_ColorSpace_Name(int16u value)
     default: return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Exif_IFDExif_ExposureProgram_Name(int16u value)
@@ -1325,6 +1320,7 @@ static const char* Exif_IFDExif_WhiteBalance_Name(int16u value)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Exif_IFDExif_CompositeImage_Name(int16u value)
 {
     switch (value) {
@@ -1359,6 +1355,7 @@ static const char* Exif_IFDMakernoteApple_ImageCaptureType_Name(int32s value)
     default: return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Exif_IFDMakernoteApple_CameraType_Name(int32s value)
@@ -1372,6 +1369,7 @@ static const char* Exif_IFDMakernoteApple_CameraType_Name(int32s value)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Exif_IFDMakernoteNikon_CropHiSpeed_Name(int16u value) {
     switch (value) {
     case 0: return "Off";
@@ -1402,6 +1400,7 @@ static const char* Exif_IFDMakernoteNikon_ColorSpace_Name(int16u value) {
     default: return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Exif_IFDMakernoteNikon_ColorSpace_ColourPrimaries(int16u value) {
@@ -1481,6 +1480,7 @@ static const char* Exif_IFDMakernoteSony_WhiteBalance_Name(int32u value) {
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static string Mpf_ImageAttribute_Desc(int32u value)
 {
     string desc;
@@ -1504,6 +1504,7 @@ static string Mpf_ImageAttribute_Desc(int32u value)
     }
     return desc;
 }
+#endif //MEDIAINFO_TRACE
 
 std::string mp_entry::Type() const
 {
@@ -1528,7 +1529,6 @@ std::string mp_entry::Type() const
 void File_Exif::Streams_Finish()
 {
     const auto Infos_Image_It = Infos.find(Kind_IFD0);
-    const auto Infos_Thumbnail_It = Infos.find(Kind_IFD1);
     const auto Infos_Exif_It = Infos.find(Kind_Exif);
     const auto Infos_GPS_It = Infos.find(Kind_GPS);
     const auto Infos_Interop_It = Infos.find(Kind_Interop);
@@ -1546,7 +1546,7 @@ void File_Exif::Streams_Finish()
             }
         }
         else if (ParameterC) {
-            if (Retrieve_Const(Stream_General, 0, ParameterC) == Value) {
+            if (Retrieve(Stream_General, 0, ParameterC) == Value) {
                 return;
             }
             Fill(Stream_General, 0, ParameterC, Value);
@@ -1564,13 +1564,27 @@ void File_Exif::Streams_Finish()
         Ztring Value = DateTime.Read();
         if (Infos_Exif_It != Infos.end()) {
             const auto& Infos_Exif = Infos_Exif_It->second;
+            // Some cameras write spaces when the content is not known, e.g. "   :  " as offset
             const auto SubSecTime = Infos_Exif.find(SubSecTimeTag);
             if (SubSecTime != Infos_Exif.end()) {
-                Value += __T('.') + SubSecTime->second.Read();
+                Ztring SubSec = SubSecTime->second.Read();
+                SubSec.Trim(__T(' '));
+                if (!SubSec.empty() && SubSec.find_first_not_of(__T("0123456789")) == string::npos) {
+                    Value += __T('.') + SubSec;
+                }
             }
             const auto OffsetTime = Infos_Exif.find(OffsetTimeTag);
             if (OffsetTime != Infos_Exif.end()) {
-                Value += OffsetTime->second.Read();
+                // "+HH:MM" or "-HH:MM" is expected, "Z", "+HHMM" and "+HH" are also adapted
+                Ztring Offset = OffsetTime->second.Read();
+                Offset.Trim(__T(' '));
+                const bool HasSign = !Offset.empty() && (Offset[0] == __T('+') || Offset[0] == __T('-'));
+                const size_t NotDigit = HasSign ? Offset.find_first_not_of(__T("0123456789"), 1) : 0;
+                if (Offset == __T("Z")
+                 || (HasSign && NotDigit == string::npos && (Offset.size() == 3 || Offset.size() == 5))
+                 || (HasSign && NotDigit == 3 && Offset.size() == 6 && Offset[3] == __T(':') && Offset.find_first_not_of(__T("0123456789"), 4) == string::npos)) {
+                    Value += Offset;
+                }
             }
         }
         return Value;
@@ -1590,6 +1604,7 @@ void File_Exif::Streams_Finish()
             case IFD0::Make: Parameter = General_Encoded_Hardware_CompanyName; break;
             case IFD0::Model: Parameter = General_Encoded_Hardware_Model; break;
             case IFD0::Software: Parameter = General_Encoded_Application; break;
+            case IFD0::Artist: Parameter = General_Performer; break;
             case IFD0::DateTime: {
                 Parameter = General_Encoded_Date;
                 Value = MergeDateTimeSubSecOffset(Item.second, IFDExif::SubSecTime, IFDExif::OffsetTime);
@@ -1675,13 +1690,31 @@ void File_Exif::Streams_Finish()
             case IFD0::Orientation: {
                 Parameter = (size_t)-1;
                 const auto Orientation = Item.second.Read().To_int16u();
-                if (Orientation >= 1 && Orientation <= 8) {
-                    const auto& Transform = Exif_IFD0_Orientation_Transform[Orientation - 1];
-                    Fill(Stream_Image, 0, Image_Rotation, Transform.Rotation);
-                    if (Transform.Rotation)
-                        Fill(Stream_Image, 0, Image_Rotation_String, Ztring::ToZtring(Transform.Rotation) + __T("\xB0")); //degree sign
-                    if (Transform.Mirror)
-                        Fill(Stream_Image, 0, "Mirror", "Vertical");
+                if (Orientation <= 8 && !IgnoreOrientation)
+                    Fill_Orientation(Stream_Image, 0, (int8u)Orientation);
+                break;
+            }
+            case IFD0::Rating: {
+                Parameter = (size_t)-1;
+                const auto Rating = Item.second.Read();
+                const auto Stars = Rating.To_int16u();
+                if (Stars >= 1 && Stars <= 5)
+                    Fill_Rating(Stream_General, 0, Stars, Rating, 5);
+                break;
+            }
+            case IFD0::RatingPercent: {
+                Parameter = (size_t)-1;
+                if (Infos_Image.find(IFD0::Rating) != Infos_Image.end())
+                    break; //Windows writes both, the stars are in Rating
+                const auto Rating = Item.second.Read();
+                const auto Percent = Rating.To_int16u();
+                if (Percent && Percent <= 100) {
+                    //Stars as Windows shows them (1, 25, 50, 75, 99)
+                    const int8u Limits[] = { 12, 37, 62, 87 };
+                    int8u Stars = 1;
+                    while (Stars < 5 && Percent > Limits[Stars - 1])
+                        Stars++;
+                    Fill_Rating(Stream_General, 0, Stars, Rating, 100);
                 }
                 break;
             }
@@ -1733,10 +1766,7 @@ void File_Exif::Streams_Finish()
                     ShutterSpeed_Time = "1/" + std::to_string(static_cast<int>(round(1 / exposure_time)));
                 }
                 else {
-                    ShutterSpeed_Time = std::to_string(exposure_time);
-                    ShutterSpeed_Time.erase(ShutterSpeed_Time.find_last_not_of('0') + 1);
-                    if (!ShutterSpeed_Time.empty() && ShutterSpeed_Time.back() == '.')
-                        ShutterSpeed_Time.pop_back();
+                    ShutterSpeed_Time = Ztring().From_Number(exposure_time, 6, Ztring_NoZero).To_UTF8();
                 }
                 Value = Item.second.Read();
                 ParameterS = !ShutterSpeed_Time.empty() ? ShutterSpeed_Time + " s" : "";
@@ -1874,7 +1904,7 @@ void File_Exif::Streams_Finish()
                     if (GPSLatitude->second.at(1) != __T("0") || GPSLatitude->second.at(0).find(__T('.')) == string::npos) {
                         Value += GPSLatitude->second.at(1) + __T('\'');
                     }
-                    if (GPSLatitude->second.at(2) != __T("0") || GPSLatitude->second.at(1).find(__T('.')) == string::npos) {
+                    if (GPSLatitude->second.at(2) != __T("0") || (GPSLatitude->second.at(0).find(__T('.')) == string::npos && GPSLatitude->second.at(1).find(__T('.')) == string::npos)) {
                         Value += GPSLatitude->second.at(2) + __T('\"');
                     }
                     Value += GPSLatitudeRef->second.at(0) + __T(' ');
@@ -1882,13 +1912,13 @@ void File_Exif::Streams_Finish()
                     if (GPSLongitude->second.at(1) != __T("0") || GPSLongitude->second.at(0).find(__T('.')) == string::npos) {
                         Value += GPSLongitude->second.at(1) + __T('\'');
                     }
-                    if (GPSLongitude->second.at(2) != __T("0") || GPSLongitude->second.at(1).find(__T('.')) == string::npos) {
+                    if (GPSLongitude->second.at(2) != __T("0") || (GPSLongitude->second.at(0).find(__T('.')) == string::npos && GPSLongitude->second.at(1).find(__T('.')) == string::npos)) {
                         Value += GPSLongitude->second.at(2) + __T('\"');;
                     }
                     Value += GPSLongitudeRef->second.at(0) + __T(' ');
                     if (GPSAltitude != Infos_GPS.end()) {
                         if (GPSAltitudeRef != Infos_GPS.end())
-                            if (GPSAltitude->second.Read().To_int8u() == 1 || GPSAltitude->second.Read().To_int8u() == 3)
+                            if (GPSAltitudeRef->second.Read().To_int8u() == 1 || GPSAltitudeRef->second.Read().To_int8u() == 3)
                                 Value += __T("-");
                         Value += GPSAltitude->second.Read() + __T('m');
                     }
@@ -1943,6 +1973,8 @@ void File_Exif::Streams_Finish()
             switch (Item.first) {
             case IFDMakernoteApple::ColorTemperature: ParameterC = "ColorTemperature"; ParameterS = " K"; break;
             case IFDMakernoteApple::CameraType: ParameterC = "CameraType"; Value = Exif_IFDMakernoteApple_CameraType_Name(Item.second.Read().To_int32s()); break;
+            case IFDMakernoteApple::HDRHeadroom: Apple_HDR_Present = true; Apple_HDRHeadroom = Item.second.Read().To_float64(); break;
+            case IFDMakernoteApple::HDRGain: Apple_HDR_Present = true; Apple_HDRGain = Item.second.Read().To_float64(); break;
             }
             FillMetadata(Value, Item, Parameter, ParameterC, ParameterS);
         }
@@ -2022,15 +2054,15 @@ void File_Exif::FileHeader_Parse()
 
     //HEIF
     if (FromHeif) {
-        int32u Size;
-        Get_B4 (Size,                                           "Exif header length");
+        int32u exif_tiff_header_offset;
+        Get_B4 (exif_tiff_header_offset,                        "exif_tiff_header_offset");
         string Identifier;
-        Get_String(Size, Identifier,                            "Identifier");
-        if (!(Size == 0 || (Size == 6 && !strncmp(Identifier.c_str(), "Exif\0", 6)))) {
+        Get_String(exif_tiff_header_offset, Identifier,         "Identifier");
+        if (!(exif_tiff_header_offset == 0 || (exif_tiff_header_offset == 6 && !strncmp(Identifier.c_str(), "Exif\0", 6)))) {
             Reject();
             return;
         }
-        OffsetFromContainer = static_cast<int64s>(4) + Size;
+        OffsetFromContainer = static_cast<int64s>(4) + exif_tiff_header_offset;
     }
 
     //Exif Makernotes
@@ -2057,21 +2089,21 @@ void File_Exif::FileHeader_Parse()
             currentIFD = Kind_MakernoteNikon;
             OffsetFromContainer = 10;
         }
-        else if (Buffer_Size >= 12 &&
+        else if (Buffer_Size >= 12 && (
             (!strncmp(reinterpret_cast<const char*>(Buffer), "SONY DSC \0\0", 12)) || // the char* contains another terminating \0
             (!strncmp(reinterpret_cast<const char*>(Buffer), "SONY CAM \0\0", 12)) || // the char* contains another terminating \0
             (!strncmp(reinterpret_cast<const char*>(Buffer), "SONY MOBILE", 12))      // the char* contains a terminating \0
-            ) {
+            )) {
             Skip_String(12,                                     "Identifier");
             currentIFD = Kind_MakernoteSony;
             OffsetFromContainer = -static_cast<int64s>(MakernoteOffset);
             SkipHeader = true;
             IFD_Offsets[MakernoteOffset + static_cast<int32u>(Element_Offset)] = currentIFD;
         }
-        else if (Buffer_Size > 26 && 
+        else if (Buffer_Size > 26 && (
             (!strncmp(reinterpret_cast<const char*>(Buffer) + Buffer_Size - 8, "\x49\x49\x2A\x00", 4)) || // Canon Makernote footer
             (!strncmp(reinterpret_cast<const char*>(Buffer) + Buffer_Size - 8, "\x4D\x4D\x00\x2A", 4))
-            ) {
+            )) {
             Element_Offset = Buffer_Size - 8;
             int32u makernote_offset;
             Get_C4(Alignment,                                   "Alignment");
@@ -2251,11 +2283,10 @@ void File_Exif::Data_Parse()
             Infos[currentIFD].clear();
 
             //Parsing new IFD
-            int32u IFDOffset{};
             while (Element_Size - Element_Offset >= 12)
                 Read_Directory();
             if (Element_Offset < Element_Size) // Some IFD does not have offset to next IFD
-                Get_IFDOffset(currentIFD == Kind_IFD0 ? Kind_IFD1 : currentIFD == Kind_IFD1 ? Kind_IFD2 : currentIFD == Kind_MPF ? Kind_MPF : (int8u)-1);
+                Get_IFDOffset(currentIFD == Kind_IFD0 ? (int8u)Kind_IFD1 : currentIFD == Kind_IFD1 ? (int8u)Kind_IFD2 : currentIFD == Kind_MPF ? (int8u)Kind_MPF : (int8u)-1);
         }
     }
     else
@@ -2439,7 +2470,9 @@ void File_Exif::Thumbnail()
             switch (Compression) {
             case 6:
             case 7:
+                #if defined(MEDIAINFO_JPEG_YES)
                 Parser.reset(new File_Jpeg());
+                #endif
                 break;
             }
         }
@@ -2476,6 +2509,11 @@ void File_Exif::Makernote()
     for (size_t i = 0; i < Count; ++i) {
         Merge(MI, Stream_Image, i, i, false);
     }
+    if (MI.Apple_HDR_Present) {
+        Apple_HDR_Present = true;
+        Apple_HDRHeadroom = MI.Apple_HDRHeadroom;
+        Apple_HDRGain = MI.Apple_HDRGain;
+    }
 
     Buffer_Offset = Buffer_Offset_Save;
     Element_Size = Element_Size_Save;
@@ -2505,7 +2543,7 @@ void File_Exif::XMP()
     Open_Buffer_Init(&MI);
     Open_Buffer_Continue(&MI);
     Open_Buffer_Finalize(&MI);
-    Merge(MI, Stream_General, 0, 0, false);
+    Merge_Tags(MI, Tags_Xmp);
     #else
     Skip_UTF8(Element_Size - Element_Offset,                    "XMP metadata");
     #endif
@@ -2520,7 +2558,7 @@ void File_Exif::PhotoshopImageResources()
     Open_Buffer_Init(&MI);
     Open_Buffer_Continue(&MI);
     Open_Buffer_Finalize(&MI);
-    Merge(MI, Stream_General, 0, 0, false);
+    Merge_Tags(MI, Tags_Photoshop);
     #else
     Skip_XX(Element_Size - Element_Offset,                      "Photoshop Tags");
     #endif
@@ -2535,7 +2573,7 @@ void File_Exif::IPTC_NAA()
     Open_Buffer_Init(&MI);
     Open_Buffer_Continue(&MI);
     Open_Buffer_Finalize(&MI);
-    Merge(MI, Stream_General, 0, 0, false);
+    Merge_Tags(MI, Tags_Iim);
     #else
     Skip_XX(Element_Size - Element_Offset,                      "IPTC-NAA data");
     #endif
@@ -2548,6 +2586,9 @@ void File_Exif::IPTC_NAA()
 //---------------------------------------------------------------------------
 void File_Exif::Get_X2(int16u& Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     if (LittleEndian)
         Get_L2(Info, Name);
     else
@@ -2557,6 +2598,9 @@ void File_Exif::Get_X2(int16u& Info, const char* Name)
 //---------------------------------------------------------------------------
 void File_Exif::Get_X4(int32u& Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     if (LittleEndian)
         Get_L4(Info, Name);
     else
@@ -2570,6 +2614,14 @@ void File_Exif::Get_IFDOffset(int8u KindOfIFD)
     Get_X4 (IFDOffset,                                          "IFD offset");
     if (IFDOffset && (IFDOffset < 8 || IFDOffset > File_Size - File_Offset))
         IFDOffset = 0;
+    if (KindOfIFD == Kind_MPF && IFDOffset && !MPF_IFD_Offsets.insert(IFDOffset).second) {
+        Trusted_IsNot("MPF IFD offset already used");
+        IFDOffset = 0;
+    }
+    if (KindOfIFD == Kind_MPF && IFDOffset && MPF_IFD_Offsets.size() > 2) { // Only the MP Index IFD and the MP Attribute IFD (CIPA DC-007)
+        Trusted_IsNot("MPF IFD after the MP Attribute IFD");
+        IFDOffset = 0;
+    }
     if (KindOfIFD != (int8u)-1 && IFDOffset)
         IFD_Offsets[IFDOffset] = KindOfIFD;
 }
@@ -2578,8 +2630,8 @@ void File_Exif::Get_IFDOffset(int8u KindOfIFD)
 void File_Exif::GetValueOffsetu(ifditem &IfdItem)
 {
     auto GetDecimalPlaces = [](int64s numerator, int64s denominator) -> int8u {
-        numerator = abs(numerator);
-        denominator = abs(denominator);
+        numerator = std::abs(numerator);
+        denominator = std::abs(denominator);
         if (denominator == 1)
             return 0;
         int8u count{ 1 };
@@ -2602,7 +2654,8 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
 
     ZtringList& Info = Infos[currentIFD][IfdItem.Tag]; Info.clear(); Info.Separator_Set(0, __T(" /"));
 
-    if (IfdItem.Type!=Exif_Type::BYTE && IfdItem.Type!=Exif_Type::ASCII && IfdItem.Type!=Exif_Type::UTF8 && IfdItem.Type!=Exif_Type::UNDEFINED && IfdItem.Count>=1000)
+    if (IfdItem.Type!=Exif_Type::BYTE && IfdItem.Type!=Exif_Type::ASCII && IfdItem.Type!=Exif_Type::UTF8 && IfdItem.Type!=Exif_Type::UNDEFINED && IfdItem.Count>=1000
+     && IfdItem.Tag!=IFD0::IPTC_NAA) //IPTC data is also found with the type LONG, 4 bytes per value
     {
         //Too many data, we don't currently need it and we skip it
         Skip_XX(static_cast<int64u>(Exif_Type_Size(IfdItem.Type))*IfdItem.Count, "Data");
@@ -2626,6 +2679,9 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
             case IFD0::PhotoshopImageResources:
                 PhotoshopImageResources();
                 break;
+            case IFD0::IPTC_NAA:
+                IPTC_NAA();
+                break;
             default:
                 if (IfdItem.Tag >= IFD0::WinExpTitle && IfdItem.Tag <= IFD0::WinExpSubject) {
                     // Content is actually UTF16LE
@@ -2642,18 +2698,8 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
             for (int16u Pos=0; Pos<IfdItem.Count; Pos++)
             {
                 int8u Ret8;
-                #if MEDIAINFO_TRACE
-                    Get_B1 (Ret8,                               "Data"); //L1 and B1 are same
-                    Element_Info1(Ztring::ToZtring(Ret8));
-                #else //MEDIAINFO_TRACE
-                    if (Element_Offset+1>Element_Size)
-                    {
-                        Trusted_IsNot();
-                        break;
-                    }
-                    Ret8=BigEndian2int8u(Buffer+Buffer_Offset+(size_t)Element_Offset); //LittleEndian2int8u and BigEndian2int8u are same
-                    Element_Offset++;
-                #endif //MEDIAINFO_TRACE
+                Get_B1 (Ret8,                               "Data"); //L1 and B1 are same
+                Element_Info1(Ztring::ToZtring(Ret8));
                 Param_Info1C(currentIFD == Kind_GPS && IfdItem.Tag == IFDGPS::GPSAltitudeRef, Exif_IFDGPS_GPSAltitudeRef_Name(Ret8));
                 Info.push_back(Ztring::ToZtring(Ret8));
             }
@@ -2662,6 +2708,14 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
         break;
     case Exif_Type::ASCII:                                      /* ASCII */
         {
+            if (currentIFD == Kind_Exif && IfdItem.Tag == IFDExif::UserComment && IfdItem.Count >= 8 && Element_Offset + 8 <= Element_Size) {
+                // Some tools write the type ASCII for the content of the type UNDEFINED, which begins with a character code
+                const int64u CharacterCode = BigEndian2int64u(Buffer + Buffer_Offset + (size_t)Element_Offset);
+                if (CharacterCode == 0x4153434949000000LL || CharacterCode == 0x554E49434F444500LL || CharacterCode == 0x4A49530000000000LL) {
+                    MulticodeString(Info);
+                    break;
+                }
+            }
             string Data;
             Get_String(IfdItem.Count, Data,                     "Data"); Element_Info1(Data.c_str());
             Info.push_back(Ztring().From_UTF8(Data.c_str()));
@@ -2680,21 +2734,8 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
         for (int16u Pos=0; Pos<Count; Pos++)
         {
             int16u Ret16;
-            #if MEDIAINFO_TRACE
-                Get_X2 (Ret16,                                  "Data");
-                Element_Info1(Ztring::ToZtring(Ret16));
-            #else //MEDIAINFO_TRACE
-                if (Element_Offset+2>Element_Size)
-                {
-                    Trusted_IsNot();
-                    break;
-                }
-                if (LittleEndian)
-                    Ret16=LittleEndian2int16u(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                else
-                    Ret16=BigEndian2int16u(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                Element_Offset+=2;
-            #endif //MEDIAINFO_TRACE
+            Get_X2 (Ret16,                                  "Data");
+            Element_Info1(Ztring::ToZtring(Ret16));
             Param_Info1C((currentIFD == Kind_IFD0 || currentIFD == Kind_IFD1) && IfdItem.Tag == IFD0::Orientation, Exif_IFD0_Orientation_Name(Ret16));
             Param_Info1C((currentIFD == Kind_IFD0 || currentIFD == Kind_IFD1 || currentIFD == Kind_IFD2 || currentIFD == Kind_SubIFD0 || currentIFD == Kind_SubIFD1 || currentIFD == Kind_SubIFD2) && IfdItem.Tag == IFD0::Compression, Tiff_Compression_Name(Ret16));
             Param_Info1C(currentIFD == Kind_Exif && IfdItem.Tag == IFDExif::LightSource, Exif_ExifIFD_Tag_LightSource_Name(Ret16));
@@ -2738,21 +2779,8 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
                         Get_X4(Ret32,                           "IFD Offset");
                     continue;
                 }
-                #if MEDIAINFO_TRACE
-                    Get_X4 (Ret32, IfdItem.Type == Exif_Type::IFD ? "IFD Offset" : "Data");
-                    Element_Info1(Ztring::ToZtring(Ret32));
-                #else //MEDIAINFO_TRACE
-                    if (Element_Offset+4>Element_Size)
-                    {
-                        Trusted_IsNot();
-                        break;
-                    }
-                    if (LittleEndian)
-                        Ret32=LittleEndian2int32u(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                    else
-                        Ret32=BigEndian2int32u(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                    Element_Offset+=4;
-                #endif //MEDIAINFO_TRACE
+                Get_X4 (Ret32, IfdItem.Type == Exif_Type::IFD ? "IFD Offset" : "Data");
+                Element_Info1(Ztring::ToZtring(Ret32));
                 Param_Info1C(currentIFD == Kind_MakernoteSony && IfdItem.Tag == IFDMakernoteSony::Quality, Exif_IFDMakernoteSony_Quality_Name(Ret32));
                 Param_Info1C(currentIFD == Kind_MakernoteSony && IfdItem.Tag == IFDMakernoteSony::WhiteBalance, Exif_IFDMakernoteSony_WhiteBalance_Name(Ret32));
                 Info.push_back(Ztring::ToZtring(Ret32));
@@ -2768,29 +2796,10 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
         for (int16u Pos=0; Pos<Count; Pos++)
         {
             int32u N, D;
-            #if MEDIAINFO_TRACE
-                Get_X4 (N,                                      "Numerator");
-                Get_X4 (D,                                      "Denominator");
-                if (D)
-                    Element_Info1(Ztring::ToZtring(static_cast<float64>(N) / D, GetDecimalPlaces(N, D)));
-            #else //MEDIAINFO_TRACE
-                if (Element_Offset+8>Element_Size)
-                {
-                    Trusted_IsNot();
-                    break;
-                }
-                if (LittleEndian)
-                {
-                    N=LittleEndian2int32u(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                    D=LittleEndian2int32u(Buffer+Buffer_Offset+(size_t)Element_Offset+4);
-                }
-                else
-                {
-                    N=BigEndian2int32u(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                    D=BigEndian2int32u(Buffer+Buffer_Offset+(size_t)Element_Offset+4);
-                }
-                Element_Offset+=8;
-            #endif //MEDIAINFO_TRACE
+            Get_X4 (N,                                      "Numerator");
+            Get_X4 (D,                                      "Denominator");
+            if (D)
+                Element_Info1(Ztring::ToZtring(static_cast<float64>(N) / D, GetDecimalPlaces(N, D)));
             if (D)
                 Info.push_back(Ztring::ToZtring(static_cast<float64>(N) / D, GetDecimalPlaces(N, D)));
             else
@@ -2807,22 +2816,9 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
         for (int16u Pos=0; Pos<Count; Pos++)
         {
             int16s Ret16;
-            #if MEDIAINFO_TRACE
-                Info_X2(Ret16u,                                 "Data");
-                Ret16 = static_cast<int16s>(Ret16u);
-                Element_Info1(Ztring::ToZtring(Ret16));
-            #else //MEDIAINFO_TRACE
-                if (Element_Offset+2>Element_Size)
-                {
-                    Trusted_IsNot();
-                    break;
-                }
-                if (LittleEndian)
-                    Ret16=LittleEndian2int16s(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                else
-                    Ret16=BigEndian2int16s(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                Element_Offset+=2;
-            #endif //MEDIAINFO_TRACE
+            Info_X2(Ret16u,                                 "Data");
+            Ret16 = static_cast<int16s>(Ret16u);
+            Element_Info1(Ztring::ToZtring(Ret16));
             Info.push_back(Ztring::ToZtring(Ret16));
         }
         if (Count != IfdItem.Count) {
@@ -2836,22 +2832,9 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
         for (int16u Pos=0; Pos<Count; Pos++)
         {
             int32s Ret32;
-            #if MEDIAINFO_TRACE
-                Info_X4(Ret32u,                                 "Data");
-                Ret32 = static_cast<int32s>(Ret32u);
-                Element_Info1(Ztring::ToZtring(Ret32));
-            #else //MEDIAINFO_TRACE
-                if (Element_Offset+4>Element_Size)
-                {
-                    Trusted_IsNot();
-                    break;
-                }
-                if (LittleEndian)
-                    Ret32=LittleEndian2int32s(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                else
-                    Ret32=BigEndian2int32s(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                Element_Offset+=4;
-            #endif //MEDIAINFO_TRACE
+            Info_X4(Ret32u,                                 "Data");
+            Ret32 = static_cast<int32s>(Ret32u);
+            Element_Info1(Ztring::ToZtring(Ret32));
             Param_Info1C(currentIFD == Kind_MakernoteApple && IfdItem.Tag == IFDMakernoteApple::ImageCaptureType, Exif_IFDMakernoteApple_ImageCaptureType_Name(Ret32));
             Param_Info1C(currentIFD == Kind_MakernoteApple && IfdItem.Tag == IFDMakernoteApple::CameraType, Exif_IFDMakernoteApple_CameraType_Name(Ret32));
             Info.push_back(Ztring::ToZtring(Ret32));
@@ -2867,31 +2850,12 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
         for (int16u Pos=0; Pos<Count; Pos++)
         {
             int32s N, D;
-            #if MEDIAINFO_TRACE
-                Info_X4(NU,                                     "Numerator");
-                Info_X4(DU,                                     "Denominator");
-                N = static_cast<int32s>(NU);
-                D = static_cast<int32s>(DU);
-                if (D)
-                    Element_Info1(Ztring::ToZtring(static_cast<float64>(N) / D, GetDecimalPlaces(N, D)));
-            #else //MEDIAINFO_TRACE
-                if (Element_Offset+8>Element_Size)
-                {
-                    Trusted_IsNot();
-                    break;
-                }
-                if (LittleEndian)
-                {
-                    N=LittleEndian2int32s(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                    D=LittleEndian2int32s(Buffer+Buffer_Offset+(size_t)Element_Offset+4);
-                }
-                else
-                {
-                    N=BigEndian2int32s(Buffer+Buffer_Offset+(size_t)Element_Offset);
-                    D=BigEndian2int32s(Buffer+Buffer_Offset+(size_t)Element_Offset+4);
-                }
-                Element_Offset+=8;
-            #endif //MEDIAINFO_TRACE
+            Info_X4(NU,                                     "Numerator");
+            Info_X4(DU,                                     "Denominator");
+            N = static_cast<int32s>(NU);
+            D = static_cast<int32s>(DU);
+            if (D)
+                Element_Info1(Ztring::ToZtring(static_cast<float64>(N) / D, GetDecimalPlaces(N, D)));
             if (D)
                 Info.push_back(Ztring::ToZtring(static_cast<float64>(N) / D, GetDecimalPlaces(N, D)));
             else
@@ -2933,6 +2897,9 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
             case IFD0::PhotoshopImageResources:
                 PhotoshopImageResources();
                 break;
+            case IFD0::IPTC_NAA:
+                IPTC_NAA();
+                break;
             case IFD0::ICC_Profile:
                 ICC_Profile();
                 break;
@@ -2950,6 +2917,10 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
             switch (IfdItem.Tag) {
             case IFDMPF::MPEntry:
             {
+                if (!MPEntries->empty()) {
+                    Trusted_IsNot("MP Entry already present");
+                    break;
+                }
                 auto Mpf=Infos.find(Kind_MPF);
                 if (Mpf==Infos.end())
                     break;
@@ -2957,6 +2928,7 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
                 if (NumberOfImages==Mpf->second.end())
                     break;
                 int32u num_imgs{ NumberOfImages->second.Read().To_int32u() };
+                Loop_CheckValue(num_imgs, 16, "NumberOfImages");
                 for (int32u i = 0; i < num_imgs; ++i) {
                     Element_Begin1(("MP Entry " + std::to_string(i + 1)).c_str());
                     mp_entry entry{};
@@ -2972,6 +2944,10 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
             }
             case IFDMPF::ImageUIDList:
             {
+                if (MPF_ImageUIDList_IsParsed) {
+                    Trusted_IsNot("Individual Image Unique ID list already present");
+                    break;
+                }
                 auto Mpf=Infos.find(Kind_MPF);
                 if (Mpf==Infos.end())
                     break;
@@ -2979,11 +2955,13 @@ void File_Exif::GetValueOffsetu(ifditem &IfdItem)
                 if (NumberOfImages==Mpf->second.end())
                     break;
                 int32u num_imgs{ NumberOfImages->second.Read().To_int32u() };
+                Loop_CheckValue(num_imgs, 33, "NumberOfImages");
                 for (int32u i = 0; i < num_imgs; ++i) {
                     string Data;
                     Get_String(33, Data,                        "Individual Image Unique ID"); Element_Info1(Data.c_str());
                     Info.push_back(Ztring().From_UTF8(Data.c_str()));
                 }
+                MPF_ImageUIDList_IsParsed = true;
                 break;
             }
             }
@@ -3010,4 +2988,4 @@ void File_Exif::GoToOffset(int64u GoTo_)
 
 } //NameSpace
 
-#endif //MEDIAINFO_EXIF_YES
+#endif //defined(MEDIAINFO_EXIF_YES) || defined(MEDIAINFO_TIFF_YES)

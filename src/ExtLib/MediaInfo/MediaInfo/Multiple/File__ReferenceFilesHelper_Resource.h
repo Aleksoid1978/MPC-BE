@@ -37,6 +37,7 @@ public:
     std::map<string, string>        MetadataFromPlaylist;
     #endif //MEDIAINFO_ADVANCED
     float64                         EditRate;
+    std::map<std::string, Ztring>   Config; //Options of this resource, applied after the ones of the sequence
     int64u                          IgnoreEditsBefore;
     int64u                          IgnoreEditsAfter;
 

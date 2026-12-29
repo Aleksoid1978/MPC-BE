@@ -119,6 +119,16 @@ void File_SmpteSt0302::Streams_Accept()
 //---------------------------------------------------------------------------
 void File_SmpteSt0302::Streams_Fill()
 {
+    #ifdef MEDIAINFO_PCM_YES
+        if (!Parsers.empty() && !Parsers.back()->Status[IsAccepted]) //No format detected, the last parser is raw PCM
+        {
+            for (size_t Pos=0; Pos+1<Parsers.size(); Pos++)
+                delete Parsers[Pos]; //Parsers[Pos]=NULL;
+            Parsers.erase(Parsers.begin(), Parsers.end()-1);
+            Accept(Parsers[0]);
+        }
+    #endif //MEDIAINFO_PCM_YES
+
     if (Parsers.size()==1 && Parsers[0]->Status[IsAccepted])
     {
         Fill(Parsers[0]);
@@ -126,14 +136,14 @@ void File_SmpteSt0302::Streams_Fill()
     }
 
     for (size_t Pos=0; Pos<Count_Get(Stream_Audio); Pos++)
-        if (Retrieve(Stream_Audio, Pos, Audio_MuxingMode).empty()) //TODO: put "SMPTE ST 302" in this field, the current name is there only for legacy
+        if (Retrieve_IsEmpty(Stream_Audio, Pos, Audio_MuxingMode)) //TODO: put "SMPTE ST 302" in this field, the current name is there only for legacy
             Fill(Stream_Audio, Pos, Audio_MuxingMode, "SMPTE ST 302");
         else
             Fill(Stream_Audio, Pos, Audio_MuxingMode, __T("SMPTE ST 302 / ")+Retrieve(Stream_Audio, Pos, Audio_MuxingMode), true);
 
     if (Count_Get(Stream_Audio)==1)
     {
-        if (Retrieve(Stream_Audio, 0, Audio_BitRate).empty())
+        if (Retrieve_IsEmpty(Stream_Audio, 0, Audio_BitRate))
            Fill(Stream_Audio, 0, Audio_BitRate, (4+bits_per_sample)*(1+number_channels)*8*48000);
         if (Retrieve(Stream_Audio, 0, Audio_Format)==__T("PCM"))
         {
@@ -156,9 +166,9 @@ void File_SmpteSt0302::Streams_Finish()
         Finish(Parsers[0]);
         for (size_t Pos=0; Pos<Count_Get(Stream_Audio); Pos++)
         {
-            if (!Parsers[0]->Retrieve(Stream_Audio, Pos, Audio_Duration).empty())
+            if (!Parsers[0]->Retrieve_IsEmpty(Stream_Audio, Pos, Audio_Duration))
                 Fill(Stream_Audio, Pos, Audio_Duration, Parsers[0]->Retrieve(Stream_Audio, Pos, Audio_Duration), true);
-            if (!Parsers[0]->Retrieve(Stream_Audio, Pos, Audio_FrameCount).empty())
+            if (!Parsers[0]->Retrieve_IsEmpty(Stream_Audio, Pos, Audio_FrameCount))
                 Fill(Stream_Audio, Pos, Audio_FrameCount, Parsers[0]->Retrieve(Stream_Audio, Pos, Audio_FrameCount), true);
         }
     }

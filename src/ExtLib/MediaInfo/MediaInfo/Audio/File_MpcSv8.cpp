@@ -67,8 +67,22 @@ File_MpcSv8::File_MpcSv8()
 {
     //File__Tags_Helper
     Base=this;
+    Tags_AtStart_AreParsed=true;
 }
 
+//***************************************************************************
+// Streams management
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+void File_MpcSv8::Streams_Finish()
+{
+    int64u SamplingCount=Retrieve_Value(Stream_Audio, 0, Audio_SamplingCount);
+    if (SamplingCount)
+        Fill(Stream_Audio, 0, Audio_BitRate, File_Size*8*Retrieve_Value(Stream_Audio, 0, Audio_SamplingRate).To_int64u()/SamplingCount); //Should be more precise...
+
+    File__Tags_Helper::Streams_Finish();
+}
 
 //***************************************************************************
 // Static stuff
@@ -77,11 +91,15 @@ File_MpcSv8::File_MpcSv8()
 //---------------------------------------------------------------------------
 bool File_MpcSv8::FileHeader_Begin()
 {
+    //Tags
+    if (!File__Tags_Helper::FileHeader_Begin())
+        return false;
+
     //Element_Size
-    if (Buffer_Size<4)
+    if (Buffer_Offset+4>Buffer_Size)
         return false; //Must wait for more data
 
-    if (CC4(Buffer)!=0x4D50434B) //"MPCK"
+    if (CC4(Buffer+Buffer_Offset)!=0x4D50434B) //"MPCK"
     {
         File__Tags_Helper::Reject("Musepack SV8");
         return false;
@@ -234,7 +252,6 @@ void File_MpcSv8::SH()
         {
             Fill(Stream_Audio, 0, Audio_SamplingCount, SampleCount);
             Fill(Stream_Audio, 0, Audio_Duration, SampleCount*1000/Mpc_SampleFreq[SampleFrequency]);
-            Fill(Stream_Audio, 0, Audio_BitRate, File_Size*8*Mpc_SampleFreq[SampleFrequency]/SampleCount); //Should be more precise...
         }
         Fill(Stream_Audio, 0, Audio_BitDepth, 16); //MPC support only 16 bits
     FILLING_END();

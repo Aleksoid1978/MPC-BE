@@ -36,8 +36,22 @@
     #undef __TEXT
     #include "curl/curl.h"
 #endif
+#include <chrono>
 #include <ctime>
+#include <thread>
+#include <cstring>
 #include <algorithm> //For Url
+#if !defined(MEDIAINFO_LIBCURL_DLL_RUNTIME) && defined(__linux__) && !defined(__ANDROID__) && LIBCURL_VERSION_NUM>=0x074600 //7.70.0, curl_version_info_data::cainfo
+    #define MEDIAINFO_LIBCURL_CAINFO_FALLBACK 1
+    #include <cerrno>
+    #include <unistd.h> //For access()
+#endif
+#if defined(__ANDROID__)
+    #include <sys/stat.h> //For stat()
+#endif
+#if defined(MEDIAINFO_LIBCURL_DLL_RUNTIME) || LIBCURL_VERSION_NUM>=0x073400 //7.52.0, settings of HTTPS proxies
+    #define MEDIAINFO_LIBCURL_HTTPS_PROXY 1
+#endif
 #define MEDIAINFO_HMAC 1
 #if MEDIAINFO_HMAC
     #include "hmac.h"
@@ -45,8 +59,9 @@
 #endif //MEDIAINFO_HMAC
 #include "MediaInfo/HashWrapper.h"
 #include "ZenLib/File.h"
+#include "ZenLib/OS_Utils.h"
 #include "ZenLib/Format/Http/Http_Utils.h"
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 using namespace tinyxml2;
 using namespace ZenLib;
 using namespace std;
@@ -239,6 +254,30 @@ string PercentEncode(const string& In)
     }
     return Result;
 }
+// Characters never valid as is in an URL (spaces, controls, non-ASCII bytes, some symbols) are percent-encoded, the rest is kept as is
+string PercentEncode_Invalid(const string& In)
+{
+    string Result;
+    for (string::size_type i=0; i<In.size(); i++)
+    {
+        unsigned char C=(unsigned char)In[i];
+        if (C<=0x20
+         || C>=0x7F
+         || C=='"'
+         || C=='<'
+         || C=='>'
+         || C=='\\'
+         || C=='^'
+         || C=='`'
+         || C=='{'
+         || C=='|'
+         || C=='}')
+            PercentEncode_Add(Result, In[i]);
+        else
+            Result+=In[i];
+    }
+    return Result;
+}
 string PercentDecode(const string& In)
 {
     string Result;
@@ -274,7 +313,7 @@ string PercentDecode(const string& In)
                     C2-='A'-10;
                 else
                     C2-='0';
-                Result+=(const char)((C1<<4)|C2);
+                Result+=(char)((C1<<4)|C2);
                 continue;
             }
             default:
@@ -348,6 +387,68 @@ MediaInfo_Config::urlencode DetectPercentEncode(const string& In, bool AcceptSla
     return Result;
 }
 
+//---------------------------------------------------------------------------
+// URL percent-encoded as the URLEncode option says, from the URL itself with Guess; returns the option applied
+// File_URL is modified (IsModified set) only if a part of it is encoded
+static MediaInfo_Config::urlencode Reader_libcurl_UrlEncode(Http::Url& File_URL, bool& IsModified)
+{
+    MediaInfo_Config::urlencode UrlEncode=MediaInfoLib::Config.URLEncode_Get();
+    if (UrlEncode==MediaInfo_Config::URLEncode_Guess)
+    {
+        UrlEncode=DetectPercentEncode(File_URL.Path, true);
+        if (UrlEncode!=MediaInfo_Config::URLEncode_No && DetectPercentEncode(File_URL.Host)==MediaInfo_Config::URLEncode_No)
+            UrlEncode=MediaInfo_Config::URLEncode_No;
+        if (UrlEncode!=MediaInfo_Config::URLEncode_No)
+        {
+            ZtringListList List;
+            List.Separator_Set(0, "&");
+            List.Separator_Set(1, "=");
+            for (size_t i=0; i<List.size(); i++)
+                for (size_t j=0; j<List[i].size(); j++)
+                    if (DetectPercentEncode(File_URL.Query)==MediaInfo_Config::URLEncode_No)
+                        UrlEncode=MediaInfo_Config::URLEncode_No;
+        }
+        if (UrlEncode!=MediaInfo_Config::URLEncode_No && DetectPercentEncode(File_URL.Fragment)==MediaInfo_Config::URLEncode_No)
+            UrlEncode=MediaInfo_Config::URLEncode_No;
+    }
+    if (UrlEncode==MediaInfo_Config::URLEncode_No)
+    {
+        File_URL.User=PercentEncode(File_URL.User);
+        File_URL.Password=PercentEncode(File_URL.Password);
+        File_URL.Host=PercentEncode(File_URL.Host);
+        File_URL.Path=PercentEncode(File_URL.Path);
+        File_URL.Query=PercentEncode(File_URL.Query);
+        File_URL.Fragment=PercentEncode(File_URL.Fragment);
+        IsModified=true;
+        UrlEncode=MediaInfo_Config::URLEncode_Yes;
+    }
+    else
+    {
+        //Already encoded, but a part may be not (e.g. the name of a file referenced by a file read from an URL)
+        const auto Path=PercentEncode_Invalid(File_URL.Path);
+        const auto Query=PercentEncode_Invalid(File_URL.Query);
+        const auto Fragment=PercentEncode_Invalid(File_URL.Fragment);
+        if (Path!=File_URL.Path || Query!=File_URL.Query || Fragment!=File_URL.Fragment)
+        {
+            File_URL.Path=Path;
+            File_URL.Query=Query;
+            File_URL.Fragment=Fragment;
+            IsModified=true;
+        }
+    }
+
+    return UrlEncode;
+}
+
+//---------------------------------------------------------------------------
+Ztring Reader_libcurl_UrlEncoded(const Ztring& Url)
+{
+    Http::Url File_URL(Url.To_UTF8());
+    bool IsModified=false;
+    Reader_libcurl_UrlEncode(File_URL, IsModified);
+    return IsModified?Ztring().From_UTF8(File_URL.ToString()):Url;
+}
+
 Ztring Reader_libcurl_FileNameWithoutPasswordAndParameters(const Ztring &FileName)
 {
     Ztring FileName_Modified(FileName);
@@ -396,6 +497,11 @@ struct Reader_libcurl::curl_data
     bool                Ssh_IgnoreSecurity;
     bool                Init_AlreadyDone;
     bool                Init_NotAFile;
+    bool                Write_Stopped;
+    bool                Http_Error; //The server answered with an error status code, the transfer is not started again
+    bool                Seek_Done;
+    int8u               Retry_Count;
+    int64u              Data_Offset;
     #if MEDIAINFO_NEXTPACKET
         bool            NextPacket;
     #endif //MEDIAINFO_NEXTPACKET
@@ -422,6 +528,11 @@ struct Reader_libcurl::curl_data
         Ssh_IgnoreSecurity=false;
         Init_AlreadyDone=false;
         Init_NotAFile=false;
+        Write_Stopped=false;
+        Http_Error=false;
+        Seek_Done=false;
+        Retry_Count=0;
+        Data_Offset=0;
         #if MEDIAINFO_NEXTPACKET
             NextPacket=false;
         #endif //MEDIAINFO_NEXTPACKET
@@ -435,11 +546,193 @@ struct Reader_libcurl::curl_data
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_LIBCURL_CAINFO_FALLBACK
+//A libcurl built elsewhere, e.g. a static build, may have a default CA bundle path which doesn't exist on this system: use the system bundle instead
+static void Reader_libcurl_CertificateAuthorityFallback(CURL* Curl)
+{
+    const curl_version_info_data* Info=curl_version_info(CURLVERSION_NOW);
+    if (!Info || Info->age<CURLVERSION_SEVENTH || !Info->cainfo || !access(Info->cainfo, F_OK) || errno!=ENOENT)
+        return;
+    #if LIBCURL_VERSION_NUM>=0x075700 //7.87.0, curl_version_info_data::feature_names
+        //Setting a CA bundle would disable the native CA store
+        if (Info->age>=CURLVERSION_ELEVENTH && Info->feature_names)
+            for (size_t Pos=0; Info->feature_names[Pos]; Pos++)
+                if (!strcmp(Info->feature_names[Pos], "NativeCA"))
+                    return;
+    #endif
+
+    //From the list and in the order of Go's crypto/x509
+    static const char* const FileNames[]=
+    {
+        "/etc/ssl/certs/ca-certificates.crt",
+        "/etc/pki/tls/certs/ca-bundle.crt",
+        "/etc/ssl/ca-bundle.pem",
+        "/etc/pki/tls/cacert.pem",
+        "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
+        "/etc/ssl/cert.pem",
+    };
+    for (size_t Pos=0; Pos<sizeof(FileNames)/sizeof(FileNames[0]); Pos++)
+        if (!access(FileNames[Pos], R_OK))
+        {
+            //On failure, libcurl keeps its default and fails as it did without this fallback
+            curl_easy_setopt(Curl, CURLOPT_CAINFO, FileNames[Pos]);
+            curl_easy_setopt(Curl, CURLOPT_PROXY_CAINFO, FileNames[Pos]);
+            return;
+        }
+}
+#endif //MEDIAINFO_LIBCURL_CAINFO_FALLBACK
+
+//---------------------------------------------------------------------------
+#if defined(__ANDROID__)
+//Android 14+ updates the CA certificates of the system with the Conscrypt module, in its own directory: the one in the system partition, the usual default of libcurl builds for Android, is no longer updated
+static void Reader_libcurl_CertificateAuthorityAndroid(CURL* Curl)
+{
+    static const char Path[]="/apex/com.android.conscrypt/cacerts";
+    struct stat Stat;
+    if (stat(Path, &Stat) || !S_ISDIR(Stat.st_mode))
+        return;
+    curl_easy_setopt(Curl, CURLOPT_CAPATH, Path);
+    #if MEDIAINFO_LIBCURL_HTTPS_PROXY
+        curl_easy_setopt(Curl, CURLOPT_PROXY_CAPATH, Path);
+    #endif //MEDIAINFO_LIBCURL_HTTPS_PROXY
+}
+#endif //defined(__ANDROID__)
+
+//---------------------------------------------------------------------------
+//Protocols of the URLs MediaInfoLib supports, else libcurl uses any protocol it supports (local files, mail servers...)
+//Redirections only to the first ones, the SSH options being set only for an SFTP or SCP URL
+static const struct
+{
+    const char*         Name;
+    long                Mask; //For libcurl before 7.85.0
+} Reader_libcurl_Protocols[]=
+{
+    { "http",   CURLPROTO_HTTP  },
+    { "https",  CURLPROTO_HTTPS },
+    { "ftp",    CURLPROTO_FTP   },
+    { "ftps",   CURLPROTO_FTPS  },
+    { "sftp",   CURLPROTO_SFTP  },
+    { "scp",    CURLPROTO_SCP   },
+};
+static const size_t Reader_libcurl_Protocols_Size=sizeof(Reader_libcurl_Protocols)/sizeof(Reader_libcurl_Protocols[0]);
+static const size_t Reader_libcurl_Protocols_Redirection_Size=4;
+
+static CURLcode Reader_libcurl_Protocols_Set(CURL* Curl)
+{
+    #if defined(MEDIAINFO_LIBCURL_DLL_RUNTIME) || LIBCURL_VERSION_NUM>=0x075500 //7.85.0, CURLOPT_PROTOCOLS_STR
+    {
+        //libcurl refuses the whole list if a protocol is not supported (e.g. SFTP and SCP without SSH library), so only the supported ones are listed
+        string Protocols, Protocols_Redirection;
+        const curl_version_info_data* Info=curl_version_info(CURLVERSION_NOW);
+        for (size_t i=0; i<Reader_libcurl_Protocols_Size; i++)
+            for (size_t j=0; Info && Info->protocols && Info->protocols[j]; j++)
+                if (!strcmp(Info->protocols[j], Reader_libcurl_Protocols[i].Name))
+                {
+                    if (!Protocols.empty())
+                        Protocols+=',';
+                    Protocols+=Reader_libcurl_Protocols[i].Name;
+                    if (i<Reader_libcurl_Protocols_Redirection_Size)
+                    {
+                        if (!Protocols_Redirection.empty())
+                            Protocols_Redirection+=',';
+                        Protocols_Redirection+=Reader_libcurl_Protocols[i].Name;
+                    }
+                    break;
+                }
+        if (Protocols.empty())
+            return CURLE_UNSUPPORTED_PROTOCOL;
+        CURLcode Result=curl_easy_setopt(Curl, CURLOPT_PROTOCOLS_STR, Protocols.c_str());
+        if (!Result && !Protocols_Redirection.empty())
+            Result=curl_easy_setopt(Curl, CURLOPT_REDIR_PROTOCOLS_STR, Protocols_Redirection.c_str());
+        #if defined(MEDIAINFO_LIBCURL_DLL_RUNTIME)
+        if (Result!=CURLE_UNKNOWN_OPTION) //Else libcurl before 7.85.0
+        #endif //defined(MEDIAINFO_LIBCURL_DLL_RUNTIME)
+            return Result;
+    }
+    #endif //defined(MEDIAINFO_LIBCURL_DLL_RUNTIME) || LIBCURL_VERSION_NUM>=0x075500
+    #if defined(MEDIAINFO_LIBCURL_DLL_RUNTIME) || (LIBCURL_VERSION_NUM>=0x071304 && LIBCURL_VERSION_NUM<0x075500) //7.19.4, CURLOPT_PROTOCOLS
+    {
+        long Protocols=0, Protocols_Redirection=0;
+        for (size_t i=0; i<Reader_libcurl_Protocols_Size; i++)
+        {
+            Protocols|=Reader_libcurl_Protocols[i].Mask;
+            if (i<Reader_libcurl_Protocols_Redirection_Size)
+                Protocols_Redirection|=Reader_libcurl_Protocols[i].Mask;
+        }
+        CURLcode Result=curl_easy_setopt(Curl, CURLOPT_PROTOCOLS, Protocols);
+        if (!Result)
+            Result=curl_easy_setopt(Curl, CURLOPT_REDIR_PROTOCOLS, Protocols_Redirection);
+        if (Result!=CURLE_UNKNOWN_OPTION) //Else libcurl before 7.19.4, without restriction
+            return Result;
+    }
+    #endif //defined(MEDIAINFO_LIBCURL_DLL_RUNTIME) || (LIBCURL_VERSION_NUM>=0x071304 && LIBCURL_VERSION_NUM<0x075500)
+    return CURLE_OK;
+}
+
+//---------------------------------------------------------------------------
+// Message of an HTTP status code not giving the file, with its reason phrase for the most common ones
+// and the code and message of an Amazon S3 error
+static Ztring Reader_libcurl_HttpError(long Code, const void* Body, size_t Body_Size)
+{
+    const char* Reason;
+    switch (Code)
+    {
+        case 400: Reason="Bad Request"; break;
+        case 401: Reason="Unauthorized"; break;
+        case 403: Reason="Forbidden"; break;
+        case 404: Reason="Not Found"; break;
+        case 405: Reason="Method Not Allowed"; break;
+        case 407: Reason="Proxy Authentication Required"; break;
+        case 408: Reason="Request Timeout"; break;
+        case 410: Reason="Gone"; break;
+        case 416: Reason="Range Not Satisfiable"; break;
+        case 429: Reason="Too Many Requests"; break;
+        case 500: Reason="Internal Server Error"; break;
+        case 501: Reason="Not Implemented"; break;
+        case 502: Reason="Bad Gateway"; break;
+        case 503: Reason="Service Unavailable"; break;
+        case 504: Reason="Gateway Timeout"; break;
+        default : Reason=nullptr;
+    }
+    string Message=(Code>=400?"HTTP error ":"HTTP status not supported ")+to_string(Code);
+    if (Reason)
+    {
+        Message+=' ';
+        Message+=Reason;
+    }
+    tinyxml2::XMLDocument document;
+    if (Body_Size && !document.Parse((const char*)Body, Body_Size))
+    {
+        XMLElement* Root=document.FirstChildElement("Error");
+        if (Root)
+        {
+            XMLElement* Error_Code=Root->FirstChildElement("Code");
+            XMLElement* Error_Message=Root->FirstChildElement("Message");
+            const char* Error_Code_Text=Error_Code?Error_Code->GetText():nullptr;
+            const char* Error_Message_Text=Error_Message?Error_Message->GetText():nullptr;
+            if (Error_Code_Text)
+            {
+                Message+=", ";
+                Message+=Error_Code_Text;
+            }
+            if (Error_Message_Text)
+            {
+                Message+=Error_Code_Text?": ":", ";
+                Message+=Error_Message_Text;
+            }
+        }
+    }
+    return Ztring().From_UTF8(Message);
+}
+
+//---------------------------------------------------------------------------
 struct Reader_libcurl_curl_data_getregion
 {
     CURL*               Curl{};
     Ztring              File_Name;
     std::string         Amazon_AWS_Region;
+    bool                Http_Error{}; //The location request is refused, the file is requested without signature
+    bool                Region_NotFound{};
 };
 
 //---------------------------------------------------------------------------
@@ -449,8 +742,9 @@ size_t libcurl_WriteData_CallBack_Amazon_AWS_Region(void *ptr, size_t size, size
     long http_code=0;
     if (curl_easy_getinfo(((Reader_libcurl_curl_data_getregion*)data)->Curl, CURLINFO_RESPONSE_CODE, &http_code)!=CURLE_OK || http_code!=200)
     {
-        MediaInfoLib::Config.Log_Send(0xC0, 0xFF, 0, Reader_libcurl_FileNameWithoutPasswordAndParameters(((Reader_libcurl_curl_data_getregion*)data)->File_Name)+__T(", ")+Ztring().From_UTF8(string((char*)ptr, size*nmemb)));
-        return size*nmemb;
+        MediaInfoLib::Config.Log_Send(0xC0, 0xFF, 0, Reader_libcurl_FileNameWithoutPasswordAndParameters(((Reader_libcurl_curl_data_getregion*)data)->File_Name)+__T(", ")+Reader_libcurl_HttpError(http_code, ptr, size*nmemb));
+        ((Reader_libcurl_curl_data_getregion*)data)->Http_Error=true;
+        return 0;
     }
 
     //Must be a LocationConstraint XML
@@ -471,7 +765,8 @@ size_t libcurl_WriteData_CallBack_Amazon_AWS_Region(void *ptr, size_t size, size
     //Error is displayed if region is not filled
     if (((Reader_libcurl_curl_data_getregion*)data)->Amazon_AWS_Region.empty())
     {
-        MediaInfoLib::Config.Log_Send(0xC0, 0xFF, 0, Reader_libcurl_FileNameWithoutPasswordAndParameters(((Reader_libcurl_curl_data_getregion*)data)->File_Name)+__T(", ")+Ztring().From_UTF8(string((char*)ptr, size*nmemb)));
+        MediaInfoLib::Config.Log_Send(0xC0, 0xFF, 0, Reader_libcurl_FileNameWithoutPasswordAndParameters(((Reader_libcurl_curl_data_getregion*)data)->File_Name)+__T(", Amazon S3 region not found in the answer"));
+        ((Reader_libcurl_curl_data_getregion*)data)->Region_NotFound=true;
         return 0;
     }
 
@@ -616,9 +911,10 @@ size_t Amazon_AWS_GetRegion(const string &serviceName, const string &bucketName,
     else
     {
         CURLcode Result=curl_easy_perform(Curl);
-        if (Result)
+        if (Result && !Curl_Data2.Http_Error)
         {
-            Reader_Curl->Curl_Log(Result);
+            if (!Curl_Data2.Region_NotFound)
+                Reader_Curl->Curl_Log(Result);
             ToReturn=1;
         }
     }
@@ -718,10 +1014,13 @@ size_t libcurl_WriteData_CallBack(void *ptr, size_t size, size_t nmemb, void *da
         if (File_URL.Protocol=="http" || File_URL.Protocol=="https")
         {
             long http_code = 0;
-            if (curl_easy_getinfo (((Reader_libcurl::curl_data*)data)->Curl, CURLINFO_RESPONSE_CODE, &http_code)!=CURLE_OK || http_code != 200)
+            if (curl_easy_getinfo (((Reader_libcurl::curl_data*)data)->Curl, CURLINFO_RESPONSE_CODE, &http_code)==CURLE_OK && http_code!=200 && http_code!=206) //206 when the transfer is started again from an offset
             {
-                MediaInfoLib::Config.Log_Send(0xC0, 0xFF, 0, Reader_libcurl_FileNameWithoutPasswordAndParameters(((Reader_libcurl::curl_data*)data)->File_Name)+__T(", ")+Ztring().From_UTF8(string((char*)ptr, size*nmemb)));
-                return size*nmemb;
+                //The body of the response is not the file
+                MediaInfoLib::Config.Log_Send(0xC0, 0xFF, 0, Reader_libcurl_FileNameWithoutPasswordAndParameters(((Reader_libcurl::curl_data*)data)->File_Name)+__T(", ")+Reader_libcurl_HttpError(http_code, ptr, size*nmemb));
+                ((Reader_libcurl::curl_data*)data)->Http_Error=true;
+                ((Reader_libcurl::curl_data*)data)->Write_Stopped=true;
+                return 0;
             }
         }
         curl_off_t File_Size;
@@ -743,6 +1042,7 @@ size_t libcurl_WriteData_CallBack(void *ptr, size_t size, size_t nmemb, void *da
         if (Result==CURLE_OK && File_Size==0)
         {
             ((Reader_libcurl::curl_data*)data)->Init_NotAFile=true;
+            ((Reader_libcurl::curl_data*)data)->Write_Stopped=true;
             return 0; //Great chances it is FTP file listing due to interogation mark in the file name
         }
         else if (Result==CURLE_OK && File_Size!=-1)
@@ -765,24 +1065,28 @@ size_t libcurl_WriteData_CallBack(void *ptr, size_t size, size_t nmemb, void *da
 
                 //More iterations (growing file)
                 ((Reader_libcurl::curl_data*)data)->CountOfSeconds=0;
+                ((Reader_libcurl::curl_data*)data)->FileOffset=((Reader_libcurl::curl_data*)data)->FileSize;
                 ((Reader_libcurl::curl_data*)data)->FileSize+=File_Size;
-                ((Reader_libcurl::curl_data*)data)->MI->Open_Buffer_Init(((Reader_libcurl::curl_data*)data)->FileSize);
+                ((Reader_libcurl::curl_data*)data)->MI->Open_Buffer_Init(((Reader_libcurl::curl_data*)data)->FileSize, ((Reader_libcurl::curl_data*)data)->FileOffset); //The parsing continues after the data already read
             }
             else
             {
                 //First time
                 ((Reader_libcurl::curl_data*)data)->FileSize=File_Size;
                 ((Reader_libcurl::curl_data*)data)->MI->Open_Buffer_Init(File_Size, ((Reader_libcurl::curl_data*)data)->File_Name);
+                ((Reader_libcurl::curl_data*)data)->FileOffset=0;
             }
         }
         else
+        {
             ((Reader_libcurl::curl_data*)data)->MI->Open_Buffer_Init((int64u)-1, ((Reader_libcurl::curl_data*)data)->File_Name);
-        ((Reader_libcurl::curl_data*)data)->FileOffset=0;
+            ((Reader_libcurl::curl_data*)data)->FileOffset=0;
+        }
         ((Reader_libcurl::curl_data*)data)->Init_AlreadyDone=true;
     }
 
     #if MEDIAINFO_EVENTS
-        if (size*nmemb)
+        if (size*nmemb!=0)
         {
             struct MediaInfo_Event_Global_BytesRead_0 Event;
             memset(&Event, 0xFF, sizeof(struct MediaInfo_Event_Generic));
@@ -803,17 +1107,22 @@ size_t libcurl_WriteData_CallBack(void *ptr, size_t size, size_t nmemb, void *da
     #endif //MEDIAINFO_EVENTS
 
     //Continue
+    ((Reader_libcurl::curl_data*)data)->Data_Offset+=size*nmemb;
+    if (size*nmemb!=0)
+        ((Reader_libcurl::curl_data*)data)->Retry_Count=0;
     ((Reader_libcurl::curl_data*)data)->Status=((Reader_libcurl::curl_data*)data)->MI->Open_Buffer_Continue((int8u*)ptr, size*nmemb);
     time_t CurrentTime = time(0);
 
     if (((Reader_libcurl::curl_data*)data)->Status[File__Analyze::IsFinished] || (((Reader_libcurl::curl_data*)data)->Time_Max && CurrentTime>=((Reader_libcurl::curl_data*)data)->Time_Max))
     {
+        ((Reader_libcurl::curl_data*)data)->Write_Stopped=true;
         return 0;
     }
 
     //GoTo
     if (((Reader_libcurl::curl_data*)data)->MI->Open_Buffer_Continue_GoTo_Get()!=(int64u)-1)
     {
+        ((Reader_libcurl::curl_data*)data)->Write_Stopped=true;
         return 0;
     }
 
@@ -821,12 +1130,50 @@ size_t libcurl_WriteData_CallBack(void *ptr, size_t size, size_t nmemb, void *da
     return size*nmemb;
 }
 
+//---------------------------------------------------------------------------
+// The transfer is stopped on purpose by returning 0 from the write callback,
+// some libcurl versions (e.g. 8.7.1 with HTTP/2) then return another error code than CURLE_WRITE_ERROR
+CURLcode Reader_libcurl_Perform(Reader_libcurl::curl_data* Curl_Data)
+{
+    Curl_Data->Write_Stopped=false;
+    CURLcode Result=curl_easy_perform(Curl_Data->Curl);
+    if (Result!=CURLE_OK && Curl_Data->Write_Stopped)
+        Result=CURLE_WRITE_ERROR;
+    return Result;
+}
+
+//---------------------------------------------------------------------------
+// Replaces the handle by a copy of it, the next transfer starting at Offset
+CURLcode Reader_libcurl_Restart(Reader_libcurl::curl_data* Curl_Data, int64u Offset)
+{
+    CURL* Temp=curl_easy_duphandle(Curl_Data->Curl);
+    if (Temp==0)
+        return CURLE_FAILED_INIT;
+    #if MEDIAINFO_NEXTPACKET
+        if (Curl_Data->CurlM)
+                curl_multi_remove_handle(Curl_Data->CurlM, Curl_Data->Curl);
+    #endif //MEDIAINFO_NEXTPACKET
+    curl_easy_cleanup(Curl_Data->Curl); Curl_Data->Curl=Temp;
+    #if MEDIAINFO_NEXTPACKET
+        if (Curl_Data->CurlM)
+                curl_multi_add_handle(Curl_Data->CurlM, Curl_Data->Curl);
+    #endif //MEDIAINFO_NEXTPACKET
+    if (Offset<0x80000000)
+    {
+        //We do NOT use large version if we can, because some version (tested: 7.15 linux) do NOT like large version (error code 18)
+        long Offset_Long=(long)Offset;
+        return curl_easy_setopt(Curl_Data->Curl, CURLOPT_RESUME_FROM, Offset_Long);
+    }
+    curl_off_t Offset_Off=(curl_off_t)Offset;
+    return curl_easy_setopt(Curl_Data->Curl, CURLOPT_RESUME_FROM_LARGE, Offset_Off);
+}
+
 bool Reader_libcurl_HomeIsSet()
 {
     #ifdef WINDOWS_UWP
         return false; //Environment is not aviable
     #else
-        #pragma warning(suppress : 4996) //'getenv': This function or variable may be unsafe.
+        MEDIAINFO_MSVC_SUPPRESS(4996) //'getenv': This function or variable may be unsafe.
         return getenv("HOME")?true:false;
     #endif
 }
@@ -839,17 +1186,17 @@ Ztring Reader_libcurl_ExpandFileName(const Ztring &FileName)
         Ztring FileName_Modified(FileName);
         if (FileName_Modified.find(__T("$HOME"))==0)
         {
-            #pragma warning(suppress : 4996) //'getenv': This function or variable may be unsafe.
+            MEDIAINFO_MSVC_SUPPRESS(4996) //'getenv': This function or variable may be unsafe.
             char* env=getenv("HOME");
             if (env)
-                FileName_Modified.FindAndReplace(__T("$HOME"), Ztring().From_Local(env));
+                FileName_Modified.FindAndReplace(__T("$HOME"), FileName_From_Native(env));
         }
         if (FileName_Modified.find(__T('~'))==0)
         {
-            #pragma warning(suppress : 4996) //'getenv': This function or variable may be unsafe.
+            MEDIAINFO_MSVC_SUPPRESS(4996) //'getenv': This function or variable may be unsafe.
             char* env=getenv("HOME");
             if (env)
-                FileName_Modified.FindAndReplace(__T("~"), Ztring().From_Local(env));
+                FileName_Modified.FindAndReplace(__T("~"), FileName_From_Native(env));
         }
         return FileName_Modified;
     #endif
@@ -898,7 +1245,7 @@ size_t Reader_libcurl::Format_Test(MediaInfo_Internal* MI, String File_Name)
 
     #if MEDIAINFO_EVENTS
         {
-            string File_Name_Local=Ztring(File_Name).To_Local();
+            string File_Name_Local=FileName_To_Native(File_Name);
             wstring File_Name_Unicode=Ztring(File_Name).To_Unicode();
             struct MediaInfo_Event_General_Start_0 Event;
             memset(&Event, 0xFF, sizeof(struct MediaInfo_Event_General_Start_0));
@@ -1059,22 +1406,22 @@ size_t Reader_libcurl::Format_Test_PerParser(MediaInfo_Internal* MI, const Strin
     #endif //defined MEDIAINFO_LIBCURL_DLL_RUNTIME
 
     Curl_Data=new curl_data();
-    Curl_Data->Ssl_CertificateFileName=MediaInfoLib::Config.Ssl_CertificateFileName_Get().To_Local();
+    Curl_Data->Ssl_CertificateFileName=FileName_To_Native(MediaInfoLib::Config.Ssl_CertificateFileName_Get());
     Curl_Data->Ssl_CertificateFormat=MediaInfoLib::Config.Ssl_CertificateFormat_Get().To_Local();
-    Curl_Data->Ssl_PrivateKeyFileName=MediaInfoLib::Config.Ssl_PrivateKeyFileName_Get().To_Local();
+    Curl_Data->Ssl_PrivateKeyFileName=FileName_To_Native(MediaInfoLib::Config.Ssl_PrivateKeyFileName_Get());
     Curl_Data->Ssl_PrivateKeyFormat=MediaInfoLib::Config.Ssl_PrivateKeyFormat_Get().To_Local();
-    Curl_Data->Ssl_CertificateAuthorityFileName=MediaInfoLib::Config.Ssl_CertificateAuthorityFileName_Get().To_Local();
-    Curl_Data->Ssl_CertificateAuthorityPath=MediaInfoLib::Config.Ssl_CertificateAuthorityPath_Get().To_Local();
-    Curl_Data->Ssl_CertificateRevocationListFileName=MediaInfoLib::Config.Ssl_CertificateRevocationListFileName_Get().To_Local();
+    Curl_Data->Ssl_CertificateAuthorityFileName=FileName_To_Native(MediaInfoLib::Config.Ssl_CertificateAuthorityFileName_Get());
+    Curl_Data->Ssl_CertificateAuthorityPath=FileName_To_Native(MediaInfoLib::Config.Ssl_CertificateAuthorityPath_Get());
+    Curl_Data->Ssl_CertificateRevocationListFileName=FileName_To_Native(MediaInfoLib::Config.Ssl_CertificateRevocationListFileName_Get());
     Curl_Data->Ssl_IgnoreSecurity=MediaInfoLib::Config.Ssl_IgnoreSecurity_Get();
-    Curl_Data->Ssh_PublicKeyFileName=Reader_libcurl_ExpandFileName(MediaInfoLib::Config.Ssh_PublicKeyFileName_Get()).To_Local();
+    Curl_Data->Ssh_PublicKeyFileName=FileName_To_Native(Reader_libcurl_ExpandFileName(MediaInfoLib::Config.Ssh_PublicKeyFileName_Get()));
     if (Curl_Data->Ssh_PublicKeyFileName.empty())
     {
         if (Reader_libcurl_HomeIsSet())
         {
             Ztring Temp=Reader_libcurl_ExpandFileName(__T("$HOME/.ssh/id_rsa.pub"));
             if (File::Exists(Temp))
-                Curl_Data->Ssh_PublicKeyFileName=Temp.To_Local();
+                Curl_Data->Ssh_PublicKeyFileName=FileName_To_Native(Temp);
         }
         else
         {
@@ -1082,14 +1429,14 @@ size_t Reader_libcurl::Format_Test_PerParser(MediaInfo_Internal* MI, const Strin
                 Curl_Data->Ssh_PublicKeyFileName="id_rsa.pub";
         }
     }
-    Curl_Data->Ssh_PrivateKeyFileName=Reader_libcurl_ExpandFileName(MediaInfoLib::Config.Ssh_PrivateKeyFileName_Get()).To_Local();
+    Curl_Data->Ssh_PrivateKeyFileName=FileName_To_Native(Reader_libcurl_ExpandFileName(MediaInfoLib::Config.Ssh_PrivateKeyFileName_Get()));
     if (Curl_Data->Ssh_PrivateKeyFileName.empty())
     {
         if (Reader_libcurl_HomeIsSet())
         {
             Ztring Temp=Reader_libcurl_ExpandFileName(__T("$HOME/.ssh/id_rsa"));
             if (File::Exists(Temp))
-                Curl_Data->Ssh_PrivateKeyFileName=Temp.To_Local();
+                Curl_Data->Ssh_PrivateKeyFileName=FileName_To_Native(Temp);
         }
         else
         {
@@ -1097,11 +1444,11 @@ size_t Reader_libcurl::Format_Test_PerParser(MediaInfo_Internal* MI, const Strin
                 Curl_Data->Ssh_PrivateKeyFileName = "id_rsa";
         }
     }
-    Curl_Data->Ssh_KnownHostsFileName=Reader_libcurl_ExpandFileName(MediaInfoLib::Config.Ssh_KnownHostsFileName_Get()).To_Local();
+    Curl_Data->Ssh_KnownHostsFileName=FileName_To_Native(Reader_libcurl_ExpandFileName(MediaInfoLib::Config.Ssh_KnownHostsFileName_Get()));
     if (Curl_Data->Ssh_KnownHostsFileName.empty())
     {
         if (Reader_libcurl_HomeIsSet())
-            Curl_Data->Ssh_KnownHostsFileName=Reader_libcurl_ExpandFileName(__T("$HOME/.ssh/known_hosts")).To_Local();
+            Curl_Data->Ssh_KnownHostsFileName=FileName_To_Native(Reader_libcurl_ExpandFileName(__T("$HOME/.ssh/known_hosts")));
         else
             Curl_Data->Ssh_KnownHostsFileName="known_hosts";
     }
@@ -1109,6 +1456,13 @@ size_t Reader_libcurl::Format_Test_PerParser(MediaInfo_Internal* MI, const Strin
     Curl_Data->Curl=curl_easy_init();
     if (Curl_Data->Curl==NULL)
         return 0;
+    #if defined(__ANDROID__)
+        if (Curl_Data->Ssl_CertificateAuthorityFileName.empty() && Curl_Data->Ssl_CertificateAuthorityPath.empty() && !Curl_Data->Ssl_IgnoreSecurity)
+            Reader_libcurl_CertificateAuthorityAndroid(Curl_Data->Curl);
+    #elif MEDIAINFO_LIBCURL_CAINFO_FALLBACK
+        if (Curl_Data->Ssl_CertificateAuthorityFileName.empty() && Curl_Data->Ssl_CertificateAuthorityPath.empty() && !Curl_Data->Ssl_IgnoreSecurity)
+            Reader_libcurl_CertificateAuthorityFallback(Curl_Data->Curl);
+    #endif
     #if MEDIAINFO_NEXTPACKET
         if (MI->Config.NextPacket_Get())
         {
@@ -1123,6 +1477,14 @@ size_t Reader_libcurl::Format_Test_PerParser(MediaInfo_Internal* MI, const Strin
     #endif //MEDIAINFO_NEXTPACKET
     Curl_Data->MI=MI;
     Curl_Data->File_Name=File_Name;
+    {
+        CURLcode Result=Reader_libcurl_Protocols_Set(Curl_Data->Curl);
+        if (Result)
+        {
+            Curl_Log(Result);
+            return 0;
+        }
+    }
     if (MI->Config.File_TimeToLive_Get())
         Curl_Data->Time_Max=time(0)+(time_t)MI->Config.File_TimeToLive_Get();
     if (!MI->Config.File_Curl_Get(__T("UserAgent")).empty())
@@ -1134,6 +1496,18 @@ size_t Reader_libcurl::Format_Test_PerParser(MediaInfo_Internal* MI, const Strin
     }
     if (!MI->Config.File_Curl_Get(__T("Proxy")).empty())
         curl_easy_setopt(Curl_Data->Curl, CURLOPT_PROXY, MI->Config.File_Curl_Get(__T("Proxy")).To_Local().c_str());
+    #if MEDIAINFO_LIBCURL_HTTPS_PROXY
+        //Not in SetOptions(): the proxy may come from the environment and be used with any protocol. The result is not checked: a libcurl without HTTPS proxy support refuses these options.
+        if (!Curl_Data->Ssl_CertificateAuthorityFileName.empty())
+            curl_easy_setopt(Curl_Data->Curl, CURLOPT_PROXY_CAINFO, Curl_Data->Ssl_CertificateAuthorityFileName.c_str());
+        if (!Curl_Data->Ssl_CertificateAuthorityPath.empty())
+            curl_easy_setopt(Curl_Data->Curl, CURLOPT_PROXY_CAPATH, Curl_Data->Ssl_CertificateAuthorityPath.c_str());
+        if (Curl_Data->Ssl_IgnoreSecurity)
+        {
+            curl_easy_setopt(Curl_Data->Curl, CURLOPT_PROXY_SSL_VERIFYPEER, 0);
+            curl_easy_setopt(Curl_Data->Curl, CURLOPT_PROXY_SSL_VERIFYHOST, 0);
+        }
+    #endif //MEDIAINFO_LIBCURL_HTTPS_PROXY
     ZtringList HttpHeaderStrings; HttpHeaderStrings.Separator_Set(0, EOL); //End of line is set depending of the platform: \n on Linux, \r on Mac, or \r\n on Windows
     HttpHeaderStrings.Write(MI->Config.File_Curl_Get(__T("HttpHeader")));
     if (!HttpHeaderStrings.empty())
@@ -1145,36 +1519,10 @@ size_t Reader_libcurl::Format_Test_PerParser(MediaInfo_Internal* MI, const Strin
 
     // URL encoding
     Http::Url File_URL=Http::Url(Ztring(Curl_Data->File_Name).To_UTF8());
-    MediaInfo_Config::urlencode UrlEncode=Config.URLEncode_Get();
-    if (UrlEncode==MediaInfo_Config::URLEncode_Guess)
-    {
-        UrlEncode=DetectPercentEncode(File_URL.Path, true);
-        if (UrlEncode!=MediaInfo_Config::URLEncode_No && DetectPercentEncode(File_URL.Host)==MediaInfo_Config::URLEncode_No)
-            UrlEncode=MediaInfo_Config::URLEncode_No;
-        if (UrlEncode!=MediaInfo_Config::URLEncode_No)
-        {
-            ZtringListList List;
-            List.Separator_Set(0, "&");
-            List.Separator_Set(1, "=");
-            for (size_t i=0; i<List.size(); i++)
-                for (size_t j=0; j<List[i].size(); j++)
-                    if (DetectPercentEncode(File_URL.Query)==MediaInfo_Config::URLEncode_No)
-                        UrlEncode=MediaInfo_Config::URLEncode_No;
-        }
-        if (UrlEncode!=MediaInfo_Config::URLEncode_No && DetectPercentEncode(File_URL.Fragment)==MediaInfo_Config::URLEncode_No)
-            UrlEncode=MediaInfo_Config::URLEncode_No;
-    }
-    if (UrlEncode==MediaInfo_Config::URLEncode_No)
-    {
-        File_URL.User=PercentEncode(File_URL.User);
-        File_URL.Password=PercentEncode(File_URL.Password);
-        File_URL.Host=PercentEncode(File_URL.Host);
-        File_URL.Path=PercentEncode(File_URL.Path);
-        File_URL.Query=PercentEncode(File_URL.Query);
-        File_URL.Fragment=PercentEncode(File_URL.Fragment);
+    bool IsModified=false;
+    MediaInfo_Config::urlencode UrlEncode=Reader_libcurl_UrlEncode(File_URL, IsModified);
+    if (IsModified)
         Curl_Data->File_Name=Ztring().From_UTF8(File_URL.ToString());
-        UrlEncode=MediaInfo_Config::URLEncode_Yes;
-    }
 
     //Special cases
     if (!File_URL.Protocol.empty())
@@ -1288,7 +1636,7 @@ size_t Reader_libcurl::Format_Test_PerParser_Continue (MediaInfo_Internal* MI)
     if (ShouldContinue)
     {
         CURLcode Result=CURLE_WRITE_ERROR;
-        while ((!(Curl_Data->Status[File__Analyze::IsFinished] || (StopAfterFilled && Curl_Data->Status[File__Analyze::IsFilled]))) && Result==CURLE_WRITE_ERROR)
+        while ((!(Curl_Data->Status[File__Analyze::IsFinished] || (StopAfterFilled && Curl_Data->Status[File__Analyze::IsFilled]))) && Result==CURLE_WRITE_ERROR && !Curl_Data->Http_Error)
         {
             //GoTo
             if (Curl_Data->MI->Open_Buffer_Continue_GoTo_Get()!=(int64u)-1)
@@ -1298,33 +1646,14 @@ size_t Reader_libcurl::Format_Test_PerParser_Continue (MediaInfo_Internal* MI)
                     Curl_Data->Debug_BytesRead=0;
                     Curl_Data->Debug_Count++;
                 #endif //MEDIAINFO_DEBUG
-                CURLcode Code;
-                CURL* Temp=curl_easy_duphandle(Curl_Data->Curl);
-                if (Temp==0)
+                CURLcode Code=Reader_libcurl_Restart(Curl_Data, Curl_Data->MI->Open_Buffer_Continue_GoTo_Get());
+                if (Code==CURLE_FAILED_INIT)
                     return 0;
-                #if MEDIAINFO_NEXTPACKET
-                    if (Curl_Data->CurlM)
-                            curl_multi_remove_handle(Curl_Data->CurlM, Curl_Data->Curl);
-                #endif //MEDIAINFO_NEXTPACKET
-                curl_easy_cleanup(Curl_Data->Curl); Curl_Data->Curl=Temp;
-                #if MEDIAINFO_NEXTPACKET
-                    if (Curl_Data->CurlM)
-                            curl_multi_add_handle(Curl_Data->CurlM, Curl_Data->Curl);
-                #endif //MEDIAINFO_NEXTPACKET
-                if (Curl_Data->MI->Open_Buffer_Continue_GoTo_Get()<0x80000000)
-                {
-                    //We do NOT use large version if we can, because some version (tested: 7.15 linux) do NOT like large version (error code 18)
-                    long File_GoTo_Long=(long)Curl_Data->MI->Open_Buffer_Continue_GoTo_Get();
-                    Code=curl_easy_setopt(Curl_Data->Curl, CURLOPT_RESUME_FROM, File_GoTo_Long);
-                }
-                else
-                {
-                    curl_off_t File_GoTo_Off=(curl_off_t)Curl_Data->MI->Open_Buffer_Continue_GoTo_Get();
-                    Code=curl_easy_setopt(Curl_Data->Curl, CURLOPT_RESUME_FROM_LARGE, File_GoTo_Off);
-                }
                 if (Code==CURLE_OK)
                 {
                     Curl_Data->FileOffset=Curl_Data->MI->Open_Buffer_Continue_GoTo_Get();
+                    Curl_Data->Data_Offset=Curl_Data->FileOffset;
+                    Curl_Data->Seek_Done=true;
                     MI->Open_Buffer_Init((int64u)-1, Curl_Data->MI->Open_Buffer_Continue_GoTo_Get());
                 }
             }
@@ -1401,9 +1730,7 @@ size_t Reader_libcurl::Format_Test_PerParser_Continue (MediaInfo_Internal* MI)
                                     }
 
                                     Curl_Data->CountOfSeconds++;
-                                    #ifdef WINDOWS
-                                        Sleep(1000);
-                                    #endif //WINDOWS
+                                    std::this_thread::sleep_for(std::chrono::seconds(1));
 
                                     continue;
                                 }
@@ -1439,14 +1766,14 @@ size_t Reader_libcurl::Format_Test_PerParser_Continue (MediaInfo_Internal* MI)
                 else
             #endif //MEDIAINFO_NEXTPACKET
             {
-                Result=curl_easy_perform(Curl_Data->Curl);
+                Result=Reader_libcurl_Perform(Curl_Data);
                 if (Result==CURLE_WRITE_ERROR && Curl_Data->Init_NotAFile)
                 {
                     //Not possible to get the file with UTF-8, trying local code page
                     Curl_Data->Init_NotAFile=false;
                     string FileName_String=Ztring(Curl_Data->File_Name).To_Local();
                     curl_easy_setopt(Curl_Data->Curl, CURLOPT_URL, FileName_String.c_str());
-                    Result=curl_easy_perform(Curl_Data->Curl);
+                    Result=Reader_libcurl_Perform(Curl_Data);
                 }
                 if ((MI->Config.File_IsGrowing                                                                          //Was previously detected as growing
                   || (!MI->Config.File_IsNotGrowingAnymore && MI->Config.File_GrowingFile_Force_Get())))                //Forced test and container did not indicate it is not growing anymore
@@ -1481,13 +1808,11 @@ size_t Reader_libcurl::Format_Test_PerParser_Continue (MediaInfo_Internal* MI)
                                 curl_off_t FileSize_Old_Off=(curl_off_t)FileSize_Old;
                                 curl_easy_setopt(Curl_Data->Curl, CURLOPT_RESUME_FROM_LARGE, FileSize_Old_Off);
                             }
-                            Result=curl_easy_perform(Curl_Data->Curl);
+                            Result=Reader_libcurl_Perform(Curl_Data);
 
                             if (FileSize_Old==Curl_Data->FileSize)
                             {
-                                #ifdef WINDOWS
-                                    Sleep(1000);
-                                #endif //WINDOWS
+                                std::this_thread::sleep_for(std::chrono::seconds(1));
                             }
                         }
 
@@ -1511,6 +1836,20 @@ size_t Reader_libcurl::Format_Test_PerParser_Continue (MediaInfo_Internal* MI)
                             break;
                         }
                     }
+                }
+            }
+
+            //Unexpected error after a seek, the transfer is started again from the first byte not received
+            if (Result!=CURLE_OK && Result!=CURLE_WRITE_ERROR && Curl_Data->Seek_Done && Curl_Data->Retry_Count<3)
+            {
+                Curl_Data->Retry_Count++;
+                CURLcode Code=Reader_libcurl_Restart(Curl_Data, Curl_Data->Data_Offset);
+                if (Code==CURLE_FAILED_INIT)
+                    return 0;
+                if (Code==CURLE_OK)
+                {
+                    Result=CURLE_WRITE_ERROR; //Continue the loop
+                    continue;
                 }
             }
 
@@ -1600,6 +1939,9 @@ size_t Reader_libcurl::Format_Test_PerParser_Seek (MediaInfo_Internal* MI, size_
 //---------------------------------------------------------------------------
 bool Reader_libcurl::Load(const Ztring &File_Name)
 {
+    #if !defined MEDIAINFO_LIBCURL_DLL_RUNTIME || !MEDIAINFO_EVENTS
+        (void)File_Name;
+    #endif //!defined MEDIAINFO_LIBCURL_DLL_RUNTIME || !MEDIAINFO_EVENTS
     #if defined MEDIAINFO_LIBCURL_DLL_RUNTIME
         if (libcurl_Module_Count==0)
         {
@@ -1617,7 +1959,7 @@ bool Reader_libcurl::Load(const Ztring &File_Name)
                 libcurl_Module=g_module_open(MEDIAINFODLL_NAME, G_MODULE_BIND_LAZY);
             #elif defined (_WIN32) || defined (WIN32)
                 #ifdef WINDOWS_UWP
-                    libcurl_Module=LoadPackagedLibrary(__T("libcurl.dll"), 0);
+                    libcurl_Module=LoadPackagedLibrary(L"libcurl.dll", 0); //Only wide characters
                 #else
                     if (sizeof(size_t)==8)
                         libcurl_Module=LoadLibrary(__T("libcurl-x64.dll"));

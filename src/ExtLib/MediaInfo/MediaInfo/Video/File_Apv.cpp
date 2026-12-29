@@ -23,7 +23,6 @@
 //---------------------------------------------------------------------------
 #include "MediaInfo/Video/File_Apv.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
-#include <cmath>
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -36,6 +35,7 @@ namespace MediaInfoLib
 //---------------------------------------------------------------------------
 extern const char* Mpegv_colour_primaries(int8u colour_primaries);
 extern const char* Mpegv_transfer_characteristics(int8u transfer_characteristics);
+extern std::string Mpegv_colour_description(const char* Name, int64u Value);
 extern const char* Mpegv_matrix_coefficients(int8u matrix_coefficients);
 extern const char* Mpegv_matrix_coefficients_ColorSpace(int8u matrix_coefficients);
 extern const char* Avc_video_full_range[];
@@ -130,9 +130,9 @@ void File_Apv::Streams_Accept()
     Fill(Stream_Video, 0, Video_ChromaSubsampling, APV_Chroma(frame_info_Current.chroma_format_idc));
     Fill(Stream_Video, 0, Video_BitDepth, frame_info_Current.bit_depth_minus8 + 8);
     if (frame_info_Current.color_description_present_flag) {
-        Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_primaries(frame_info_Current.color_primaries));
-        Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_transfer_characteristics(frame_info_Current.transfer_characteristics));
-        Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_matrix_coefficients(frame_info_Current.matrix_coefficients));
+        Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_description(Mpegv_colour_primaries(frame_info_Current.color_primaries), frame_info_Current.color_primaries).c_str());
+        Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_colour_description(Mpegv_transfer_characteristics(frame_info_Current.transfer_characteristics), frame_info_Current.transfer_characteristics).c_str());
+        Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_colour_description(Mpegv_matrix_coefficients(frame_info_Current.matrix_coefficients), frame_info_Current.matrix_coefficients).c_str());
         Fill(Stream_Video, 0, Video_colour_range, frame_info_Current.full_range_flag ? "Full" : "Limited");
     }
 }
@@ -146,56 +146,7 @@ void File_Apv::Streams_Fill()
 void File_Apv::Streams_Finish()
 {
     //Merge info about different HDR formats
-    auto HDR_Format = HDR.find(Video_HDR_Format);
-    if (HDR_Format != HDR.end())
-    {
-        std::bitset<HdrFormat_Max> HDR_Present;
-        size_t HDR_FirstFormatPos = (size_t)-1;
-        for (size_t i = 0; i < HdrFormat_Max; ++i)
-            if (!HDR_Format->second[i].empty())
-            {
-                if (HDR_FirstFormatPos == (size_t)-1)
-                    HDR_FirstFormatPos = i;
-                HDR_Present[i] = true;
-            }
-        bool LegacyStreamDisplay = MediaInfoLib::Config.LegacyStreamDisplay_Get();
-        for (const auto& HDR_Item : HDR)
-        {
-            size_t i = HDR_FirstFormatPos;
-            size_t HDR_FirstFieldNonEmpty = (size_t)-1;
-            if (HDR_Item.first > Video_HDR_Format_Compatibility)
-            {
-                for (; i < HdrFormat_Max; ++i)
-                {
-                    if (!HDR_Present[i])
-                        continue;
-                    if (HDR_FirstFieldNonEmpty == (size_t)-1 && !HDR_Item.second[i].empty())
-                        HDR_FirstFieldNonEmpty = i;
-                    if (!HDR_Item.second[i].empty() && HDR_FirstFieldNonEmpty < HdrFormat_Max && HDR_Item.second[i] != HDR_Item.second[HDR_FirstFieldNonEmpty])
-                        break;
-                }
-            }
-            if (i == HdrFormat_Max && HDR_FirstFieldNonEmpty != (size_t)-1)
-                Fill(Stream_Video, 0, HDR_Item.first, HDR_Item.second[HDR_FirstFieldNonEmpty]);
-            else
-            {
-                ZtringList Value;
-                Value.Separator_Set(0, __T(" / "));
-                if (i != HdrFormat_Max)
-                    for (i = HDR_FirstFormatPos; i < HdrFormat_Max; ++i)
-                    {
-                        if (!LegacyStreamDisplay && HDR_FirstFormatPos != HdrFormat_SmpteSt2086 && i >= HdrFormat_SmpteSt2086)
-                            break;
-                        if (!HDR_Present[i])
-                            continue;
-                        Value.push_back(HDR_Item.second[i]);
-                    }
-                auto Value_Flat = Value.Read();
-                if (!Value.empty() && Value_Flat.size() > (Value.size() - 1) * 3)
-                    Fill(Stream_Video, 0, HDR_Item.first, Value.Read());
-            }
-        }
-    }
+    Fill_HDR(HDR);
 
     if (!maximum_content_light_level.empty())
         Fill(Stream_Video, 0, Video_MaxCLL, maximum_content_light_level);
@@ -210,7 +161,7 @@ void File_Apv::Streams_Finish()
 //---------------------------------------------------------------------------
 bool File_Apv::FileHeader_Begin()
 {
-    if (IsSub)
+    if (IsSub && !IsFormatCandidate)
         return true;
 
     //Must have enough buffer for having header
@@ -351,7 +302,7 @@ void File_Apv::Header_Parse()
         Get_B4 (tile_size,                                      "tile_size");
         FILLING_BEGIN();
             Header_Fill_Size(Element_Offset + tile_size);
-            Header_Fill_Code(0, PosTiles < frame_info_Current.NumTiles ? "title" : "filler");
+            Header_Fill_Code(0, PosTiles < frame_info_Current.NumTiles ? "tile" : "filler");
             DataMustAlwaysBeComplete = true;
         FILLING_END();
         break;
@@ -502,8 +453,8 @@ void File_Apv::tile_info(FrameInfo& fi)
         Trusted_IsNot("Tile width or height is too small");
         return;
     }
-    int32u FrameWidthInMbsY = static_cast<int32u>(ceil(fi.frame_width / 16));
-    int32u FrameHeightInMbsY = static_cast<int32u>(ceil(fi.frame_height / 16));
+    int32u FrameWidthInMbsY = (fi.frame_width + 15) / 16;
+    int32u FrameHeightInMbsY = (fi.frame_height + 15) / 16;
     int32u tileCols = 0;
     int32u tileRows = 0;
     // Calculate number of columns
@@ -699,7 +650,7 @@ void File_Apv::metadata_mdcv()
         HDR_Format = __T("SMPTE ST 2086");
         HDR[Video_HDR_Format_Compatibility][HdrFormat_SmpteSt2086] = "HDR10";
     }
-    Get_MasteringDisplayColorVolume(HDR[Video_MasteringDisplay_ColorPrimaries][HdrFormat_SmpteSt2086], HDR[Video_MasteringDisplay_Luminance][HdrFormat_SmpteSt2086], true);
+    Get_MasteringDisplayColorVolume(HDR[Video_MasteringDisplay_ColorPrimaries][HdrFormat_SmpteSt2086], HDR[Video_MasteringDisplay_Luminance][HdrFormat_SmpteSt2086], MdcvFormat_Apv);
     Element_End0();
 }
 

@@ -27,6 +27,7 @@
 #include "ZenLib/CriticalSection.h"
 #include "ZenLib/ZtringListList.h"
 #include "ZenLib/Translation.h"
+#include "MediaInfo/CountMessages.h"
 #include "ZenLib/InfoMap.h"
 #include <set>
 #include <bitset>
@@ -80,6 +81,14 @@ enum class display_if
     Supported,
     Always,
 };
+
+//---------------------------------------------------------------------------
+//ASCII letter in lower case, for the names and the values of the options compared to ASCII texts: the same result with and without
+//Unicode (other values are not changed, neither the bytes of the UTF-8 text without Unicode nor the values of wchar_t with Unicode)
+inline Char ToLower_ASCII(Char c)
+{
+    return (c>=__T('A') && c<=__T('Z'))?(Char)(c-__T('A')+__T('a')):c;
+}
 
 //***************************************************************************
 // Class MediaInfo_Config
@@ -199,6 +208,7 @@ public :
 
           void      Language_Set (const ZtringListList &NewLanguage);
           Ztring    Language_Get ();
+          Ztring    Language_Format (const ZtringListList &Request);
           Ztring    Language_Get (const Ztring &Value);
           Ztring    Language_Get_Translate(const Ztring &Par, const Ztring &Value);
           Ztring    Language_Get (const Ztring &Count, const Ztring &Value, bool ValueIsAlwaysSame=false);
@@ -215,6 +225,10 @@ public :
 
           void      Inform_Timestamp_Set (bool NewValue);
           bool      Inform_Timestamp_Get ();
+          void      Inform_HalfWidth_Set (bool NewValue);
+          bool      Inform_HalfWidth_Get ();
+          void      Inform_HideEnvironment_Set (bool NewValue);
+          bool      Inform_HideEnvironment_Get ();
 
           #if MEDIAINFO_ADVANCED
           Ztring    Cover_Data_Set (const Ztring &NewValue);
@@ -257,6 +271,8 @@ public :
     const Ztring   &Info_Get (stream_t KindOfStream, const Ztring &Value, info_t KindOfInfo=Info_Text);
     const Ztring   &Info_Get (stream_t KindOfStream, size_t Pos, info_t KindOfInfo=Info_Text);
     const ZtringListList &Info_Get(stream_t KindOfStream); //Should not be, but too difficult to hide it
+    size_t Info_Find(stream_t KindOfStream, const Ztring &ToFind, size_t KindOfSearch=Info_Name); //Position of the field, Error if not found
+    size_t Info_Find(stream_t KindOfStream, const char* ToFind); //Same, with a name in UTF-8
 
           Ztring    Info_Parameters_Get (bool Complete=false);
           Ztring    HideShowParameter   (const Ztring &Value, ZenLib::Char Show);
@@ -340,7 +356,13 @@ public :
     #if MEDIAINFO_CONFORMANCE
           Ztring      Conformance_Limit_Set (const Ztring &Value);
           int64u      Conformance_Limit_Get ();
+          Ztring      Conformance_Output_Set (const Ztring &Value);
+          bool        Conformance_Structured_Get ();
     #endif //MEDIAINFO_CONFORMANCE
+    #if defined(MEDIAINFO_EBUQC_YES)
+          void        Conformance_EbuQcCards_Set (bool NewValue);
+          bool        Conformance_EbuQcCards_Get ();
+    #endif //defined(MEDIAINFO_EBUQC_YES)
     #if MEDIAINFO_ADVANCED
           void        Collection_Trigger_Set (const Ztring& Value);
           int64s      Collection_Trigger_Get();
@@ -366,8 +388,8 @@ public :
           void     Log_Send(int8u Type, int8u Severity, int32u MessageCode, const Ztring &Message);
           void     Log_Send(int8u Type, int8u Severity, int32u MessageCode, const char* Message) {return Log_Send(Type, Severity, MessageCode, Ztring().From_Local(Message));}
     #else //MEDIAINFO_EVENTS
-          inline void Log_Send(int8u Type, int8u Severity, int32u MessageCode, const Ztring &Message) {}
-          inline void Log_Send(int8u Type, int8u Severity, int32u MessageCode, const char* Message) {}
+          inline void Log_Send(int8u /*Type*/, int8u /*Severity*/, int32u /*MessageCode*/, const Ztring &/*Message*/) {}
+          inline void Log_Send(int8u /*Type*/, int8u /*Severity*/, int32u /*MessageCode*/, const char* /*Message*/) {}
     #endif //MEDIAINFO_EVENTS
 
     #if defined(MEDIAINFO_GRAPHVIZ_YES)
@@ -375,31 +397,29 @@ public :
     #endif //defined(MEDIAINFO_GRAPH_YES)
 
     #if MEDIAINFO_CONFORMANCE
-          string        AdmProfile (const Ztring& Value);
+          string        Profile(const Ztring& Value); //Comma separated list of profiles of any format, case, hyphens and underscores are ignored, added to the profiles already requested, an empty value clears them
+          string        Profile_List();
           struct adm_profile
           {
               bool Auto;
               int8u BS2076;
               int8u Ebu3392;
+              int8u Ebu3392_Types; // Bit n set means typeLabel n is permitted, 0 means all
+              int8u Ebu3393;
 
               adm_profile() :
                   Auto(false),
                   BS2076((int8u)-1),
-                  Ebu3392((int8u)-1)
+                  Ebu3392((int8u)-1),
+                  Ebu3392_Types(0),
+                  Ebu3393((int8u)-1)
               {}
           };
           adm_profile   AdmProfile();
-          string        AdmProfile_List();
-          string        Mp4Profile(const Ztring& Value);
           string        Mp4Profile();
-          string        Mp4Profile_List();
-          string        MxfProfile(const Ztring& Value);
           string        MxfProfile();
-          string        MxfProfile_List();
-          string        UsacProfile(const Ztring& Value);
           int8u         UsacProfile();
-          string        UsacProfile_List();
-          string        Profile_List();
+          bool          DolbyVisionProfile(); //Dolby Vision RPU and XML metadata checks
           void          WarningError(bool Value);
           bool          WarningError();
     #endif
@@ -445,11 +465,6 @@ public :
     #endif //MEDIAINFO_FIXITY
 
 private :
-    #if MEDIAINFO_CONFORMANCE
-        static string ProfileList_Set(const Ztring& Value, const char* const* Names, size_t Names_Size, const char* Kind, string& Result); //Comma separated list of names, case and hyphens are ignored, Result is the list of the names as provided in Names
-        string        ProfileList_Get(const char* const* Names, size_t Names_Size); //One name per line
-    #endif //MEDIAINFO_CONFORMANCE
-
     int64u          FormatDetection_MaximumOffset;
     #if MEDIAINFO_ADVANCED
         int64u      VariableGopDetection_Occurences;
@@ -507,6 +522,8 @@ private :
     bool            ReadByHuman;
     bool            Inform_Version;
     bool            Inform_Timestamp;
+    bool            Inform_HalfWidth;
+    bool            Inform_HideEnvironment;
     bool            Legacy;
     bool            LegacyStreamDisplay;
     bool            SkipBinaryData;
@@ -520,6 +537,10 @@ private :
     Ztring          ThousandsPoint;
     Ztring          CarriageReturnReplace;
     Translation     Language; //ex. : "KB;Ko"
+    Translation     Language_Count_Default;
+    Translation     Language_Count_Selected; // Unmerged catalog: preserves fallback provenance.
+    CountMessages::CatalogRules Language_Count_DefaultRules;
+    CountMessages::CatalogRules Language_Count_SelectedRules;
     ZtringListList  Custom_View; //Definition of "General", "Video", "Audio", "Text", "Other", "Image"
     ZtringListList  Custom_View_Replace; //ToReplace;ReplaceBy
     #if MEDIAINFO_FLAG1
@@ -538,12 +559,18 @@ private :
     InfoMap         Iso639_1;
     InfoMap         Iso639_2;
     ZtringListList  Info[Stream_Max]; //General info
+    std::vector<int16u> Info_Index[Stream_Max]; //Hash table of the names in Info, content is the position in Info
+    template<typename T> size_t Info_Find_Internal(stream_t KindOfStream, const T* Name, size_t Name_Size);
 
     ZtringListList  SubFile_Config;
 
     #if MEDIAINFO_CONFORMANCE
         int64u      Conformance_Limit;
+        bool        Conformance_Structured;
     #endif //MEDIAINFO_CONFORMANCE
+    #if defined(MEDIAINFO_EBUQC_YES)
+        bool        Conformance_EbuQcCards;
+    #endif //defined(MEDIAINFO_EBUQC_YES)
     #if MEDIAINFO_ADVANCED
         int64s      Collection_Trigger;
         display_if  Collection_Display;
@@ -571,6 +598,7 @@ private :
     string          Mp4_Profile;
     string          Mxf_Profile;
     int8u           Usac_Profile;
+    bool            DolbyVision_Profile;
     bool            Warning_Error;
     #endif
 

@@ -40,17 +40,20 @@ using namespace std;
 #include "MediaInfo/Multiple/File_Dvdv.h"
 #include "MediaInfo/MediaInfo_Config.h"
 #include "MediaInfo/MediaInfo_Internal.h"
+#include "ZenLib/FileName.h"
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
 {
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char*  IFO_VTS_Category[]=
 {
     "Normal",
     "Karaoke",
 };
+#endif //MEDIAINFO_TRACE
 
 static const char*  IFO_Format_V[]=
 {
@@ -76,6 +79,7 @@ static const char*  IFO_CodecV[]=
     "",
 };
 
+#if MEDIAINFO_TRACE
 static const char*  IFO_Standard[]=
 {
     "NTSC",
@@ -83,6 +87,7 @@ static const char*  IFO_Standard[]=
     "",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 static const float32  IFO_AspectRatio[]=
 {
@@ -109,7 +114,7 @@ static const size_t IFO_Height[4][8]=
  };
 
 static const float64 IFO_FrameRate[]=
-{29.970, 25.000};
+{30000.0/1001, 25.000};
 
 static const char*  IFO_Format_A[]=
 {
@@ -147,6 +152,7 @@ static const char*  IFO_CodecA[]=
     "SDDS",
 };
 
+#if MEDIAINFO_TRACE
 static const char*  IFO_ModeA[]=
 {
     "",
@@ -154,6 +160,7 @@ static const char*  IFO_ModeA[]=
     "Surround",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 static const char*  IFO_ResolutionA[]=
 {
@@ -237,6 +244,7 @@ static const char*  IFO_Language_MoreT[]=
 static const size_t IFO_PlaybackTime_FrameRate[]=
 {0, 25, 0, 30};
 
+#if MEDIAINFO_TRACE
 static const char*  IFO_MenuType[]=
 {
     "",
@@ -256,6 +264,7 @@ static const char*  IFO_MenuType[]=
     "",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 extern const char*  AC3_ChannelPositions[];
@@ -271,6 +280,7 @@ File_Dvdv::File_Dvdv()
 {
     //Temp
     VTS_Attributes_AreHere=false;
+    Sectors_End=0;
     Program_Pos=0;
     Time_Pos=0;
 }
@@ -283,7 +293,7 @@ File_Dvdv::File_Dvdv()
 void File_Dvdv::Streams_Finish()
 {
     //Manage related VOB files
-    if (!IsSub && !Config->File_IsReferenced_Get() && File_Name.size()>=5 && File_Name.find(__T("0.IFO"), File_Name.size()-5)!=string::npos)
+    if (!IsSub && !Config->File_IsReferenced_Get() && RelatedFiles_CanBeSearched(File_Name) && File_Name.size()>=5 && File_Name.find(__T("0.IFO"), File_Name.size()-5)!=string::npos)
     {
         Ztring VOB_File=File_Name.substr(0, File_Name.size()-5)+__T("1.VOB");
 
@@ -292,10 +302,11 @@ void File_Dvdv::Streams_Finish()
         vector<Ztring> Languages[2];
         for (size_t StreamKind=Stream_Audio; StreamKind<=Stream_Text; StreamKind++)
             for (size_t StreamPos=0; StreamPos<Count_Get((stream_t)StreamKind); StreamPos++)
-                Languages[StreamKind-Stream_Audio].push_back(Retrieve_Const((stream_t)StreamKind, StreamPos, Fill_Parameter((stream_t)StreamKind, Generic_Language)));
+                Languages[StreamKind-Stream_Audio].push_back(Retrieve((stream_t)StreamKind, StreamPos, Fill_Parameter((stream_t)StreamKind, Generic_Language)));
 
         MediaInfo_Internal MI;
         MI.Option(__T("File_IsReferenced"), __T("1"));
+        MI.Option(__T("File_DisplayCaptions"), Config->Option(__T("File_DisplayCaptions_Get"), Ztring()));
         if (MI.Open(VOB_File))
         {
             Merge(MI);
@@ -304,17 +315,13 @@ void File_Dvdv::Streams_Finish()
                     if (!Languages[StreamKind-Stream_Audio][StreamPos].empty())
                         Fill((stream_t)StreamKind, StreamPos, Fill_Parameter((stream_t)StreamKind, Generic_Language), Languages[StreamKind-Stream_Audio][StreamPos], true);
         }
-        auto SeparatorPos=VOB_File.find_last_of(__T("/\\"));
-        if (SeparatorPos!=string::npos)
-        {
-            auto FileSize=Retrieve_Const(Stream_General, 0, General_FileSize).To_int64u();
-            FileSize+=MI.Get(Stream_General, 0, General_FileSize).To_int64u();
-            Fill(Stream_General, 0, General_FileSize, FileSize, 10, true);
-            VOB_File.erase(0, SeparatorPos+1);
-            for (size_t StreamKind=Stream_General+1; StreamKind<Stream_Max; StreamKind++)
-                for (size_t StreamPos=0; StreamPos<Count_Get((stream_t)StreamKind); StreamPos++)
-                    Fill((stream_t)StreamKind, StreamPos, "Source", VOB_File);
-        }
+        auto FileSize=Retrieve_Value(Stream_General, 0, General_FileSize).To_int64u();
+        FileSize+=MI.Get(Stream_General, 0, General_FileSize).To_int64u();
+        Fill(Stream_General, 0, General_FileSize, FileSize, 10, true);
+        VOB_File=FileName::FullName_Get(VOB_File);
+        for (size_t StreamKind=Stream_General+1; StreamKind<Stream_Max; StreamKind++)
+            for (size_t StreamPos=0; StreamPos<Count_Get((stream_t)StreamKind); StreamPos++)
+                Fill((stream_t)StreamKind, StreamPos, "Source", VOB_File);
     }
 
     //Remove menus with short duration
@@ -331,7 +338,7 @@ void File_Dvdv::Streams_Finish()
         MaxDuration=0;
         for (size_t Pos=0; Pos<Count_Get(Stream_Menu); Pos++)
         {
-            int64u Duration=Retrieve_Const(Stream_Menu, Pos, Menu_Duration).To_int64u();
+            int64u Duration=Retrieve_Value(Stream_Menu, Pos, Menu_Duration);
             if (MaxDuration<Duration)
                 MaxDuration=Duration;
         }
@@ -339,7 +346,7 @@ void File_Dvdv::Streams_Finish()
     }
     for (size_t Pos=0; Pos<Count_Get(Stream_Menu);)
     {
-        int64u Duration=Retrieve_Const(Stream_Menu, Pos, Menu_Duration).To_int64u();
+        int64u Duration=Retrieve_Value(Stream_Menu, Pos, Menu_Duration);
         if (Duration>=MaxDuration)
             Pos++;
         else
@@ -351,9 +358,9 @@ void File_Dvdv::Streams_Finish()
     auto Menu_Count=Count_Get(Stream_Menu);
     for (size_t Pos=0; Pos<Menu_Count; Pos++)
     {
-        const auto& Duration=Retrieve_Const(Stream_Menu, Pos, Menu_Duration);
+        const Variant Duration=Retrieve_Value(Stream_Menu, Pos, Menu_Duration);
         if (!Duration.empty())
-            Durations[Retrieve_Const(Stream_Menu, Pos, "Source")]+=Duration.To_int64u();
+            Durations[Retrieve(Stream_Menu, Pos, "Source")]+=Duration.To_int64u();
     }
     for (size_t StreamKind=Stream_General+1; StreamKind<Stream_Max; StreamKind++)
     {
@@ -362,7 +369,7 @@ void File_Dvdv::Streams_Finish()
         auto Count=Count_Get((stream_t)StreamKind);
         for (size_t Pos=0; Pos<Count; Pos++)
         {
-            const auto Duration=Durations.find(Retrieve_Const((stream_t)StreamKind, Pos, "Source"));
+            const auto Duration=Durations.find(Retrieve((stream_t)StreamKind, Pos, "Source"));
             if (Duration!=Durations.end())
                 Fill((stream_t)StreamKind, Pos, Fill_Parameter((stream_t)StreamKind, Generic_Duration), Duration->second, 10, true);
         }
@@ -391,6 +398,16 @@ void File_Dvdv::Streams_Finish()
 //***************************************************************************
 // Buffer
 //***************************************************************************
+
+//---------------------------------------------------------------------------
+bool File_Dvdv::FileHeader_Begin()
+{
+    //The first sector is parsed at once, its content would be filled again if its parsing was restarted with more data
+    if (Buffer_Size<2048)
+        return false; //Must wait for more data
+
+    return true;
+}
 
 //---------------------------------------------------------------------------
 void File_Dvdv::FileHeader_Parse()
@@ -495,13 +512,10 @@ void File_Dvdv::VMG()
         Element_Begin1("Text streams");
             Get_B2 (Text_Count,                                 "number of subpicture streams in VMGM_VOBS");
             Element_Info2(Text_Count, " streams");
-            for (int16u Pos=0; Pos<1; Pos++)
-            {
-                if (Pos<Text_Count)
-                    SUBELEMENT(Text)
-                else
-                    Skip_XX(6,                                  "Reserved for Text");
-            }
+            if (Text_Count)
+                SUBELEMENT(Text)
+            else
+                Skip_XX(6,                                      "Reserved for Text");
             Skip_XX(164,                                        "Unknown");
         Element_End0();
     Element_End0();
@@ -517,7 +531,7 @@ void File_Dvdv::VMG()
          || Sector_Pointer_LastSector==(int32u)-1
          || Sector_Pointer_LastSector>=File_Size/2048)
             return;
-        Sectors.resize((size_t)Sector_Pointer_LastSector+1);
+        Sectors_End=(int64u)Sector_Pointer_LastSector+1;
         if (Sector_Pointer_TT_SRPT<=Sector_Pointer_LastSector)
             Sectors[Sector_Pointer_TT_SRPT]=Sector_TT_SRPT;
         if (Sector_Pointer_VMGM_PGCI_UT<=Sector_Pointer_LastSector)
@@ -588,13 +602,10 @@ void File_Dvdv::VTS()
         Element_Begin1("Text streams");
             Get_B2 (Text_Count,                                 "number of subpicture streams in VTSM_VOBS");
             Element_Info2(Text_Count, " streams");
-            for (int16u Pos=0; Pos<1; Pos++)
-            {
-                if (Pos<Text_Count)
-                    SUBELEMENT(Text)
-                else
-                    Skip_XX(6,                                  "Reserved for Text");
-            }
+            if (Text_Count)
+                SUBELEMENT(Text)
+            else
+                Skip_XX(6,                                      "Reserved for Text");
             Skip_XX(164,                                        "Unknown");
         Element_End0();
     Element_End0();
@@ -651,7 +662,7 @@ void File_Dvdv::VTS()
             return;
         if (Sector_Pointer_LastSector==(int32u)-1 || Sector_Pointer_LastSector+1>File_Size/2048)
             Sector_Pointer_LastSector=(int32u)(File_Size/2048);
-        Sectors.resize(Sector_Pointer_LastSector+1);
+        Sectors_End=(int64u)Sector_Pointer_LastSector+1;
         if (Sector_Pointer_VTS_PTT_SRPT<=Sector_Pointer_LastSector)
             Sectors[Sector_Pointer_VTS_PTT_SRPT]=Sector_VTS_PTT_SRPT;
         if (Sector_Pointer_VTS_PGCI<=Sector_Pointer_LastSector)
@@ -701,7 +712,8 @@ void File_Dvdv::Video()
             Fill(Stream_Video, StreamPos_Last, Video_Width, IFO_Width[Resolution]);
             Fill(Stream_Video, StreamPos_Last, Video_Height, IFO_Height[Standard][Resolution]);
             Fill(Stream_Video, StreamPos_Last, Video_DisplayAspectRatio, IFO_AspectRatio[AspectRatio], 3, true);
-            Fill(Stream_Video, StreamPos_Last, Video_FrameRate, IFO_FrameRate[Standard]);
+            if (Standard<2)
+                Fill(Stream_Video, StreamPos_Last, Video_FrameRate, IFO_FrameRate[Standard]);
             Fill(Stream_Video, StreamPos_Last, Video_BitRate_Mode, IFO_BitRate_Mode[BitRate_Mode]);
             Fill(Stream_Video, StreamPos_Last, General_ID, __T("224"));
             Fill(Stream_Video, StreamPos_Last, General_ID_String, __T("224 (0xE0)"), Unlimited, true);
@@ -873,21 +885,24 @@ void File_Dvdv::MultiChannel()
 void File_Dvdv::Header_Parse()
 {
     //Calculating
-    size_t Sector_Pos=(size_t)((File_Offset+Buffer_Offset)/2048);
-    size_t Sector_Count=1;
-    while (Sector_Pos+Sector_Count<Sectors.size() && Sectors[Sector_Pos+Sector_Count]==Sector_Nothing)
-        Sector_Count++;
+    int64u Sector_Pos=(File_Offset+Buffer_Offset)/2048;
+    int64u Sector_Next=Sector_Pos+1;
+    if (Sector_Next<Sectors_End)
+    {
+        const auto Next=Sectors.upper_bound((int32u)Sector_Pos);
+        Sector_Next=Next==Sectors.end()?Sectors_End:Next->first;
+    }
 
     //Filling
-    Header_Fill_Size(Sector_Count*2048);
+    Header_Fill_Size((Sector_Next-Sector_Pos)*2048);
 }
 
 //---------------------------------------------------------------------------
 void File_Dvdv::Data_Parse()
 {
     //Parsing
-    size_t Sector_Pos=(size_t)((File_Offset+Buffer_Offset)/2048);
-    if (Sector_Pos>=Sectors.size())
+    int64u Sector_Pos=(File_Offset+Buffer_Offset)/2048;
+    if (Sector_Pos>=Sectors_End)
     {
         Accept("DVD Video");
         Finish("DVD Video");
@@ -895,7 +910,8 @@ void File_Dvdv::Data_Parse()
     }
 
     //Parsing
-    switch(Sectors[Sector_Pos])
+    const auto Sector=Sectors.find((int32u)Sector_Pos);
+    switch(Sector==Sectors.end()?Sector_Nothing:Sector->second)
     {
         case Sector_VTS_PTT_SRPT    : VTS_PTT_SRPT(); break;
         case Sector_VTS_PGCI        : VTS_PGCI(); break;
@@ -931,6 +947,12 @@ void File_Dvdv::VTS_PTT_SRPT ()
         Skip_B2(                                                "Count of elements");
         Skip_B2(                                                "Unknown");
         Get_B4 (Element_RealSize,                               "End address");
+        if (Element_RealSize>=Element_Size)
+        {
+            Trusted_IsNot("End address is after the end of the table");
+            Element_End0();
+            return;
+        }
         Element_RealSize++; //Last byte
     Element_End0();
     Element_Begin1("Extra data");
@@ -1274,12 +1296,15 @@ static unsigned BCD_to_Decimal(unsigned Value)
 
 void File_Dvdv::Get_Duration(TimeCode &Duration, const Ztring &Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     int32u FrameRate, FF;
     int8u HH, MM, SS;
     Element_Begin1(Name);
-        Get_C1 (HH,                                     "Hours (BCD)");
-        Get_C1 (MM,                                     "Minutes (BCD)");
-        Get_C1 (SS,                                     "Seconds (BCD)");
+        Get_B1 (HH,                                     "Hours (BCD)");
+        Get_B1 (MM,                                     "Minutes (BCD)");
+        Get_B1 (SS,                                     "Seconds (BCD)");
         BS_Begin();
         Get_BS (2, FrameRate,                           "Frame rate"); Param_Info2C(IFO_PlaybackTime_FrameRate[FrameRate], IFO_PlaybackTime_FrameRate[FrameRate], " fps");
         Get_BS (6, FF,                                  "Frames (BCD)");
@@ -1289,15 +1314,15 @@ void File_Dvdv::Get_Duration(TimeCode &Duration, const Ztring &Name)
         auto mm=BCD_to_Decimal(MM);
         auto ss=BCD_to_Decimal(SS);
         auto ff=BCD_to_Decimal(FF);
-        if (hh==(int8u)-1 || mm==(int8u)-1 || ss==(int8u)-1 || ff==(int8u)-1 || !IFO_PlaybackTime_FrameRate[FrameRate])
+        if (hh==(unsigned)-1 || mm==(unsigned)-1 || ss==(unsigned)-1 || ff==(unsigned)-1 || !IFO_PlaybackTime_FrameRate[FrameRate])
         {
             Duration=TimeCode();
             Element_End0();
             return;
         }
 
-        bool Drop=IFO_PlaybackTime_FrameRate[FrameRate]==30;
-        Duration=TimeCode((uint32_t)hh, (uint8_t)mm, (uint8_t)ss, (uint8_t)ff, IFO_PlaybackTime_FrameRate[FrameRate]-1);
+        //At 30 fps the value is a count of frames at 30 per second (non drop frame), real time is 1.001 times longer
+        Duration=TimeCode((uint32_t)hh, (uint8_t)mm, (uint8_t)ss, (uint8_t)ff, IFO_PlaybackTime_FrameRate[FrameRate]-1, TimeCode::FPS1001(IFO_PlaybackTime_FrameRate[FrameRate]==30));
         Element_Info1(Duration.ToString());
     Element_End0();
 }
@@ -1396,11 +1421,8 @@ void File_Dvdv::PGC(bool Title)
                 if (Available)
                     Stream_Control_Audio.push_back(Number);
 
-                if (Available && Retrieve(Stream_Audio, Pos, Text_ID).empty() && Sectors[(size_t)((File_Offset+Buffer_Offset)/2048)]==Sector_VTS_PGCI)
+                if (Available && Pos<Count_Get(Stream_Audio) && Retrieve_IsEmpty(Stream_Audio, Pos, Text_ID) && Sectors[(size_t)((File_Offset+Buffer_Offset)/2048)]==Sector_VTS_PGCI) //Only for a stream having attributes
                 {
-                    while (Pos>Count_Get(Stream_Audio))
-                        Stream_Prepare(Stream_Audio);
-
                     int8u ToAdd=0;
                     if (Retrieve(Stream_Audio, Pos, Audio_Format)==__T("AC-3"))
                         ToAdd=0x80;
@@ -1437,11 +1459,8 @@ void File_Dvdv::PGC(bool Title)
                     Stream_Control_SubPicture_PanScan.push_back(Number_PanScan);
                 }
 
-                if (Available && Retrieve(Stream_Text, Pos, Text_ID).empty() && Sectors[(size_t)((File_Offset+Buffer_Offset)/2048)]==Sector_VTS_PGCI)
+                if (Available && Pos<Count_Get(Stream_Text) && Retrieve_IsEmpty(Stream_Text, Pos, Text_ID) && Sectors[(size_t)((File_Offset+Buffer_Offset)/2048)]==Sector_VTS_PGCI) //Only for a stream having attributes
                 {
-                    while (Pos>Count_Get(Stream_Text))
-                        Stream_Prepare(Stream_Text);
-
                     auto ID=0x20+Number_Wide;
                     Fill(Stream_Text, Pos, Text_ID, __T("189-")+Ztring::ToZtring(ID));
                     Fill(Stream_Text, Pos, Text_ID_String, __T("189 (0xBD)-")+Get_Hex_ID(ID), true);
@@ -1611,7 +1630,7 @@ void File_Dvdv::PGC(bool Title)
                 }
                 Fill(Stream_Menu, StreamPos_Last, Menu_Chapters_Pos_End, Count_Get(Stream_Menu, StreamPos_Last), 10, true);
                 auto FrameRate=TotalDuration.GetFramesMax()+1;
-                Fill(Stream_Menu, StreamPos_Last, Menu_Duration, (TotalDuration.GetHours()*3600+TotalDuration.GetMinutes()*60+TotalDuration.GetSeconds())*1000+(TotalDuration.GetFrames()*1000/FrameRate));
+                Fill(Stream_Menu, StreamPos_Last, Menu_Duration, (int64s)TotalDuration.ToMilliseconds());
                 Fill(Stream_Menu, StreamPos_Last, Menu_FrameRate, FrameRate/(TotalDuration.Is1001fps()?1.001:1));
                 Fill(Stream_Menu, StreamPos_Last, Menu_FrameRate_Num, FrameRate*(TotalDuration.Is1001fps()?1000:1));
                 Fill(Stream_Menu, StreamPos_Last, Menu_FrameRate_Den, TotalDuration.Is1001fps()?1001:1);

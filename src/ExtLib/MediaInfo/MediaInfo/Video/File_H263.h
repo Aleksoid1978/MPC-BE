@@ -43,6 +43,9 @@ private :
     void Streams_Fill();
     void Streams_Finish();
 
+    //Buffer - File header
+    bool FileHeader_Begin() {return FileHeader_Begin_0x000001();}
+
     //Buffer - Synchro
     bool Synchronize();
     bool Synched_Test();
@@ -59,7 +62,8 @@ private :
 
     //Temp
     int8u Temporal_Reference;
-    int8u Source_Format;
+    int16u Frame_Width;
+    int16u Frame_Height;
     int8u PAR_W;
     int8u PAR_H;
     bool  Temporal_Reference_IsValid;

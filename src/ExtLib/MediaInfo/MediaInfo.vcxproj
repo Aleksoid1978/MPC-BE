@@ -40,7 +40,7 @@
   <PropertyGroup Label="UserMacros" />
   <ItemDefinitionGroup>
     <ClCompile>
-      <AdditionalIncludeDirectories>.;ThirdParty;ThirdParty/tinyxml2;ThirdParty/MD5;../ZenLib;../zlib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>.;ThirdParty;ThirdParty/MD5;../ZenLib;../zlib;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <PreprocessorDefinitions>_LIB;MEDIAINFO_TEXT_YES;MEDIAINFO_MINIMAL_YES;MEDIAINFO_ADVANCED_NO;MEDIAINFO_MPEGTS_DUPLICATE_NO;MEDIAINFO_DVDIF_ANALYZE_NO;MEDIAINFO_ARCHIVE_NO;MEDIAINFO_EXPORT_NO;FMT_UNICODE=0;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <WarningLevel>TurnOffAllWarnings</WarningLevel>
       <PrecompiledHeader>Use</PrecompiledHeader>
@@ -51,6 +51,7 @@
     </Lib>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="MediaInfo\Audio\Auro.h" />
     <ClInclude Include="MediaInfo\Audio\File_Aac.h" />
     <ClInclude Include="MediaInfo\Audio\File_Aac_GeneralAudio.h" />
     <ClInclude Include="MediaInfo\Audio\File_Aac_GeneralAudio_Sbr.h" />
@@ -106,6 +107,8 @@
     <ClInclude Include="MediaInfo\Audio\File_Usac.h" />
     <ClInclude Include="MediaInfo\Audio\File_Vorbis.h" />
     <ClInclude Include="MediaInfo\Audio\File_Wvpk.h" />
+    <ClInclude Include="MediaInfo\CountMessages.h" />
+    <ClInclude Include="MediaInfo\CountPlural.h" />
     <ClInclude Include="MediaInfo\ExternalCommandHelpers.h" />
     <ClInclude Include="MediaInfo\File__Analyze_Element.h" />
     <ClInclude Include="MediaInfo\File__HasReferences.h" />
@@ -115,6 +118,7 @@
     <ClInclude Include="MediaInfo\Image\File_Bpg.h" />
     <ClInclude Include="MediaInfo\Image\File_Dds.h" />
     <ClInclude Include="MediaInfo\Image\File_GainMap.h" />
+    <ClInclude Include="MediaInfo\Image\File_JpegXL.h" />
     <ClInclude Include="MediaInfo\Image\File_Pcx.h" />
     <ClInclude Include="MediaInfo\Image\File_Psd.h" />
     <ClInclude Include="MediaInfo\Image\File_WebP.h" />
@@ -126,10 +130,15 @@
     <ClInclude Include="MediaInfo\Multiple\File_DcpPkl.h" />
     <ClInclude Include="MediaInfo\Multiple\File_HdsF4m.h" />
     <ClInclude Include="MediaInfo\Multiple\File_MiXml.h" />
+    <ClInclude Include="MediaInfo\Multiple\File_Mmt.h" />
+    <ClInclude Include="MediaInfo\Multiple\File_Mmt_Descriptors.h" />
+    <ClInclude Include="MediaInfo\Multiple\File_Mmt_Signaling.h" />
     <ClInclude Include="MediaInfo\Multiple\File_Mxf_Automated.h" />
     <ClInclude Include="MediaInfo\Multiple\File_Nsv.h" />
     <ClInclude Include="MediaInfo\Multiple\File_Pmp.h" />
     <ClInclude Include="MediaInfo\Multiple\File_Ptx.h" />
+    <ClInclude Include="MediaInfo\Multiple\File_T35.h" />
+    <ClInclude Include="MediaInfo\Multiple\File_Tlv.h" />
     <ClInclude Include="MediaInfo\Multiple\File_Vbi.h" />
     <ClInclude Include="MediaInfo\Multiple\File_Wtv.h" />
     <ClInclude Include="MediaInfo\Multiple\File__ReferenceFilesHelper_Resource.h" />
@@ -150,6 +159,7 @@
     <ClInclude Include="MediaInfo\Text\File_SubRip.h" />
     <ClInclude Include="MediaInfo\Text\File_TimedText.h" />
     <ClInclude Include="MediaInfo\Text\File_Ttml.h" />
+    <ClInclude Include="MediaInfo\Variant.h" />
     <ClInclude Include="MediaInfo\Video\File_Aic.h" />
     <ClInclude Include="MediaInfo\Video\File_Apv.h" />
     <ClInclude Include="MediaInfo\Video\File_Av1.h" />
@@ -163,8 +173,10 @@
     <ClInclude Include="MediaInfo\Video\File_Hevc.h" />
     <ClInclude Include="MediaInfo\Video\File_HuffYuv.h" />
     <ClInclude Include="MediaInfo\Video\File_ProRes.h" />
+    <ClInclude Include="MediaInfo\Video\File_SmpteSt209450.h" />
     <ClInclude Include="MediaInfo\Video\File_Vp9.h" />
     <ClInclude Include="MediaInfo\Video\File_Vvc.h" />
+    <ClInclude Include="MediaInfo\Video\File__Nalu.h" />
     <ClInclude Include="MediaInfo\XmlUtils.h" />
     <ClInclude Include="ThirdParty\base64\base64.h" />
     <ClInclude Include="ThirdParty\fmt\base.h" />
@@ -172,7 +184,7 @@
     <ClInclude Include="ThirdParty\fmt\format.h" />
     <ClInclude Include="ThirdParty\md5\md5.h" />
     <ClInclude Include="ThirdParty\tfsxml\tfsxml.h" />
-    <ClInclude Include="ThirdParty\tinyxml2\tinyxml2.h" />
+    <ClInclude Include="ThirdParty\tfsxml\tfsxml_tinyxml2.h" />
     <ClInclude Include="MediaInfo\Duplicate\File__Duplicate_MpegTs.h" />
     <ClInclude Include="MediaInfo\Duplicate\File__Duplicate__Base.h" />
     <ClInclude Include="MediaInfo\Duplicate\File__Duplicate__Writer.h" />
@@ -251,7 +263,6 @@
     <ClInclude Include="MediaInfo\Reader\Reader_libmms.h" />
     <ClInclude Include="MediaInfo\Reader\Reader__Base.h" />
     <ClInclude Include="MediaInfo\Setup.h" />
-    <ClInclude Include="MediaInfo\TimeCode.h" />
     <ClInclude Include="MediaInfo\Tag\File_ApeTag.h" />
     <ClInclude Include="MediaInfo\Tag\File_Id3.h" />
     <ClInclude Include="MediaInfo\Tag\File_Id3v2.h" />
@@ -287,8 +298,10 @@
     <ClInclude Include="MediaInfo\Video\File_Vc3.h" />
     <ClInclude Include="MediaInfo\Video\File_Vp8.h" />
     <ClInclude Include="MediaInfo\Video\File_Y4m.h" />
+    <ClInclude Include="ThirdParty\TimeCode\TimeCode.h" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="MediaInfo\Audio\Auro.cpp" />
     <ClCompile Include="MediaInfo\Audio\File_Aac.cpp" />
     <ClCompile Include="MediaInfo\Audio\File_Aac_GeneralAudio.cpp" />
     <ClCompile Include="MediaInfo\Audio\File_Aac_GeneralAudio_Sbr.cpp" />
@@ -376,6 +389,7 @@
     <ClCompile Include="MediaInfo\Image\File_Gif.cpp" />
     <ClCompile Include="MediaInfo\Image\File_Ico.cpp" />
     <ClCompile Include="MediaInfo\Image\File_Jpeg.cpp" />
+    <ClCompile Include="MediaInfo\Image\File_JpegXL.cpp" />
     <ClCompile Include="MediaInfo\Image\File_Pcx.cpp" />
     <ClCompile Include="MediaInfo\Image\File_Png.cpp" />
     <ClCompile Include="MediaInfo\Image\File_Psd.cpp" />
@@ -390,6 +404,7 @@
     <ClCompile Include="MediaInfo\MediaInfo_Config_Automatic.cpp" />
     <ClCompile Include="MediaInfo\MediaInfo_Config_MediaInfo.cpp" />
     <ClCompile Include="MediaInfo\MediaInfo_Config_PerPackage.cpp" />
+    <ClCompile Include="MediaInfo\MediaInfo_Conformance.cpp" />
     <ClCompile Include="MediaInfo\MediaInfo_File.cpp" />
     <ClCompile Include="MediaInfo\MediaInfo_Inform.cpp" />
     <ClCompile Include="MediaInfo\MediaInfo_Internal.cpp" />
@@ -400,9 +415,14 @@
     <ClCompile Include="MediaInfo\Multiple\File_DcpPkl.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File_HdsF4m.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File_MiXml.cpp" />
+    <ClCompile Include="MediaInfo\Multiple\File_Mmt.cpp" />
+    <ClCompile Include="MediaInfo\Multiple\File_Mmt_Descriptors.cpp" />
+    <ClCompile Include="MediaInfo\Multiple\File_Mmt_Signaling.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File_Nsv.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File_Pmp.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File_Ptx.cpp" />
+    <ClCompile Include="MediaInfo\Multiple\File_T35.cpp" />
+    <ClCompile Include="MediaInfo\Multiple\File_Tlv.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File_Vbi.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File_Wtv.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File__ReferenceFilesHelper.cpp" />
@@ -426,9 +446,6 @@
     <ClCompile Include="MediaInfo\Text\File_SubRip.cpp" />
     <ClCompile Include="MediaInfo\Text\File_TimedText.cpp" />
     <ClCompile Include="MediaInfo\Text\File_Ttml.cpp" />
-    <ClCompile Include="MediaInfo\TimeCode.cpp">
-      <PrecompiledHeader>NotUsing</PrecompiledHeader>
-    </ClCompile>
     <ClCompile Include="MediaInfo\Multiple\File_Ancillary.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File_Bdmv.cpp" />
     <ClCompile Include="MediaInfo\Multiple\File_Cdxa.cpp" />
@@ -519,6 +536,7 @@
     <ClCompile Include="MediaInfo\Video\File_Mpeg4v.cpp" />
     <ClCompile Include="MediaInfo\Video\File_Mpegv.cpp" />
     <ClCompile Include="MediaInfo\Video\File_ProRes.cpp" />
+    <ClCompile Include="MediaInfo\Video\File_SmpteSt209450.cpp" />
     <ClCompile Include="MediaInfo\Video\File_Theora.cpp" />
     <ClCompile Include="MediaInfo\Video\File_Vc1.cpp" />
     <ClCompile Include="MediaInfo\Video\File_Vc3.cpp" />
@@ -526,6 +544,7 @@
     <ClCompile Include="MediaInfo\Video\File_Vp9.cpp" />
     <ClCompile Include="MediaInfo\Video\File_Vvc.cpp" />
     <ClCompile Include="MediaInfo\Video\File_Y4m.cpp" />
+    <ClCompile Include="MediaInfo\Video\File__Nalu.cpp" />
     <ClCompile Include="MediaInfo\XmlUtils.cpp" />
     <ClCompile Include="ThirdParty\fmt\format.cc">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
@@ -536,7 +555,10 @@
     <ClCompile Include="ThirdParty\tfsxml\tfsxml.c">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
-    <ClCompile Include="ThirdParty\tinyxml2\tinyxml2.cpp">
+    <ClCompile Include="ThirdParty\tfsxml\tfsxml_tinyxml2.cpp">
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\TimeCode\TimeCode.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
     </ClCompile>
   </ItemGroup>

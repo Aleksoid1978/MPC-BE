@@ -32,6 +32,9 @@
 #ifdef MEDIAINFO_OPUS_YES
     #include "MediaInfo/Audio/File_Opus.h"
 #endif
+#ifdef MEDIAINFO_T35_YES
+    #include "MediaInfo/Multiple/File_T35.h"
+#endif
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -127,6 +130,7 @@ static const char* Iamf_obu_type(int8u obu_type)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Iamf_audio_element_type(int8u audio_element_type)
 {
     switch (audio_element_type)
@@ -137,6 +141,7 @@ static const char* Iamf_audio_element_type(int8u audio_element_type)
     default             : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static string Iamf_profile(int8u profile)
@@ -154,6 +159,7 @@ static string Iamf_profile(int8u profile)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static string Iamf_loudspeaker_layout(int8u loudspeaker_layout)
 {
     switch (loudspeaker_layout)
@@ -281,6 +287,7 @@ static string Iamf_parameter_definition_type(int64u parameter_definition_type)
     default: return std::to_string(parameter_definition_type);
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //***************************************************************************
 // Constructor/Destructor
@@ -326,8 +333,8 @@ void File_Iamf::Streams_Finish()
 
     // Currently multiple ia_codec_config are not well handled //TODO: how to manage multiple ia_codec_config or if it changes midstream?
     if (!IsSub && Config->ParseSpeed >= 1 && Frame_Count && substreams.size() && codec_config_count == 1) {
-        int32u SamplingRate = Retrieve_Const(Stream_Audio, 0, Audio_SamplingRate).To_int32u();
-        int32u SamplesPerFrame = Retrieve_Const(Stream_Audio, 0, Audio_SamplesPerFrame).To_int32u();
+        int32u SamplingRate = Retrieve_Value(Stream_Audio, 0, Audio_SamplingRate);
+        int32u SamplesPerFrame = Retrieve_Value(Stream_Audio, 0, Audio_SamplesPerFrame);
         if (SamplingRate && SamplesPerFrame)
         {
             int64u SamplesCountPerSubstream{ SamplesPerFrame * Frame_Count / substreams.size() };
@@ -349,7 +356,7 @@ bool File_Iamf::FileHeader_Begin()
     if (Buffer_Size<6)
         return false; //Must wait for more data
 
-    if (!IsSub
+    if ((!IsSub || IsFormatCandidate)
         // Must start with ia_sequence_header
         // obu_type (5)           = 31
         // obu_redundant_copy (1) = 0 or 1
@@ -510,7 +517,7 @@ void File_Iamf::ia_codec_config()
     int64u codec_config_id, num_samples_per_frame;
     int32u codec_id{};
     int16u audio_roll_distance;
-    auto IsFirst = Retrieve_Const(Stream_Audio, 0, Audio_CodecID).empty(); // Currently 2 ia_codec_config are not well handled about sampling rate //TODO: how to manage 2 difference sampling rates?
+    auto IsFirst = Retrieve_IsEmpty(Stream_Audio, 0, Audio_CodecID); // Currently 2 ia_codec_config are not well handled about sampling rate //TODO: how to manage 2 difference sampling rates?
     Get_leb128 (        codec_config_id,                        "codec_config_id");
     Element_Begin1("codec_config");
         Get_C4 (        codec_id,                               "codec_id");
@@ -518,7 +525,7 @@ void File_Iamf::ia_codec_config()
         Get_B2 (        audio_roll_distance,                    "audio_roll_distance"); Param_Info1(static_cast<int16s>(audio_roll_distance));
         FILLING_BEGIN();
             auto CodecID = Ztring::ToZtring_From_CC4(codec_id);
-            if (CodecID != Retrieve_Const(Stream_Audio, 0, Audio_CodecID)) {
+            if (CodecID != Retrieve(Stream_Audio, 0, Audio_CodecID)) {
                 Fill(Stream_Audio, 0, Audio_CodecID, CodecID);
             }
         FILLING_END();
@@ -598,7 +605,7 @@ void File_Iamf::ia_codec_config()
 
     FILLING_BEGIN_PRECISE();
         codecs.insert({ codec_config_id, codec_id });
-        if (IsFirst && num_samples_per_frame && Retrieve_Const(Stream_Audio, 0, Audio_SamplesPerFrame).empty()) {
+        if (IsFirst && num_samples_per_frame && Retrieve_IsEmpty(Stream_Audio, 0, Audio_SamplesPerFrame)) {
             Fill(Stream_Audio, 0, Audio_SamplesPerFrame, num_samples_per_frame);
         }
     FILLING_END();
@@ -608,7 +615,7 @@ void File_Iamf::ia_codec_config()
 void File_Iamf::ia_audio_element()
 {
     //Parsing
-    int64u audio_element_id, codec_config_id, num_substreams, num_parameters;
+    int64u audio_element_id, codec_config_id, num_substreams, num_parameters, recon_gain_parameter_id{ (int64u)-1 };
     int8u audio_element_type;
     Get_leb128 (        audio_element_id,                   "audio_element_id");
     BS_Begin();
@@ -647,7 +654,7 @@ void File_Iamf::ia_audio_element()
         }
         case PARAMETER_DEFINITION_RECON_GAIN: {
             Element_Begin1("recon_gain_info");
-            ParamDefinition(PARAMETER_DEFINITION_RECON_GAIN);
+            recon_gain_parameter_id = ParamDefinition(PARAMETER_DEFINITION_RECON_GAIN);
             Element_End0();
             break;
         }
@@ -670,11 +677,12 @@ void File_Iamf::ia_audio_element()
     switch (audio_element_type) {
     case CHANNEL_BASED: {
         Element_Begin1("scalable_channel_layout_config");
+            int8u num_layers;
             BS_Begin();
             Get_S1 (3,      num_layers,                     "num_layers");
             Skip_S1(5,                                      "reserved_for_future_use");
             BS_End();
-            recon_gain_is_present_flag_Vec.clear();
+            std::vector<bool> recon_gain_is_present_flag_Vec;
             for (int8u i = 1; i <= num_layers; ++i) {
                 Element_Begin1("channel_audio_layer_config");
                 int8u loudspeaker_layout;
@@ -702,6 +710,9 @@ void File_Iamf::ia_audio_element()
                 recon_gain_is_present_flag_Vec.push_back(recon_gain_is_present_flag);
                 Element_End0();
             }
+            auto param_definition = param_definitions.find(recon_gain_parameter_id);
+            if (param_definition != param_definitions.end())
+                param_definition->second.recon_gain_is_present_flags = recon_gain_is_present_flag_Vec;
         Element_End0();
         break;
     }
@@ -915,7 +926,7 @@ void File_Iamf::ia_mix_presentation()
 }
 
 //---------------------------------------------------------------------------
-void File_Iamf::ParamDefinition(int64u param_definition_type)
+int64u File_Iamf::ParamDefinition(int64u param_definition_type)
 {
     //Parsing
     int64u parameter_id, parameter_rate, duration{}, constant_subblock_duration{}, num_subblocks{}, subblock_duration;
@@ -933,7 +944,7 @@ void File_Iamf::ParamDefinition(int64u param_definition_type)
             Get_leb128( num_subblocks,                      "num_subblocks");
             if (num_subblocks > Element_Size) {
                 Reject();
-                return;
+                return parameter_id;
             }
             for (int64u i = 0; i < num_subblocks; ++i) {
                 Get_leb128(subblock_duration,               "subblock_duration");
@@ -1032,6 +1043,7 @@ void File_Iamf::ParamDefinition(int64u param_definition_type)
         param_definition.num_subblocks = num_subblocks;
         param_definitions.insert({ parameter_id, param_definition });
     FILLING_END();
+    return parameter_id;
 }
 
 //---------------------------------------------------------------------------
@@ -1186,8 +1198,8 @@ void File_Iamf::ia_parameter_block()
         }
         case PARAMETER_DEFINITION_RECON_GAIN: {
             Element_Begin1("recon_gain_info_parameter_data");
-            for (int8u n = 0; n < num_layers; ++n) {
-                if (recon_gain_is_present_flag_Vec[n]) {
+            for (bool recon_gain_is_present_flag : param_definition.recon_gain_is_present_flags) {
+                if (recon_gain_is_present_flag) {
                     int64u recon_gain_flags_n;
                     Get_leb128(recon_gain_flags_n,              "recon_gain_flags");
                     for (int8u j = 0; j < 12; ++j) {
@@ -1376,8 +1388,16 @@ void File_Iamf::ia_audio_frame(bool audio_substream_id_in_bitstream)
 
     Element_Begin1("audio_frame");
         #if MEDIAINFO_TRACE
-            const auto& codec_id = codecs[substreams[substream_id]];
-            if (codec_id && Trace_Activated) {
+            int32u codec_id = 0;
+            if (Trace_Activated) {
+                const auto substream = substreams.find(substream_id); //An audio frame does not declare a substream
+                if (substream != substreams.end()) {
+                    const auto codec = codecs.find(substream->second);
+                    if (codec != codecs.end())
+                        codec_id = codec->second;
+                }
+            }
+            if (codec_id) {
                 switch (codec_id) {
                     case CodecIDs::Opus: {
                     #if defined(MEDIAINFO_OPUS_YES)
@@ -1432,8 +1452,15 @@ void File_Iamf::ia_metadata()
 //---------------------------------------------------------------------------
 void File_Iamf::metadata_itu_t_t35()
 {
-    // TODO: Use ITUT T35 parser
-    Skip_XX(Element_Size - Element_Offset,                      "Data");
+    #ifdef MEDIAINFO_T35_YES
+        if (!Parser_T35) {
+            Parser_T35.reset(new File_T35(nullptr)); // No video stream for the AFD
+            Open_Buffer_Init(Parser_T35.get());
+        }
+        Open_Buffer_Continue(Parser_T35.get());
+    #else
+        Skip_XX(Element_Size - Element_Offset,                  "Data");
+    #endif
 }
 
 //---------------------------------------------------------------------------
@@ -1469,6 +1496,9 @@ void File_Iamf::metadata_iamf_tags()
 //---------------------------------------------------------------------------
 void File_Iamf::Get_leb128(int64u& Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info = 0;
     for (int8u i = 0; i < 8; i++)
     {

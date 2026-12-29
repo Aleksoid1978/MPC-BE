@@ -28,7 +28,7 @@ namespace MediaInfoLib
 {
 
 //---------------------------------------------------------------------------
-enum Aac_OutputChannel
+enum Aac_OutputChannel : int8u // Fixed type, so CICP indexes up to 127 and (Aac_OutputChannel)-1 are valid values
 {
     //USAC
     CH_M_L030,
@@ -101,6 +101,8 @@ public :
     };
     mode   Mode;
     bool   FromIamf;
+    int8u  objectTypeIndication;
+    bool   Frame_IsCut; //The frame is parsed without all its data (end of the file), set by the container for a frame given without framing
     void   AudioSpecificConfig_OutOfBand(int64s sampling_frequency, int8u audioObjectType=(int8u)-1, bool sbrData=false, bool psData=false, bool sbrPresentFlag=false, bool psPresentFlag=false);
 
     // Conformance
@@ -126,10 +128,10 @@ protected :
     void FileHeader_Parse_ADTS();
 
     //Buffer - Global
-    void Read_Buffer_Init();
     void Read_Buffer_Continue ();
     void Read_Buffer_Continue_AudioSpecificConfig();
     void Read_Buffer_Continue_HEAACWAVEFORMAT();
+    void Read_Buffer_Continue_ADIF();
     void Read_Buffer_Continue_payload();
     void Read_Buffer_Unsynched();
 
@@ -171,9 +173,11 @@ protected :
     void EPMuxElement                       ();
     void AudioMuxElement                    ();
     void StreamMuxConfig                    ();
-    int32u LatmGetValue                     ();
+    int32u LatmGetValue                     (const char* Name);
+    void LatmSkipValue                      (const char* Name);
     bool PayloadLengthInfo                  ();
     void PayloadMux                         ();
+    void PayloadMux_Payload                 (int8u Stream, bool Parse);
     bool muxConfigPresent;
 
     //Elements - Error protection
@@ -194,6 +198,7 @@ protected :
     int8u   streamCnt;
     int8u   numChunk;
     bool    audioMuxVersionA;
+    bool    StreamMuxConfig_IsUnknown; //A part of StreamMuxConfig is not known, the next fields are not parsed
     int8u   streamID[16][8];
     int8u   progSIndx[128];
     int8u   laySIndx[128];
@@ -202,6 +207,10 @@ protected :
     int8u   frameLengthType[128];
     int16u  frameLength[128];
     int32u  MuxSlotLengthBytes[128];
+    int8u   audioObjectTypes[128];
+    bool    AuEndFlag[128];
+    bool    AuContinued[128]; //The current access unit of the stream started in a previous chunk
+    int16u  AudioMuxElement_FrameCount; //Access units of the first stream
     int32u  otherDataLenBits;
     bool    allStreamsSameTimeFraming;
     int8u   audioObjectType;
@@ -215,6 +224,9 @@ protected :
     bool    protection_absent;
     int64u  FrameSize_Min;
     int64u  FrameSize_Max;
+    int64u  FrameSize_Total; //Headers included, since the start of the parsing or the last jump
+    int64u  LastFrame_End; //Since the start of the parsing or the last jump
+    int64u  LastFrame_TagsSize; //TagsSize at the end of the last frame
     bool    adts_buffer_fullness_Is7FF;
     #if MEDIAINFO_ADVANCED
         int64u  aac_frame_length_Total;
@@ -248,15 +260,15 @@ protected :
     //***********************************************************************
 
     //Elements - Decoder configuration
-    void GASpecificConfig                   ();
-    void program_config_element             ();
+    void GASpecificConfig                   (size_t Start);
+    void program_config_element             (size_t Start);
 
     //Elements - GA bitstream
     void payload                            (size_t BitsNotIncluded=(size_t)-1);
-    void raw_data_block                     ();
+    void raw_data_block                     (size_t BitsNotIncluded=(size_t)-1);
     void single_channel_element             ();
     void channel_pair_element               ();
-    void ics_info                           ();
+    void ics_info                           (bool common_window);
     void pulse_data                         ();
     void coupling_channel_element           ();
     void lfe_channel_element                ();
@@ -306,9 +318,6 @@ protected :
     void hcod_sf                            (const char* Name);
     void hcod_binary                        (int8u CodeBook, int8s* Values, int8u Values_Count);
     void hcod_2step                         (int8u CodeBook, int8s* Values, int8u Values_Count);
-
-    //Temp - channel_pair_element
-    bool    common_window;
 
     //Temp - ics_info
     int8u   window_sequence;
@@ -386,13 +395,13 @@ protected :
     // Elements - Audio Lossless
     //***********************************************************************
 
-    void ALSSpecificConfig                  ();
+    void ALSSpecificConfig                  (size_t Start, size_t End);
 
     //***********************************************************************
     // Elements - Scalable lossless
     //***********************************************************************
 
-    void SLSSpecificConfig                  ();
+    void SLSSpecificConfig                  (size_t Start);
 
     //***********************************************************************
     // Temp
@@ -407,6 +416,7 @@ protected :
 
 private :
     void FillInfosHEAACv2(const Ztring& Format_Settings);
+    Ztring Format_Profile_Sbr(bool PS, bool Legacy, bool ESBR=false) const;
 };
 
 } //NameSpace

@@ -18,6 +18,7 @@
 //---------------------------------------------------------------------------
 #include "MediaInfo/File__Analyze.h"
 #include <deque>
+#include <vector>
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -52,6 +53,9 @@ public :
     int8u           Channels;
     int8u           Sign;
 
+    //Out
+    bool            IsComplete() const; //More data would not change the result, the container may stop giving it
+
     //Buffer - Global
     void Read_Buffer_Continue ();
     #if MEDIAINFO_DEMUX
@@ -68,6 +72,11 @@ public :
     File_Pcm();
 
 private :
+    #if defined(MEDIAINFO_PCM_YES)
+    std::vector<int8u> Auro_Buffer;
+    bool               Auro_Detected;
+    void               Auro_Detect();
+    #endif
     //Streams management
     void Streams_Fill();
     void Streams_Finish();

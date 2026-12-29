@@ -43,12 +43,17 @@ private :
     //Buffer - File header
     void FileHeader_Parse();
 
+    //Streams management
+    void Streams_Finish();
+
     //Buffer - Global
     void Read_Buffer_Continue ();
 
     //Elements
-    void xTRC(int32u Format, int32u Size);
-    void xXYZ(int32u Format, int32u Size);
+    void HAGC(int32u Format, int32u Size);
+    void xTRC(int32u Format, int32u Size, size_t Pos);
+    void xXYZ(int32u Format, int32u Size, size_t Pos);
+    void chad(int32u Format, int32u Size);
     void cicp(int32u Format, int32u Size);
     void cprt(int32u Format, int32u Size);
     void desc(int32u Format, int32u Size);
@@ -62,7 +67,10 @@ private :
     File_Icc_Private* P = nullptr;
 
     //Helpers
-    void Skip_curv(int32u Size);
+    void Get_curv(int32u Size, size_t Pos);
+    void Get_para(int32u Size, size_t Pos);
+    void Get_XYZ(int32u Size, const char* Name, size_t Pos);
+    void Get_s15Fixed16Number(float64& Value, const char* Name);
     void Get_desc(int32u Size, Ztring& Value);
     void Get_mluc(int32u Size, Ztring& Value);
     void Skip_text(int32u Size);

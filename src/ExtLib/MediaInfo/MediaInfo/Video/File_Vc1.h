@@ -85,7 +85,7 @@ private :
     std::vector<size_t> PictureFormat_Count;
 
     //From SequenceHeader
-    std::vector<int32u> hrd_buffers;
+    std::vector<int64u> hrd_buffers;
     int16u coded_width;
     int16u coded_height;
     int16u framerateexp;
@@ -123,10 +123,6 @@ private :
     int16u TemporalReference_Offset;
 
     //Temp
-    size_t Width;
-    size_t Height;
-    size_t RatioValue;
-    size_t BitRate;
     int8u  start_code;
     bool   EntryPoint_Parsed;
     float64 FrameRate;

@@ -135,7 +135,7 @@ const char* Id3v2_RGAD_Originator_code[]=
 
 namespace Elements
 {
-    const int32u AENC=0x41454E47;
+    const int32u AENC=0x41454E43;
     const int32u APIC=0x41504943;
     const int32u ASPI=0x41535049;
     const int32u COMM=0x434F4D4D;
@@ -151,7 +151,7 @@ namespace Elements
     const int32u MCDI=0x4D434449;
     const int32u MLLT=0x4D4C4C54;
     const int32u OWNE=0x4F574E45;
-    const int32u PCNT=0x50434E58;
+    const int32u PCNT=0x50434E54;
     const int32u POPM=0x504F504D;
     const int32u POSS=0x504F5353;
     const int32u PRIV=0x50524956;
@@ -234,7 +234,7 @@ namespace Elements
     const int32u XRVA=0x58525641;
     const int32u XOLY=0x584F4C59;
     const int32u BUF=0x425546;
-    const int32u CNT=0x434E56;
+    const int32u CNT=0x434E54;
     const int32u COM=0x434F4D;
     const int32u CRA=0x435241;
     const int32u CRM=0x43524D;
@@ -348,7 +348,7 @@ void File_Id3v2::Streams_Fill()
         return;
 
     //Specific formats (multiple Id3v2 tags for one MI tag)
-    if (Retrieve(Stream_General, 0, General_Recorded_Date).empty() && !Year.empty())
+    if (Retrieve_IsEmpty(Stream_General, 0, General_Recorded_Date) && !Year.empty())
     {
         Ztring Recorded_Date=Year;
         if (!Month.empty())
@@ -436,6 +436,7 @@ void File_Id3v2::Header_Parse()
 {
     Unsynchronisation_Frame=false;
     DataLengthIndicator=false;
+    CompressionOrEncryption=false;
 
     if (Id3v2_Size<10) //first 10 is minimum size of a tag, Second 10 is ID3v2 header size
     {
@@ -503,6 +504,7 @@ void File_Id3v2::Header_Parse()
             Skip_Flags(Flags,  2,                               "Encryption");
             Get_Flags (Flags,  1, Unsynchronisation_Frame,      "Unsynchronisation");
             Get_Flags (Flags,  0, DataLengthIndicator,          "Data length indicator");
+            CompressionOrEncryption=(Flags&0x000C)!=0;
         }
     }
 
@@ -573,24 +575,18 @@ void File_Id3v2::Data_Parse()
     const int8u* Save_Buffer=Buffer;
     int64u Save_File_Offset=File_Offset;
     size_t Save_Buffer_Offset=Buffer_Offset;
+    size_t Save_Buffer_Size=Buffer_Size;
     int64u Save_Element_Size=Element_Size;
-    if (DataLength!=(int32u)-1)
-    {
-        int64u TotalLength=4+(int64u)DataLength;
-        if (TotalLength==Element_Size-Unsynch_List.size())
-        {
-            Element_Size=TotalLength;
-            Param_Info1("Incoherent");
-        }
-    }
-    else
-        Element_Size-=Unsynch_List.size();
+    Element_Size-=Unsynch_List.size();
+    if (DataLength!=(int32u)-1 && !CompressionOrEncryption && 4+(int64u)DataLength!=Element_Size) //Data length is the size after decompression and decryption
+        Param_Info1("Incoherent");
     {
         if (!Unsynch_List.empty())
         {
             //We must change the buffer for keeping out
             File_Offset=Save_File_Offset+Buffer_Offset;
             Buffer_Offset=0;
+            Buffer_Size=(size_t)Element_Size; //The bytes after the end of the copy are not readable
             Buffer_Unsynch=new int8u[(size_t)Element_Size];
             for (size_t Pos=0; Pos<=Unsynch_List.size(); Pos++)
             {
@@ -784,6 +780,7 @@ void File_Id3v2::Data_Parse()
         //We must change the buffer for keeping out
         File_Offset=Save_File_Offset;
         Buffer_Offset=Save_Buffer_Offset;
+        Buffer_Size=Save_Buffer_Size;
         delete[] Buffer; Buffer=Save_Buffer;
         Buffer_Unsynch=NULL; //Same as Buffer...
         Element_Offset+=Unsynch_List.size();
@@ -977,20 +974,21 @@ void File_Id3v2::COMM()
     T__X();
 
     //Testing
-         if (Element_Values(0)==__T("iTunes_CDDB_IDs")) return;
-    else if (Element_Values(0)==__T("iTunNORM")) return;
-    else if (Element_Values(0)==__T("iTunSMPB")) return;
-    else if (Element_Values(0)==__T("Songs-DB_Tempo")) return;
-    else if (Element_Values(0)==__T("Songs-DB_Preference")) return;
-    else if (Element_Values(0)==__T("MusicMatch_Tempo")) return;
-    else if (Element_Values(0)==__T("MusicMatch_Mood"))
+    const auto Name=Ztring(Element_Values(0)).MakeLowerCase();
+         if (Name==__T("itunes_cddb_ids")) return;
+    else if (Name==__T("itunnorm")) return;
+    else if (Name==__T("itunsmpb")) return;
+    else if (Name==__T("songs-db_tempo")) return;
+    else if (Name==__T("songs-db_preference")) return;
+    else if (Name==__T("musicmatch_tempo")) return;
+    else if (Name==__T("musicmatch_mood"))
     {
-        if (Retrieve(Stream_General, 0, General_Mood).empty())
+        if (Retrieve_IsEmpty(Stream_General, 0, General_Mood))
             Element_Values(0)=__T("Mood");
         else
             return;
     }
-    else if (Element_Values(0)==__T("MusicMatch_Preference")) return;
+    else if (Name==__T("musicmatch_preference")) return;
 
     //Filling
     if (Element_Values(0).empty())
@@ -1029,10 +1027,10 @@ void File_Id3v2::RGAD()
         FILLING_BEGIN();
             switch (Name_code)
             {
-                case 1 : if (Retrieve(Stream_Audio, 0, Audio_ReplayGain_Gain).empty()) //this tag is not precise, we prefer other RG tags
+                case 1 : if (Retrieve_IsEmpty(Stream_Audio, 0, Audio_ReplayGain_Gain)) //this tag is not precise, we prefer other RG tags
                             Fill(Stream_Audio, 0, Audio_ReplayGain_Gain, (Sign_bit?-1:1)*(float)Replay_Gain_Adjustment/10, 1);
                          break;
-                case 2 : if (Retrieve(Stream_General, 0, General_Album_ReplayGain_Gain).empty()) //this tag is not precise, we prefer other RG tags
+                case 2 : if (Retrieve_IsEmpty(Stream_General, 0, General_Album_ReplayGain_Gain)) //this tag is not precise, we prefer other RG tags
                             Fill(Stream_General, 0, General_Album_ReplayGain_Gain, (Sign_bit?-1:1)*(float)Replay_Gain_Adjustment/10, 1);
                          break;
                 default: ;
@@ -1041,8 +1039,40 @@ void File_Id3v2::RGAD()
     }
 
     FILLING_BEGIN();
-        if (Peak_Amplitude && Retrieve(Stream_Audio, 0, Audio_ReplayGain_Peak).empty()) //this tag is not precise, we prefer other RG tags
+        if (Peak_Amplitude && Retrieve_IsEmpty(Stream_Audio, 0, Audio_ReplayGain_Peak)) //this tag is not precise, we prefer other RG tags
             Fill(Stream_Audio, 0, Audio_ReplayGain_Peak, Peak_Amplitude, 6);
+    FILLING_END();
+}
+
+//---------------------------------------------------------------------------
+void File_Id3v2::POPM()
+{
+    Ztring Owner;
+    size_t Owner_Size=0;
+    int8u Rating;
+    while (Element_Offset+Owner_Size<Element_Size && Buffer[Buffer_Offset+(size_t)Element_Offset+Owner_Size]!='\0')
+        Owner_Size++;
+    if (Element_Offset+Owner_Size+1>=Element_Size) //Null byte and rating are needed, the owner may be empty
+    {
+        Skip_XX(Element_Size-Element_Offset,                    "Unknown");
+        return;
+    }
+    Get_ISO_8859_1(Owner_Size, Owner,                           "Owner identifier");
+    Skip_B1(                                                    "Null");
+    Get_B1 (Rating,                                             "Rating");
+    if (Element_Offset<Element_Size)
+        Skip_XX(Element_Size-Element_Offset,                    "Counter"); //32 bits or more
+
+    FILLING_BEGIN();
+        if (Rating)
+        {
+            //Stars as Windows shows them (1, 64, 128, 196, 255)
+            const int8u Limits[] = { 31, 95, 159, 224 };
+            int8u Stars = 1;
+            while (Stars < 5 && Rating > Limits[Stars - 1])
+                Stars++;
+            Fill_Rating(Stream_General, 0, Stars, Ztring::ToZtring(Rating), 255, Owner);
+        }
     FILLING_END();
 }
 
@@ -1146,9 +1176,39 @@ void File_Id3v2::WXXX()
 }
 
 //---------------------------------------------------------------------------
+// Olympus voice recorder date, "YYMMDDhhmmss" in local time
+static Ztring Id3v2_Olympus_Date(const string& Value)
+{
+    if (Value.size()!=12)
+        return Ztring();
+    for (const auto Digit : Value)
+        if (Digit<'0' || Digit>'9')
+            return Ztring();
+    return Ztring().From_UTF8("20"+Value.substr(0, 2)+'-'+Value.substr(2, 2)+'-'+Value.substr(4, 2)+' '+Value.substr(6, 2)+':'+Value.substr(8, 2)+':'+Value.substr(10, 2));
+}
+
+//---------------------------------------------------------------------------
+// Olympus voice recorder duration, "hhmmss", in milliseconds (0 if invalid)
+static int64u Id3v2_Olympus_Duration(const string& Value)
+{
+    if (Value.size()!=6)
+        return 0;
+    for (const auto Digit : Value)
+        if (Digit<'0' || Digit>'9')
+            return 0;
+    const auto Hours=(int64u)((Value[0]-'0')*10+(Value[1]-'0'));
+    const auto Minutes=(int64u)((Value[2]-'0')*10+(Value[3]-'0'));
+    const auto Seconds=(int64u)((Value[4]-'0')*10+(Value[5]-'0'));
+    if (Minutes>=60 || Seconds>=60)
+        return 0;
+    return ((Hours*60+Minutes)*60+Seconds)*1000;
+}
+
+//---------------------------------------------------------------------------
 void File_Id3v2::XOLY()
 {
-    string Model;
+    //Parsing (same layout as the header of DSS files)
+    string Model, StartTime, EndTime, Duration;
     Skip_C4(                                                    "Format?");
     Skip_L2(                                                    "(Unknown)");
     Skip_L2(                                                    "(Unknown)");
@@ -1160,15 +1220,23 @@ void File_Id3v2::XOLY()
     Skip_L2(                                                    "(Unknown)");
     Skip_L2(                                                    "(Unknown)");
     Skip_L2(                                                    "(Unknown)");
-    Skip_String(12,                                             "Start time");
-    Skip_String(12,                                             "End time");
-    Skip_String( 6,                                             "Duration");
+    Get_String(12, StartTime,                                   "Start time");
+    Get_String(12, EndTime,                                     "End time");
+    Get_String( 6, Duration,                                    "Duration");
     Skip_XX(Element_Size-Element_Offset,                        "(Unknown)");
 
     FILLING_BEGIN();
         Fill(Stream_General, 0, General_Encoded_Hardware_CompanyName, "Olympus");
         Fill(Stream_General, 0, General_Encoded_Hardware_Model, Model);
-        Fill(Stream_Audio, 0, Audio_Duration, "10000");
+        const auto Recorded_Date=Id3v2_Olympus_Date(StartTime);
+        if (!Recorded_Date.empty())
+            Fill(Stream_General, 0, General_Recorded_Date, Recorded_Date);
+        const auto Encoded_Date=Id3v2_Olympus_Date(EndTime);
+        if (!Encoded_Date.empty())
+            Fill(Stream_General, 0, General_Encoded_Date, Encoded_Date);
+        const auto Duration_Ms=Id3v2_Olympus_Duration(Duration);
+        if (Duration_Ms) //Duration noted by the recorder, compared by the MPEG Audio parser with the duration of its frames
+            Fill(Stream_Audio, 0, Audio_Duration, Duration_Ms);
     FILLING_END();
 }
 
@@ -1305,30 +1373,33 @@ void File_Id3v2::Fill_Name()
         case Elements::TSRC : Fill(Stream_General, 0, General_ISRC, Element_Value); break;
         case Elements::TSSE : Fill(Stream_General, 0, General_Encoded_Library, Element_Value); break;
         case Elements::TSST : Fill(Stream_General, 0, General_Part, Element_Value); break;
-        case Elements::TXXX : if (Element_Values(0)==__T("AccurateRipResult"))      ;
-                         else if (Element_Values(0)==__T("AccurateRipDiscID"))      ;
-                         else if (Element_Values(0)==__T("CT_GAPLESS_DATA"))        ;
-                         else if (Element_Values(0)==__T("DISCNUMBER"))             Fill(Stream_General, 0, General_Part_Position,           Element_Values(1), true);
-                         else if (Element_Values(0)==__T("DISCTOTAL"))              Fill(Stream_General, 0, General_Part_Position_Total,     Element_Values(1), true);
-                         else if (Element_Values(0)==__T("first_played_timestamp")) Fill(Stream_General, 0, General_Played_First_Date,       Ztring().Date_From_Milliseconds_1601(Element_Values(1).To_int64u()/10000));
-                         else if (Element_Values(0)==__T("last_played_timestamp"))  Fill(Stream_General, 0, General_Played_Last_Date,        Ztring().Date_From_Milliseconds_1601(Element_Values(1).To_int64u()/10000));
-                         else if (Element_Values(0)==__T("play_count"))             Fill(Stream_General, 0, General_Played_Count,            Element_Values(1).To_int64u());
-                         else if (Element_Values(0)==__T("added_timestamp"))        Fill(Stream_General, 0, General_Added_Date,              Ztring().Date_From_Milliseconds_1601(Element_Values(1).To_int64u()/10000));
-                         else if (Element_Values(0)==__T("replaygain_album_gain"))  Fill(Stream_General, 0, General_Album_ReplayGain_Gain,   Element_Values(1).To_float64(), 2, true);
-                         else if (Element_Values(0)==__T("replaygain_album_peak"))  Fill(Stream_General, 0, General_Album_ReplayGain_Peak,   Element_Values(1).To_float64(), 6, true);
-                         else if (Element_Values(0)==__T("replaygain_track_gain"))  Fill(Stream_Audio,   0, Audio_ReplayGain_Gain,           Element_Values(1).To_float64(), 2, true);
-                         else if (Element_Values(0)==__T("replaygain_track_peak"))  Fill(Stream_Audio,   0, Audio_ReplayGain_Peak,           Element_Values(1).To_float64(), 6, true);
-                         else if (Element_Values(0)==__T("TRACKTOTAL"))             Fill(Stream_General, 0, General_Track_Position_Total,    Element_Values(1), true);
-                         else if (Element_Values(0)==__T("OMG_AGENR"))              ; //Duplicate of Genre
-                         else if (Element_Values(0)==__T("OMG_ALBMS"))              ; //Duplicate of Album
-                         else if (Element_Values(0)==__T("OMG_ASGTM"))              ; //?
-                         else if (Element_Values(0)==__T("OMG_ATPE1"))              ; //Duplicate of Title
-                         else if (Element_Values(0)==__T("OMG_TIT2S"))              ; //Duplicate of Title
-                         else if (Element_Values(0)==__T("OMG_TPE1S"))              ; //Duplicate of Artist
-                         else if (Element_Values(0)==__T("OMG_TRACK"))              Fill(Stream_General, 0, General_Track_Position,          Element_Values(1), true);
-                         else if (Element_Values(0)==__T("OMG_TRLDA"))              ; //Duplicate of Date
+        case Elements::TXXX : {
+                         const auto Name=Ztring(Element_Values(0)).MakeLowerCase();
+                              if (Name==__T("accurateripresult"))      ;
+                         else if (Name==__T("accurateripdiscid"))      ;
+                         else if (Name==__T("ct_gapless_data"))        ;
+                         else if (Name==__T("discnumber"))             Fill(Stream_General, 0, General_Part_Position,           Element_Values(1), true);
+                         else if (Name==__T("disctotal"))              Fill(Stream_General, 0, General_Part_Position_Total,     Element_Values(1), true);
+                         else if (Name==__T("first_played_timestamp")) Fill(Stream_General, 0, General_Played_First_Date,       Ztring().Date_From_Milliseconds_1601(Element_Values(1).To_int64u()/10000));
+                         else if (Name==__T("last_played_timestamp"))  Fill(Stream_General, 0, General_Played_Last_Date,        Ztring().Date_From_Milliseconds_1601(Element_Values(1).To_int64u()/10000));
+                         else if (Name==__T("play_count"))             Fill(Stream_General, 0, General_Played_Count,            Element_Values(1).To_int64u());
+                         else if (Name==__T("added_timestamp"))        Fill(Stream_General, 0, General_Added_Date,              Ztring().Date_From_Milliseconds_1601(Element_Values(1).To_int64u()/10000));
+                         else if (Name==__T("replaygain_album_gain"))  Fill(Stream_General, 0, General_Album_ReplayGain_Gain,   Element_Values(1).To_float64(), 2, true);
+                         else if (Name==__T("replaygain_album_peak"))  Fill(Stream_General, 0, General_Album_ReplayGain_Peak,   Element_Values(1).To_float64(), 6, true);
+                         else if (Name==__T("replaygain_track_gain"))  Fill(Stream_Audio,   0, Audio_ReplayGain_Gain,           Element_Values(1).To_float64(), 2, true);
+                         else if (Name==__T("replaygain_track_peak"))  Fill(Stream_Audio,   0, Audio_ReplayGain_Peak,           Element_Values(1).To_float64(), 6, true);
+                         else if (Name==__T("tracktotal"))             Fill(Stream_General, 0, General_Track_Position_Total,    Element_Values(1), true);
+                         else if (Name==__T("omg_agenr"))              ; //Duplicate of Genre
+                         else if (Name==__T("omg_albms"))              ; //Duplicate of Album
+                         else if (Name==__T("omg_asgtm"))              ; //?
+                         else if (Name==__T("omg_atpe1"))              ; //Duplicate of Title
+                         else if (Name==__T("omg_tit2s"))              ; //Duplicate of Title
+                         else if (Name==__T("omg_tpe1s"))              ; //Duplicate of Artist
+                         else if (Name==__T("omg_track"))              Fill(Stream_General, 0, General_Track_Position,          Element_Values(1), true);
+                         else if (Name==__T("omg_trlda"))              ; //Duplicate of Date
                          else
                             Fill(Stream_General, 0, Element_Values(0).To_UTF8().c_str(), Element_Values(1));
+                         }
                          break;
         case Elements::TYER : Year=Element_Value; break;
         case Elements::UFID : Fill(Stream_Audio,   0, "UID", Element_Value); break;

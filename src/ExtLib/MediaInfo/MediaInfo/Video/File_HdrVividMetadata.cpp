@@ -69,10 +69,11 @@ namespace MediaInfoLib
 bool File_HdrVividMetadata::FileHeader_Begin()
 {
     if (!IsSub && File_Size != (int64u)-1 && Buffer_Size < File_Size) {
+        FileHeader_Begin_XML_Start(); //Rejected as soon as it is not XML
         return false;
     }
 
-    tfsxml_string p = {}, b = {}, v = {};
+    tfsxml_string p = {}, b = {};
     auto Result = tfsxml_init(&p, Buffer, Buffer_Size, 0);
     XML_ELEM_START
     ELEMENT("HDRVividMeta")

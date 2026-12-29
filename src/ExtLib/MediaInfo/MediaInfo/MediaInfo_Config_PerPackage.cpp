@@ -53,13 +53,14 @@ Ztring MediaInfo_Config_PerPackage::Option (const String &Option, const String &
     size_t Egal_Pos=Option_Lower.find(__T('='));
     if (Egal_Pos==string::npos)
         Egal_Pos=Option_Lower.size();
-    transform(Option_Lower.begin(), Option_Lower.begin()+Egal_Pos, Option_Lower.begin(), [](unsigned char c) { return tolower(c); });
+    transform(Option_Lower.begin(), Option_Lower.begin()+Egal_Pos, Option_Lower.begin(), ToLower_ASCII);
 
     if (Option_Lower==__T("file_event_callbackfunction"))
     {
         #if MEDIAINFO_EVENTS
             return Event_CallBackFunction_Set(Value);
         #else //MEDIAINFO_EVENTS
+            (void)Value;
             return __T("Event manager is disabled due to compilation options");
         #endif //MEDIAINFO_EVENTS
     }
@@ -130,7 +131,7 @@ Ztring MediaInfo_Config_PerPackage::Event_CallBackFunction_Get ()
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_EVENTS
-void MediaInfo_Config_PerPackage::Event_Send (File__Analyze* Source, const int8u* Data_Content, size_t Data_Size, const Ztring &File_Name)
+void MediaInfo_Config_PerPackage::Event_Send (File__Analyze* /*Source*/, const int8u* Data_Content, size_t Data_Size, const Ztring &/*File_Name*/)
 {
     CriticalSectionLocker CSL(CS);
 
@@ -141,14 +142,14 @@ void MediaInfo_Config_PerPackage::Event_Send (File__Analyze* Source, const int8u
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_EVENTS
-void MediaInfo_Config_PerPackage::FrameForAlignment (File__Analyze* Source, bool IsClosedGop)
+void MediaInfo_Config_PerPackage::FrameForAlignment (File__Analyze* /*Source*/, bool /*IsClosedGop*/)
 {
 }
 #endif //MEDIAINFO_EVENTS
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_EVENTS
-void MediaInfo_Config_PerPackage::IsClosedGOP (File__Analyze* Source)
+void MediaInfo_Config_PerPackage::IsClosedGOP (File__Analyze* /*Source*/)
 {
 }
 #endif //MEDIAINFO_EVENTS

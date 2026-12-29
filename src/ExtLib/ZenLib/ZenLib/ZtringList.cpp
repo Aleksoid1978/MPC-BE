@@ -17,6 +17,7 @@
 
 //---------------------------------------------------------------------------
 #include <algorithm>
+#include <utility>
 #include "ZenLib/ZtringList.h"
 using namespace std;
 #if defined(_MSC_VER) && _MSC_VER <= 1200
@@ -39,11 +40,8 @@ extern Ztring EmptyZtring;
 //---------------------------------------------------------------------------
 // Constructors
 ZtringList::ZtringList ()
-: std::vector<ZenLib::Ztring, std::allocator<ZenLib::Ztring> > (), Max()
+: std::vector<ZenLib::Ztring, std::allocator<ZenLib::Ztring> > (), Separator{__T(";")}, Quote(__T("\"")), Max{Error}
 {
-    Separator[0]=__T(";");
-    Quote=__T("\"");
-    Max[0]=Error;
 }
 
 ZtringList::ZtringList(const ZtringList &Source)
@@ -51,10 +49,18 @@ ZtringList::ZtringList(const ZtringList &Source)
 {
     Separator[0]=Source.Separator[0];
     Quote=Source.Quote;
+    Max[0]=Source.Max[0];
 
     reserve(Source.size());
     for (intu Pos=0; Pos<Source.size(); Pos++)
         push_back(Source[Pos]);
+}
+
+ZtringList::ZtringList(ZtringList &&Source) noexcept
+: std::vector<ZenLib::Ztring, std::allocator<ZenLib::Ztring> > (std::move(Source)), Quote(std::move(Source.Quote))
+{
+    Separator[0]=std::move(Source.Separator[0]);
+    Max[0]=Source.Max[0];
 }
 
 ZtringList::ZtringList (const Ztring &Source)
@@ -76,6 +82,9 @@ ZtringList::ZtringList (const Char *Source)
 #ifdef _UNICODE
 ZtringList::ZtringList (const char* S)
 {
+    Separator[0]=__T(";");
+    Quote=__T("\"");
+    Max[0]=Error;
     Write(Ztring(S));
 }
 #endif

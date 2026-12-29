@@ -27,7 +27,7 @@
 #include "MediaInfo/Multiple/File__ReferenceFilesHelper.h"
 #include "ZenLib/FileName.h"
 #include "ZenLib/Format/Http/Http_Utils.h"
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 using namespace tinyxml2;
 //---------------------------------------------------------------------------
 
@@ -60,6 +60,9 @@ void File_Ism::Streams_Accept()
 {
     Fill(Stream_General, 0, General_Format, "ISM");
     ReferenceFiles_Accept(this, Config);
+    #if defined(MEDIAINFO_REFERENCES_YES)
+        ReferenceFiles->NamesAreUris=true;
+    #endif //MEDIAINFO_REFERENCES_YES
 }
 
 //***************************************************************************

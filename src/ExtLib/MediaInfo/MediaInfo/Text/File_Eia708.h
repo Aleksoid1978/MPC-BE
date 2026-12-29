@@ -19,6 +19,7 @@
 #include "MediaInfo/File__Analyze.h"
 #include <vector>
 #include <string>
+#include <cfloat>
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -130,21 +131,31 @@ private :
         data Minimal;
         int8u WindowID;
         bool HasContent;
+        bool IsDisplayed;
 
         //Stats
         int64u LineCount;
         size_t MaxCountOfLinesPerFrame;
         size_t MaxCountOfCharsPerLine;
         size_t Events_Total;
+        float64 Duration_Start_Command;
+        float64 Duration_Start;
+        float64 Duration_End;
+        float64 Duration_End_Command;
 
         stream()
         {
             WindowID=(int8u)-1;
             HasContent=false;
+            IsDisplayed=false;
             LineCount=0;
             MaxCountOfLinesPerFrame=0;
             MaxCountOfCharsPerLine=0;
             Events_Total=0;
+            Duration_Start_Command=DBL_MAX;
+            Duration_Start=DBL_MAX;
+            Duration_End=DBL_MAX;
+            Duration_End_Command=DBL_MAX;
         }
 
         ~stream()
@@ -157,6 +168,7 @@ private :
     int8u service_number;
     int8u block_size;
     bool   HasContent;
+    bool   HasJumped;
 
     //Elements
     void NUL();                 //NUL
@@ -186,8 +198,10 @@ private :
     //Helpers
     void Service();
     void Character_Fill(wchar_t Character);
-    void HasChanged();
+    void HasChanged(bool IsReset=false);
     void Window_HasChanged();
+    void Command_Fill();
+    bool HasWindow();
     void Illegal(int8u Size, int8u cc_data_1, int8u cc_data_2=(int8u)-1, int8u cc_data_3=(int8u)-1, int8u cc_data_4=(int8u)-1, int8u cc_data_5=(int8u)-1, int8u cc_data_6=(int8u)-1);
 };
 

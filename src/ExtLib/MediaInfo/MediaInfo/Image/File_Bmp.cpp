@@ -59,6 +59,20 @@ static const size_t Bmp_CompressionMethod_Size=sizeof(Bmp_CompressionMethod)/siz
 //---------------------------------------------------------------------------
 bool File_Bmp::FileHeader_Begin()
 {
+    if (FromIco)
+    {
+        //Without file header, the size of the DIB header is the only check
+        if (Buffer_Size<4)
+            return false; //Must wait for more data
+        auto DIB_Size=LittleEndian2int32u(Buffer);
+        if (DIB_Size<12 || DIB_Size>Buffer_Size)
+        {
+            Reject("BMP");
+            return false;
+        }
+        return true;
+    }
+
     //Element_Size
     if (Buffer_Size<2)
         return false; //Must wait for more data
@@ -81,17 +95,20 @@ bool File_Bmp::FileHeader_Begin()
 void File_Bmp::Read_Buffer_Continue()
 {
     //Parsing
-    int32u Size, DIB_Size, Offset;
-    Element_Begin1("File header");
-        Skip_C2(                                                "Magic");
-        Get_L4 (Size,                                           "Size");
-        Skip_L2(                                                "Reserved");
-        Skip_L2(                                                "Reserved");
-        Get_L4 (Offset,                                         "Offset of data");
-    Element_End0();
+    int32u Size=0, DIB_Size, Offset=0;
+    if (!FromIco)
+    {
+        Element_Begin1("File header");
+            Skip_C2(                                            "Magic");
+            Get_L4 (Size,                                       "Size");
+            Skip_L2(                                            "Reserved");
+            Skip_L2(                                            "Reserved");
+            Get_L4 (Offset,                                     "Offset of data");
+        Element_End0();
+    }
 
     FILLING_BEGIN();
-        if (Size!=(int32u)-1 && Size!=File_Size)
+        if (!FromIco && Size!=(int32u)-1 && Size!=File_Size)
         {
             Reject("BMP");
             return;
@@ -105,6 +122,7 @@ void File_Bmp::Read_Buffer_Continue()
     FILLING_END();
 
     Element_Begin1("DIB header");
+        const auto DIB_Begin=Element_Offset;
         Peek_L4 (DIB_Size);
         switch (DIB_Size)
         {
@@ -118,14 +136,19 @@ void File_Bmp::Read_Buffer_Continue()
             default  : if (DIB_Size>124)
                        {
                            BitmapInfoHeader((int8u)-1); //Future versions of BitmapInfoHeader (OS/2 is abandonned)
-                           Skip_XX(14+124-Element_Offset,       "Unknown");
+                           Skip_XX(DIB_Begin+DIB_Size-Element_Offset, "Unknown");
                        }
         }
     Element_End0();
 
-    if (Element_Offset<Offset)
-        Skip_XX(Offset-Element_Offset,                          "Other header data");
-    Skip_XX(File_Size-Offset,                                   "Image data");
+    if (FromIco)
+        Skip_XX(Element_Size-Element_Offset,                    "Image data");
+    else
+    {
+        if (Element_Offset<Offset)
+            Skip_XX(Offset-Element_Offset,                      "Other header data");
+        Skip_XX(File_Size-Offset,                               "Image data");
+    }
 
     //No need of more
     Finish("BMP");
@@ -159,7 +182,7 @@ void File_Bmp::BitmapCoreHeader(int8u Version)
             BitsPerPixel=8; //It is a palette
 
         Fill(Stream_Image, 0, Image_Width, Width);
-        Fill(Stream_Image, 0, Image_Height, Height);
+        Fill(Stream_Image, 0, Image_Height, FromIco?Height/2:Height);
         Fill(Stream_Image, 0, Image_BitDepth, BitsPerPixel);
         Fill(Stream_Image, 0, Image_ColorSpace, "RGB");
     FILLING_END();
@@ -198,7 +221,7 @@ void File_Bmp::BitmapInfoHeader(int8u Version)
     #endif //MEDIAINFO_TRACE
 
     //Parsing
-    int32u Width, Height, CompressionMethod, Palette;
+    int32u Width, Height, CompressionMethod;
     int16u BitsPerPixel;
     Skip_L4(                                                    "Size");
     Get_L4 (Width,                                              "Width");
@@ -209,14 +232,13 @@ void File_Bmp::BitmapInfoHeader(int8u Version)
     Skip_L4(                                                    "Image size");
     Skip_L4(                                                    "Horizontal resolution");
     Skip_L4(                                                    "Vertical resolution");
-    Get_L4 (Palette,                                            "Number of colors in the color palette");
+    Skip_L4(                                                    "Number of colors in the color palette");
     Skip_L4(                                                    "Number of important colors used");
 
     FILLING_BEGIN();
-        bool IsGray=false;
         bool IsRGB=false;
         bool IsAlpha=false;
-        if (Palette)
+        if (BitsPerPixel && BitsPerPixel<=8) //Pixels are palette indexes, a number of colours of 0 meaning 2^BitsPerPixel; above, the palette only helps the display
         {
             BitsPerPixel=8; //It is a palette
             IsRGB=true;
@@ -229,14 +251,14 @@ void File_Bmp::BitmapInfoHeader(int8u Version)
         {
             switch (BitsPerPixel)
             {
-                case  8: IsGray=true; break;
+                case 16:
                 case 24: IsRGB=true; break;
                 case 32: IsRGB=true; IsAlpha=true; break;
             }
         }
 
         Fill(Stream_Image, 0, Image_Width, Width);
-        const int32s sHeight = int32s(Height);
+        const int32s sHeight = int32s(Height)/(FromIco?2:1);
         Fill(Stream_Image, 0, Image_Height, std::abs(sHeight));
         if (sHeight < 0)
         {
@@ -244,21 +266,22 @@ void File_Bmp::BitmapInfoHeader(int8u Version)
         }
         if (BitsPerPixel)
             Fill(Stream_Image, 0, Image_BitDepth, BitsPerPixel);
-        if (CompressionMethod<Bmp_CompressionMethod_Size)
+        if (!FromIco)
         {
-            Fill(Stream_Image, 0, Image_Format, Bmp_CompressionMethod[CompressionMethod]);
-            Fill(Stream_Image, 0, Image_Codec, Bmp_CompressionMethod[CompressionMethod]);
-        }
-        else
-        {
-            Fill(Stream_Image, 0, Image_Format, CompressionMethod);
-            Fill(Stream_Image, 0, Image_Codec, CompressionMethod);
+            if (CompressionMethod<Bmp_CompressionMethod_Size)
+            {
+                Fill(Stream_Image, 0, Image_Format, Bmp_CompressionMethod[CompressionMethod]);
+                Fill(Stream_Image, 0, Image_Codec, Bmp_CompressionMethod[CompressionMethod]);
+            }
+            else
+            {
+                Fill(Stream_Image, 0, Image_Format, CompressionMethod);
+                Fill(Stream_Image, 0, Image_Codec, CompressionMethod);
+            }
         }
         string ColorSpace;
         if (IsRGB)
             ColorSpace+="RGB";
-        if (IsGray)
-            ColorSpace+="Y";
         if (IsAlpha)
             ColorSpace+="A";
         Fill(Stream_Image, 0, Image_ColorSpace, ColorSpace);

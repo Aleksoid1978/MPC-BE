@@ -32,7 +32,7 @@
 #include "ZenLib/Translation.h"
 #include "ZenLib/InfoMap.h"
 #if MEDIAINFO_ADVANCED
-    #include "MediaInfo/TimeCode.h"
+    #include "ThirdParty/TimeCode/TimeCode.h"
 #endif //MEDIAINFO_ADVANCED
 using namespace ZenLib;
 using std::string;
@@ -191,6 +191,8 @@ public :
         bool          File_ChannelLayout_Get();
         void          File_FrameIsAlwaysComplete_Set(bool NewValue) { File_FrameIsAlwaysComplete = NewValue; }
         bool          File_FrameIsAlwaysComplete_Get() { return File_FrameIsAlwaysComplete; }
+    #else //MEDIAINFO_ADVANCED
+        bool          File_FrameIsAlwaysComplete_Get() { return false; }
 #endif //MEDIAINFO_ADVANCED
 
     #if MEDIAINFO_DEMUX
@@ -219,6 +221,12 @@ public :
 
     void          File_FileNameFormat_Set (const Ztring &NewValue);
     Ztring        File_FileNameFormat_Get ();
+
+    void          File_Environment_CompleteName_Set (const Ztring &NewValue);
+    Ztring        File_Environment_CompleteName_Get ();
+    void          File_Environment_Dates_Set (const ZtringList &NewValue);
+    void          File_Environment_Date_Clear (size_t Pos);
+    Ztring        File_Environment_Date_Get (size_t Pos);
 
     void          File_TimeToLive_Set (float64 NewValue);
     float64       File_TimeToLive_Get ();
@@ -310,6 +318,7 @@ public :
     void          Event_SubFile_Start(const Ztring &FileName_Absolute);
     void          Event_SubFile_Missing(const Ztring &FileName_Relative);
     void          Event_SubFile_Missing_Absolute(const Ztring &FileName_Absolute);
+    Ztring        Event_SubFile_Relative(const Ztring &FileName_Absolute);
     #endif //MEDIAINFO_EVENTS
 
     void          Demux_Rate_Set (float64 NewValue);
@@ -366,6 +375,10 @@ public :
     bool          File_Mxf_TimeCodeFromMaterialPackage_Get ();
     void          File_Mxf_ParseIndex_Set (bool NewValue);
     bool          File_Mxf_ParseIndex_Get ();
+    void          File_Mxf_DeclaredProfiles_Set (const string& NewValue);
+    string        File_Mxf_DeclaredProfiles_Get ();
+    void          File_Mxf_TrackFileId_Set (const string& NewValue);
+    string        File_Mxf_TrackFileId_Get ();
     void          File_Bdmv_ParseTargetedFile_Set (bool NewValue);
     bool          File_Bdmv_ParseTargetedFile_Get ();
     #if defined(MEDIAINFO_DVDIF_YES)
@@ -398,6 +411,7 @@ public :
     Ztring        File_DisplayCaptions_Set (const Ztring& NewValue);
     display_captions File_DisplayCaptions_Get ();
     Ztring        File_ProbeCaption_Set(const Ztring& NewValue);
+    Ztring        File_ProbeCaption_Get();
     config_probe  File_ProbeCaption_Get(const string& Parser);
     #if defined(MEDIAINFO_AC3_YES)
     void          File_Ac3_IgnoreCrc_Set (bool NewValue);
@@ -421,6 +435,11 @@ public :
     bool          File_IsGrowing;
     bool          File_IsNotGrowingAnymore;
     bool          File_IsImageSequence;
+    bool          File_IsForwardOnly; //Not seekable, the reader does the jumps forward by skipping the data (stdin)
+    #if defined(MEDIAINFO_REFERENCES_YES)
+    ZtringList    File_Names_Referencing; //Real names of the file which references this file, of the file which references it...
+    bool          File_IsSideCarDxw; //The file is the DXW built in memory for the side-car files of the opened file, not a file, so not a level of referenced files
+    #endif //defined(MEDIAINFO_REFERENCES_YES)
     #if defined(MEDIAINFO_EIA608_YES)
     bool          File_Scte20_IsPresent;
     #endif //defined(MEDIAINFO_EIA608_YES)
@@ -430,20 +449,25 @@ public :
     #endif //defined(MEDIAINFO_EIA608_YES) || defined(MEDIAINFO_EIA708_YES)
     #if defined(MEDIAINFO_MPEGPS_YES)
     bool          File_MpegPs_PTS_Begin_IsNearZero;
+    bool          File_MpegPs_PTS_Begin_IsBelowZero;
     #endif //defined(MEDIAINFO_MPEGPS_YES)
     int64u        File_Current_Offset;
     int64u        File_Current_Size;
     int64u        File_IgnoreEditsBefore;
     int64u        File_IgnoreEditsAfter;
     float64       File_EditRate;
+    bool          File_ProbeCaption_QuickPass; //Caption probe also in a quick pass
     int64u        File_Size;
     float32       ParseSpeed;
     bool          ParseSpeed_FromFile;
     bool          IsFinishing;
+    bool          HumanReadable_IsPending; //The fields for humans (e.g. "/String") are not yet computed, they are at the first output
     #if MEDIAINFO_EVENTS
     MediaInfo_Config_PerPackage* Config_PerPackage;
+    bool          Config_PerPackage_IsOwned; //Else it is the one of the referencing file
     bool          Events_TimestampShift_Disabled;
-    Ztring        File_Names_RootDirectory;
+    Ztring        File_Names_RootDirectory; //Folder of the referencing file with its path separator, removed from the names of the events
+    std::map<Ztring, Ztring> File_Names_FromFolder; //Names of the events for the opened names of the listed files, as listed (as Source)
     #endif //MEDIAINFO_EVENTS
     #if MEDIAINFO_DEMUX
     bool          Demux_EventWasSent;
@@ -466,11 +490,23 @@ public :
             std::string List;
             TimeCode LastTC;
             int32u FramesMax=0;
+            int32u Repeat_Max=0; //Count of values per time address minus 1, e.g. 1 with frame pairs
+            int32u Repeat_Count=0; //Count of previous values with the time address of LastTC
+            bool Repeat_IsPartial=true; //Values with the time address of LastTC may be before the first value or after a discontinuity
             int64u FrameCount=0;
             string Attributes_First;
             string Attributes_Last;
+            std::vector<int32u> Values; //Values not yet in List, the check of their continuity needs all of them
+            float64 FrameRate=0; //Count of values per second, 0 if unknown
+            void (*List_Finish)(timecode_dump&)=nullptr; //Fills List from Values
+            bool IsNotContinuous(const TimeCode& Current); //Compares with LastTC, then Current becomes LastTC
         };
         std::map<std::string, timecode_dump>* TimeCode_Dumps;
+        std::vector<std::pair<int64u, int64u> > TimeCode_Dumps_Parsed; //Ranges of the file parsed by the main parser, for knowing if all the time codes are listed
+        int64u TimeCode_Dumps_Parsed_Start;
+        bool TimeCode_Dumps_Parsed_IsPartial; //A parser did not parse all its time codes
+        void TimeCode_Dumps_Jump(int64u From, int64u To);
+        bool TimeCode_Dumps_IsPartial();
     #endif //MEDIAINFO_ADVANCED
 
 private :
@@ -516,6 +552,8 @@ private :
     #endif //defined(MEDIAINFO_REFERENCES_YES)
     Ztring                  File_FileName;
     Ztring                  File_FileNameFormat;
+    Ztring                  File_Environment_CompleteName; //As filled from the file system, for Inform_HideEnvironment
+    ZtringList              File_Environment_Dates;
     float64                 File_TimeToLive;
     Ztring                  File_Partial_Begin;
     Ztring                  File_Partial_End;
@@ -615,6 +653,8 @@ private :
     bool                    File_MpegTs_RealTime;
     bool                    File_Mxf_TimeCodeFromMaterialPackage;
     bool                    File_Mxf_ParseIndex;
+    string                  File_Mxf_DeclaredProfiles; //Profiles declared by a playlist referencing the file, e.g. an IMF Composition Playlist
+    string                  File_Mxf_TrackFileId; //Identifier of the file in a playlist referencing it, e.g. TrackFileId of an IMF Composition Playlist
     bool                    File_Bdmv_ParseTargetedFile;
     #if defined(MEDIAINFO_DVDIF_YES)
     bool                    File_DvDif_DisableAudioIfIsInContainer;
@@ -633,6 +673,7 @@ private :
     #endif //defined(MEDIAINFO_LIBMMS_YES)
     display_captions        DisplayCaptions;
     std::vector<config_probe> File_ProbeCaption;
+    Ztring                  File_ProbeCaption_Value;
     #if defined(MEDIAINFO_AC3_YES)
     bool                    File_Ac3_IgnoreCrc;
     #endif //defined(MEDIAINFO_AC3_YES)

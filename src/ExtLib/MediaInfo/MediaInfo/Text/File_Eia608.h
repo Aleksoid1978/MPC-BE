@@ -123,6 +123,7 @@ private :
         int8u   Attribute_Current;
         size_t  RollUpLines;
         bool    Synched;
+        bool    IsDisplayed;
 
         //Stats
         int64u  Count_PopOn;
@@ -148,6 +149,7 @@ private :
             Attribute_Current=0;
             RollUpLines=0;
             Synched=false;
+            IsDisplayed=false;
 
             //Stats
             Count_PopOn=0;
@@ -169,6 +171,7 @@ private :
         int64u HasContent() { return Count_PopOn + Count_RollUp + Count_PaintOn; }
     };
     std::vector<stream*> Streams;
+    void Command_Fill(stream& Stream);
 
     int8u cc_data_1_Old;
     int8u cc_data_2_Old;

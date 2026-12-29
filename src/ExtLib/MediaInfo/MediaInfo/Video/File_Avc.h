@@ -10,9 +10,7 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#include "MediaInfo/File__Analyze.h"
-#include "MediaInfo/File__Duplicate.h"
-#include "MediaInfo/TimeCode.h"
+#include "MediaInfo/Video/File__Nalu.h"
 #include <bitset>
 #include <cmath>
 
@@ -25,18 +23,15 @@ namespace MediaInfoLib
 // Class File_Avc
 //***************************************************************************
 
-class File_Avc :
-#if MEDIAINFO_DUPLICATE
-    public File__Duplicate
-#else //MEDIAINFO_DUPLICATE
-    public File__Analyze
-#endif //MEDIAINFO_DUPLICATE
+class File_Avc : public File__Nalu
 {
 public :
     //In
-    int64u Frame_Count_Valid;
     bool   MustParse_SPS_PPS;
-    bool   SizedBlocks;
+    //PartialFrames: complete frames parsed only up to their first slice header if the first frame (parsed with all its slices, for the slice count) has one progressive picture, e.g. by the probe of captions (in SEI messages)
+
+    //Partial frames, the beginning of a complete frame (Head_Offset is its offset) has all the content of the frame parsed with PartialFrames, the container may then not read the rest
+    bool   PartialFrames_HeadIsEnough(const int8u* Head, size_t Head_Size, int64u Head_Offset);
 
     //Constructor/Destructor
     File_Avc();
@@ -55,9 +50,6 @@ public :
     };
     static avcintra_header AVC_Intra_Headers_Data(int32u CodecID);
     static int32u AVC_Intra_CodecID_FromMeta(int32u Width, int32u Height, int32u Fields, int32u SampleDuration, int32u TimeScale, int64u SizePerFrame);
-
-    //Helper for BitRate_Mode
-    static void Fill_BitRate_Mode(File__Analyze* Instance, bool cbr_flag, bool cbr_flag_IsSet, bool cbr_flag_IsValid, int64u bit_rate_value, bool bit_rate_value_IsValid);
 
     //Out, statistics about parsed pictures and parameter sets, for checking compliance with specifications
     struct pictures_info
@@ -156,16 +148,6 @@ private :
                         //initial_cpb_removal_delay(initial_cpb_removal_delay_),
                         //initial_cpb_removal_delay_offset(initial_cpb_removal_delay_offset_)
                     {
-                    }
-
-                    xxl_data &operator=(const xxl_data &x)
-                    {
-                        bit_rate_value=x.bit_rate_value;
-                        cpb_size_value=x.cpb_size_value;
-                        cbr_flag=x.cbr_flag;
-                        //initial_cpb_removal_delay=x.initial_cpb_removal_delay;
-                        //initial_cpb_removal_delay_offset=x.initial_cpb_removal_delay_offset;
-                        return *this;
                     }
 
                 private:
@@ -384,16 +366,14 @@ private :
 
     //Streams management
     void Streams_Fill();
-    void Streams_Fill(vector<seq_parameter_set_struct*>::iterator seq_parameter_set_Item);
+    void Streams_Fill(vector<seq_parameter_set_struct*>::iterator seq_parameter_set_Item, bool IsFirst=true); //The values of the stream are filled only with the first sequence parameter set
     void Streams_Fill_subset(vector<seq_parameter_set_struct*>::iterator seq_parameter_set_Item);
     void Streams_Finish();
 
-    //Buffer - File header
-    bool FileHeader_Begin() { return FileHeader_Begin_0x000001(); }
-
     //Buffer - Synchro
-    bool Synchronize() {return Synchronize_0x000001(true);}
+    #if MEDIAINFO_IBIUSAGE
     bool Synched_Test();
+    #endif //MEDIAINFO_IBIUSAGE
     void Synched_Init();
 
     //Buffer - Demux
@@ -407,12 +387,12 @@ private :
     #if MEDIAINFO_ADVANCED2
     void Read_Buffer_SegmentChange();
     #endif //MEDIAINFO_ADVANCED2
+    bool NaluFraming_Probe_ConfigurationRecord();
     void Read_Buffer_Unsynched();
 
     //Buffer - Per element
     void Header_Parse();
-    bool Header_Parser_QuickSearch();
-    bool Header_Parser_Fill_Size();
+    bool Header_Parser_QuickSearch_IsSearched(const int8u* Header);
     void Data_Parse();
 
     #if MEDIAINFO_DUPLICATE
@@ -437,38 +417,16 @@ private :
     void sei_message_buffering_period_xxl(seq_parameter_set_struct::vui_parameters_struct::xxl* xxl);
     void sei_message_pic_timing(int32u payloadSize, int32u seq_parameter_set_id);
     void sei_message_user_data_registered_itu_t_t35();
-    void sei_message_user_data_registered_itu_t_t35_DTG1();
-    void sei_message_user_data_registered_itu_t_t35_GA94();
-    void sei_message_user_data_registered_itu_t_t35_GA94_03();
-    void sei_message_user_data_registered_itu_t_t35_GA94_03_Delayed(int32u seq_parameter_set_id);
-    void sei_message_user_data_registered_itu_t_t35_GA94_06();
+    void sei_message_user_data_unregistered_bluray_GA94();
     void sei_message_user_data_unregistered(int32u payloadSize);
     void sei_message_user_data_unregistered_x264(int32u payloadSize);
+    void Dolby_Vision_reference_processing_unit();
     void sei_message_user_data_unregistered_bluray(int32u payloadSize);
     void sei_message_user_data_unregistered_bluray_MDPM(int32u payloadSize);
-    void sei_message_mastering_display_colour_volume();
-    void sei_message_light_level();
-
-    enum hdr_format
-    {
-        HdrFormat_EtsiTs103433,
-        HdrFormat_SmpteSt209440,
-        HdrFormat_SmpteSt2086,
-    };
-
-    typedef std::map<hdr_format, std::map<video, Ztring> > hdr;
-
-    hdr                                 HDR;
-
-
-    Ztring  maximum_content_light_level;
-    Ztring  maximum_frame_average_light_level;
-
     void consumer_camera_1();
     void consumer_camera_2();
     void sei_message_recovery_point();
     void sei_message_mainconcept(int32u payloadSize);
-    void sei_alternative_transfer_characteristics();
     void access_unit_delimiter();
     void filler_data();
     void prefix_nal_unit(bool svc_extension_flag);
@@ -510,9 +468,9 @@ private :
     //Temporal references
     struct temporal_reference
     {
-        #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-            buffer_data* GA94_03;
-        #endif //MEDIAINFO_DTVCCTRANSPORT_YES
+        #if defined(MEDIAINFO_T35_YES)
+            std::unique_ptr<File_T35::picture> T35;
+        #endif //defined(MEDIAINFO_T35_YES)
 
         int32u frame_num;
         int8u  slice_type;
@@ -521,23 +479,12 @@ private :
 
         temporal_reference()
         {
-            #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-                GA94_03=NULL;
-            #endif //MEDIAINFO_DTVCCTRANSPORT_YES
             slice_type=(int8u)-1;
-        }
-
-        ~temporal_reference()
-        {
-            #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-                delete GA94_03; //GA94_03=NULL;
-            #endif //MEDIAINFO_DTVCCTRANSPORT_YES
         }
     };
     typedef vector<temporal_reference*> temporal_references;
     temporal_references                 TemporalReferences; //per pic_order_cnt_lsb
     void Clean_Temp_References();
-    temporal_reference*                 TemporalReferences_DelayedElement;
     size_t                              TemporalReferences_Min;
     size_t                              TemporalReferences_Max;
     size_t                              TemporalReferences_Reserved;
@@ -545,14 +492,12 @@ private :
     size_t                              TemporalReferences_Offset_pic_order_cnt_lsb_Last;
     int64s                              TemporalReferences_pic_order_cnt_Min;
 
-    //Text
-    #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-        File__Analyze*                  GA94_03_Parser;
-        bool                            GA94_03_IsPresent;
-    #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-
-    //Misc
-    TimeCode                            TC_Current;
+    //ITU-T T.35
+    #if defined(MEDIAINFO_T35_YES)
+        void T35_Parser_Init();
+        void T35_Pictures_Output(int32u seq_parameter_set_id);
+        void T35_Pictures_Fill();
+    #endif //defined(MEDIAINFO_T35_YES)
 
     //Replacement of File__Analyze buffer
     const int8u*                        Buffer_ToSave;
@@ -563,9 +508,6 @@ private :
     seq_parameter_set_structs           subset_seq_parameter_sets;
     pic_parameter_set_structs           pic_parameter_sets;
     void Clean_Seq_Parameter();
-
-    //File specific
-    int8u                               SizeOfNALU_Minus1;
 
     //Status
     size_t                              IFrame_Count;
@@ -584,6 +526,9 @@ private :
     size_t                              Structure_Frame;
     size_t                              Slices_CountInThisFrame;
     size_t                              MaxSlicesCount;
+    int64u                              FirstFrame_Offset; //Offset of the first frame with a parsed slice, if frames are always complete
+    size_t                              FirstFrame_Pictures; //Count of pictures in this frame, e.g. 2 with fields
+    bool                                PartialFrames_IsRest; //Current element is the rest of a frame from its first slice
 
     //Pictures info
     enum picture_flags : int8u
@@ -610,13 +555,8 @@ private :
     void                                ParameterSet_Compare(bool IsPps, int32u Id);
 
     //Temp
-    Ztring                              Encoded_Library;
-    Ztring                              Encoded_Library_Name;
-    Ztring                              Encoded_Library_Version;
-    Ztring                              Encoded_Library_Date;
-    Ztring                              Encoded_Library_Settings;
+    DV_RPU                              DV_RPU_data;
     Ztring                              BitRate_Nominal;
-    Ztring                              MuxingMode;
     string                              PictureTypes_PreviousFrames;
     int64u                              tc;
     int64s                              pic_order_cnt_Delta;
@@ -624,7 +564,6 @@ private :
     int32u                              Firstpic_order_cnt_lsbInBlock;
     int8u                               nal_ref_idc;
     int8u                               FrameRate_Divider;
-    int8u                               preferred_transfer_characteristics;
     bool                                FirstPFrameInGop_IsParsed;
     bool                                Config_IsRepeated;
     std::map<size_t, int>               FrameSizes;

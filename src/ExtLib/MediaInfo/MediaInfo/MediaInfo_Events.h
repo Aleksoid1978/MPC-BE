@@ -10,6 +10,7 @@
 #define MediaInfo_EventsH
 
 #ifdef __cplusplus
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sstream>
@@ -726,6 +727,12 @@ enum MediaInfo_Event_Change_MoreData_Enums {
 /***************************************************************************/
 
 #define MediaInfo_Parser_Hevc            0x83
+
+/***************************************************************************/
+/* VVC                                                                     */
+/***************************************************************************/
+
+#define MediaInfo_Parser_Vvc            0x86
 
 /***************************************************************************/
 /* VC-1                                                                    */

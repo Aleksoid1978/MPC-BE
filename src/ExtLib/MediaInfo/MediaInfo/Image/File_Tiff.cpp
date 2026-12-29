@@ -29,53 +29,13 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#if defined(MEDIAINFO_TIFF_YES)
-//---------------------------------------------------------------------------
-
-//---------------------------------------------------------------------------
-#include "MediaInfo/Image/File_Tiff.h"
-using namespace ZenLib;
+#if defined(MEDIAINFO_TIFF_YES) || defined(MEDIAINFO_EXIF_YES)
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
 {
 
-//***************************************************************************
-// Info
-//***************************************************************************
-
-//---------------------------------------------------------------------------
-namespace Tiff_Tag
-{
-    const int16u SubFileType                = 254;
-    const int16u ImageWidth                 = 256;
-    const int16u ImageLength                = 257;
-    const int16u BitsPerSample              = 258;
-    const int16u Compression                = 259;
-    const int16u PhotometricInterpretation  = 262;
-    const int16u Make                       = 271;
-    const int16u Model                      = 272;
-    const int16u StripOffsets               = 273;
-    const int16u SamplesPerPixel            = 277;
-    const int16u RowsPerStrip               = 278;
-    const int16u StripByteCounts            = 279;
-    const int16u XResolution                = 282;
-    const int16u YResolution                = 283;
-    const int16u PlanarConfiguration        = 284;
-    const int16u ResolutionUnit             = 296;
-    const int16u Software                   = 305;
-    const int16u ExtraSamples               = 338;
-    const int16u JPEGTables                 = 347;
-    const int16u JPEGProc                   = 512;
-    const int16u JPEGInterchangeFormat      = 513;
-    const int16u JPEGInterchangeFormatLngth = 514;
-    const int16u JPEGRestartInterval        = 515;
-    const int16u JPEGLosslessPredictors     = 517;
-    const int16u JPEGPointTransforms        = 518;
-    const int16u JPEGQTables                = 519;
-    const int16u JPEGDCTables               = 520;
-    const int16u JPEGACTables               = 521;
-}
+using namespace ZenLib;
 
 //---------------------------------------------------------------------------
 const char* Tiff_Compression_Name(int16u compression)
@@ -139,6 +99,50 @@ const char* Tiff_Compression_Name(int16u compression)
     }
 }
 
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //...
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_TIFF_YES)
+//---------------------------------------------------------------------------
+
+//---------------------------------------------------------------------------
+#include "MediaInfo/Image/File_Tiff.h"
+using namespace ZenLib;
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
+//***************************************************************************
+// Info
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+namespace Tiff_Tag
+{
+    const int16u SubFileType                = 254;
+    const int16u ImageWidth                 = 256;
+    const int16u ImageLength                = 257;
+    const int16u BitsPerSample              = 258;
+    const int16u Compression                = 259;
+    const int16u PhotometricInterpretation  = 262;
+    const int16u StripOffsets               = 273;
+    const int16u StripByteCounts            = 279;
+    const int16u XResolution                = 282;
+    const int16u YResolution                = 283;
+    const int16u ResolutionUnit             = 296;
+    const int16u Software                   = 305;
+    const int16u ExtraSamples               = 338;
+}
+
 //---------------------------------------------------------------------------
 static const char* Tiff_Compression_Mode(int32u Compression)
 {
@@ -154,22 +158,6 @@ static const char* Tiff_Compression_Mode(int32u Compression)
     }
 }
 
-//---------------------------------------------------------------------------
-static const char* Tiff_PhotometricInterpretation(int32u PhotometricInterpretation)
-{
-    switch (PhotometricInterpretation)
-    {
-        case     0 :
-        case     1 : return "B/W or Grey scale";
-        case     2 : return "RGB";
-        case     3 : return "Palette";
-        case     4 : return "Transparency mask";
-        case     5 : return "CMYK";
-        case     6 : return "YCbCr";
-        case     8 : return "CIELAB";
-        default    : return ""; //Unknown
-    }
-}
 
 //---------------------------------------------------------------------------
 static const char* Tiff_PhotometricInterpretation_ColorSpace (int32u PhotometricInterpretation)
@@ -207,7 +195,7 @@ void File_Tiff::Streams_Finish()
     if (Infos.find(0) != Infos.end() && Infos[0].find(0xC612) != Infos[0].end()) {
         Fill(Stream_General, 0, General_Format, "DNG");
     }
-    if (Retrieve_Const(Stream_General, 0, General_Format).empty()) {
+    if (Retrieve_IsEmpty(Stream_General, 0, General_Format)) {
         Fill(Stream_General, 0, General_Format, "TIFF");
     }
 
@@ -302,10 +290,11 @@ void File_Tiff::Streams_Finish()
         {
             switch (Info->second.Read().To_int32u())
             {
-            case 0: break;
-            case 1: Fill(Stream_Image, StreamPos_Current, "Density_Unit", "dpcm"); Fill_SetOptions(Stream_Image, 0, "Density_Unit", "N NT"); break;
-            case 2: Fill(Stream_Image, StreamPos_Current, "Density_Unit", "dpi"); Fill_SetOptions(Stream_Image, 0, "Density_Unit", "N NT"); break;
-            default: Fill(Stream_Image, StreamPos_Current, "Density_Unit", Info->second.Read()); Fill_SetOptions(Stream_Image, 0, "Density_Unit", "N NT");
+            case 0:
+            case 1: break;
+            case 2: Fill(Stream_Image, StreamPos_Current, "Density_Unit", "dpi"); Fill_SetOptions(Stream_Image, StreamPos_Current, "Density_Unit", "N NT"); break;
+            case 3: Fill(Stream_Image, StreamPos_Current, "Density_Unit", "dpcm"); Fill_SetOptions(Stream_Image, StreamPos_Current, "Density_Unit", "N NT"); break;
+            default: Fill(Stream_Image, StreamPos_Current, "Density_Unit", Info->second.Read()); Fill_SetOptions(Stream_Image, StreamPos_Current, "Density_Unit", "N NT");
             }
         }
         else if (Infos[i].find(Tiff_Tag::XResolution) != Infos[i].end() || Infos[i].find(Tiff_Tag::YResolution) != Infos[i].end())
@@ -337,7 +326,7 @@ void File_Tiff::Streams_Finish()
             }
         }
 
-        if (Retrieve_Const(Stream_General, 0, General_Format) == __T("TIFF")) {
+        if (Retrieve(Stream_General, 0, General_Format) == __T("TIFF")) {
             //Software
             Info = Infos[0].find(Tiff_Tag::Software);
             if (Info != Infos[0].end())

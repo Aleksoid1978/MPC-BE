@@ -126,8 +126,6 @@ private :
     bool    temporal_id_enable_flag = false;
     bool    video_sequence_start_IsParsed = false;      //From video_sequence_start
     bool    rpl1_same_as_rpl0_flag = false;             //From video_sequence_start
-    bool    weight_quant_enable_flag = false;
-    bool    load_seq_weight_quant_data_flag = false;
 
     bool    alf_enable_flag = false;
     bool    affine_enable_flag = false;

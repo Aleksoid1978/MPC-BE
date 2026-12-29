@@ -42,8 +42,8 @@ void ZtringListListF::ZtringListListF_Common ()
     Backup_Nb_Max=0;
     Backup_Nb=0;
     Sauvegarde=true;
-    #ifdef _UNICODE
-        Local=false;
+    #if defined(_UNICODE) || (!defined(ZENLIB_USEWX) && !defined(WSTRING_MISSING))
+        Local=false; //UTF-8 as the files written, also without Unicode (UTF-8 text), else the encoding of the locale
     #else
         Local=true;
     #endif
@@ -117,8 +117,9 @@ bool ZtringListListF::CSV_Charger ()
     if (!F.Open(Name))
         return false;
 
-    int8u* Buffer=new int8u[(size_t)F.Size_Get()+1];
-    size_t BytesCount=F.Read(Buffer, (size_t)F.Size_Get());
+    size_t Size=(size_t)F.Size_Get();
+    int8u* Buffer=new int8u[Size+1];
+    size_t BytesCount=F.Read(Buffer, Size);
     F.Close();
     if (BytesCount==Error)
     {
@@ -291,6 +292,8 @@ bool ZtringListListF::CFG_Sauvegarder ()
         Propriete=Read(Pos, 0);
         Valeur=Read(Pos, 1);
         Commentaire=Read(Pos, 2);
+        if (Valeur.find(__T(';'))!=Error && Valeur[0]!=__T('"')) //";" is the separator of the comment, the value would be cut during the load
+            Valeur.Quote();
         if (Propriete!=Ztring())
         {
             ToWrite+=Propriete+__T(" = ");

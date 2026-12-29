@@ -17,6 +17,7 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/MediaInfo_Config.h"
+#include "MediaInfo/Variant.h"
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -35,17 +36,17 @@ public :
     File__Base();
     virtual ~File__Base();
     #if MEDIAINFO_TRACE
-        void Init(MediaInfo_Config_MediaInfo * Config, string* Details, std::vector<std::vector<ZtringList> > * Stream_=NULL, std::vector<std::vector<ZtringListList> > * Stream_More=NULL);
+        void Init(MediaInfo_Config_MediaInfo * Config, string* Details, std::vector<std::vector<Variant> > * Stream_=NULL, std::vector<std::vector<Variant> > * Stream_More=NULL);
     #else //MEDIAINFO_TRACE
-        void Init(MediaInfo_Config_MediaInfo * Config, std::vector<std::vector<ZtringList> > * Stream_=NULL, std::vector<std::vector<ZtringListList> > * Stream_More=NULL);
+        void Init(MediaInfo_Config_MediaInfo * Config, std::vector<std::vector<Variant> > * Stream_=NULL, std::vector<std::vector<Variant> > * Stream_More=NULL);
     #endif //MEDIAINFO_TRACE
 
     //Save
     int     Save ();
 
     //Get information
-    const Ztring &Get (stream_t StreamKind, size_t StreamNumber, size_t Parameter, info_t KindOfInfo=Info_Text);
-    virtual const Ztring &Get (stream_t StreamKind, size_t StreamNumber, const Ztring &Parameter, info_t KindOfInfo=Info_Text, info_t KindOfSearch=Info_Name);
+    Ztring Get (stream_t StreamKind, size_t StreamNumber, size_t Parameter, info_t KindOfInfo=Info_Text);
+    virtual Ztring Get (stream_t StreamKind, size_t StreamNumber, const Ztring &Parameter, info_t KindOfInfo=Info_Text, info_t KindOfSearch=Info_Name);
 
     //Set information
     int           Set (stream_t StreamKind, size_t StreamNumber, size_t Parameter, const Ztring &ToSet, const Ztring &OldValue=__T(""));
@@ -72,9 +73,12 @@ protected :
 
     //Arrays
 public : //TODO:put it as private
-    std::vector<std::vector<ZtringList> > * Stream; //pointer to others listed streams
-    std::vector<std::vector<ZtringListList> > * Stream_More; //pointer to others listed streams
+    std::vector<std::vector<Variant> > * Stream; //pointer to others listed streams, for each stream a table of the values by parameter
+    std::vector<std::vector<Variant> > * Stream_More; //pointer to others listed streams, for each stream a list of lines (extra parameters), for each line a list of values by kind of information
     bool Stream_MustBeDeleted;
+    static ZtringList Stream_Texts(const Variant& Stream_Item); //Texts of the values of a stream by parameter, or of a line by kind of information
+    static ZtringListList Stream_More_Texts(const Variant& Lines); //Texts of the extra parameters of a stream, by line then by kind of information
+    static size_t Stream_More_Line_Find(const Variant& Lines, const Ztring& ToFind, size_t KindOfSearch); //First line with this text for this kind of information, Error if there is none
 protected :
     stream_t StreamKind_Last;
     size_t   StreamPos_Last;
@@ -125,6 +129,7 @@ public :
     int64u File_Offset_FirstSynched;
     int64u File_GoTo; //How many byte to skip?
     bool   IsSub;
+    bool   IsFormatCandidate=false; //Tested with other parsers by File__MultipleParsing on data given by another parser (cover, attachment...), the format is not given by the container
     bool   MustAdaptSubOffsets=false;
 
     //Divers

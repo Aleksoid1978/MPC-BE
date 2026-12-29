@@ -17,7 +17,7 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#if defined(MEDIAINFO_AAC_YES)
+#if defined(MEDIAINFO_AAC_YES) || defined(MEDIAINFO_MPEGH3DA_YES)
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
@@ -2837,7 +2837,25 @@ extern const char* Aac_audioObjectType(int8u audioObjectType);
 extern const char* Aac_Format_Profile(int8u ID);
 extern int8u Aac_Channels_Get(int8u ChannelLayout);
 
+} //NameSpace
+
 //---------------------------------------------------------------------------
+#endif //defined(MEDIAINFO_AAC_YES) || defined(MEDIAINFO_MPEGH3DA_YES)
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_AAC_YES)
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
+//---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Aac_id_syn_ele[8]=
 {
     "SCE - single_channel_element",
@@ -2858,13 +2876,14 @@ static const char* Aac_window_sequence[4]=
     "EIGHT_SHORT_SEQUENCE",
     "LONG_STOP_SEQUENCE"
 };
+#endif //MEDIAINFO_TRACE
 
 //***************************************************************************
 // Elements - Decoder configuration
 //***************************************************************************
 
 //---------------------------------------------------------------------------
-void File_Aac::GASpecificConfig ()
+void File_Aac::GASpecificConfig (size_t Start)
 {
     //Parsing
     Element_Begin1("GASpecificConfig");
@@ -2876,7 +2895,7 @@ void File_Aac::GASpecificConfig ()
         Skip_S2(14,                                             "coreCoderDelay");
     Get_SB (   extensionFlag,                                   "extensionFlag");
     if (channelConfiguration==0)
-        program_config_element();
+        program_config_element(Start);
     if (audioObjectType==06 || audioObjectType==20)
         Skip_S1(3,                                              "layerNr");
     if (extensionFlag)
@@ -2906,7 +2925,7 @@ void File_Aac::GASpecificConfig ()
 }
 
 //---------------------------------------------------------------------------
-void File_Aac::program_config_element()
+void File_Aac::program_config_element(size_t Start)
 {
     Element_Begin1("program_config_element");
     Ztring comment_field_data;
@@ -3015,11 +3034,32 @@ void File_Aac::program_config_element()
         Skip_S1(4,                                              "valid_cc_element_tag_select");
         Element_End0();
     }
-    BS_End(); //Byte align
-    Get_B1 (comment_field_bytes,                                "comment_field_bytes");
+    size_t Align=(Start-Data_BS_Remain())%8; //Relative to the start of the containing element, not byte aligned in the buffer in LATM
+    if (Align)
+        Skip_S1(8-Align,                                        "byte_alignment");
+    Get_S1 (8, comment_field_bytes,                             "comment_field_bytes");
+    Loop_CheckValue_BS(comment_field_bytes, 8, "comment_field_bytes");
     if (comment_field_bytes)
-        Get_UTF8(comment_field_bytes, comment_field_data,       "comment_field_data");
-    BS_Begin(); //The stream needs continuity in the bitstream
+    {
+        Element_Begin1("comment_field_data");
+        string comment_field_data_Raw(comment_field_bytes, '\0'); //Copied, not byte aligned in the buffer in LATM
+        #if MEDIAINFO_TRACE
+            bool Trace_Activated_Save=Trace_Activated;
+            Trace_Activated=false; //Shown as the element info
+        #endif //MEDIAINFO_TRACE
+        for (auto& Byte : comment_field_data_Raw)
+        {
+            int8u Value;
+            Get_S1(8, Value,                                    "comment_field_data[]");
+            Byte=(char)Value;
+        }
+        #if MEDIAINFO_TRACE
+            Trace_Activated=Trace_Activated_Save;
+        #endif //MEDIAINFO_TRACE
+        comment_field_data.From_UTF8(comment_field_data_Raw);
+        Element_Info1(comment_field_data);
+        Element_End0();
+    }
     Element_End0();
 
     //Filling
@@ -3095,11 +3135,11 @@ void File_Aac::program_config_element()
         if (!Infos["Format_Settings_SBR"].empty())
         {
             const Ztring SamplingRate=Infos["SamplingRate"];
-            Infos["Format_Profile"]=__T("HE-AAC");
+            Infos["Format_Profile"]=Format_Profile_Sbr(false, false);
             Infos["SamplingRate"].From_Number((extension_sampling_frequency_index==(int8u)-1)?(Frequency_b*2):extension_sampling_frequency, 10);
             if (MediaInfoLib::Config.LegacyStreamDisplay_Get())
             {
-                Infos["Format_Profile"]+=__T(" / LC");
+                Infos["Format_Profile"]=Format_Profile_Sbr(false, true);
                 Infos["SamplingRate"]+=__T(" / ")+SamplingRate;
             }
             Infos["Format_Settings"]=__T("NBC"); // "Not Backward Compatible"
@@ -3122,23 +3162,28 @@ void File_Aac::payload(size_t BitsNotIncluded)
     //Parsing
     switch (audioObjectType)
     {
-        case   2: raw_data_block(); break;
+        case   2: raw_data_block(BitsNotIncluded); break;
         #if MEDIAINFO_TRACE || MEDIAINFO_CONFORMANCE
         case  42: UsacFrame(BitsNotIncluded); break;
         #endif //MEDIAINFO_TRACE || MEDIAINFO_CONFORMANCE
         default:
-            Skip_BS(Data_BS_Remain()-(BitsNotIncluded!=-1?BitsNotIncluded:0), "payload");
-            Frame_Count_Valid=Frame_Count;
+            Skip_BS(Data_BS_Remain()-(BitsNotIncluded!=(size_t)-1?BitsNotIncluded:0), "payload");
+            if (Mode!=Mode_ADTS && Mode!=Mode_LATM) //Their frame sizes are still useful
+                Frame_Count_Valid=Frame_Count;
     }
 }
 
 //---------------------------------------------------------------------------
-void File_Aac::raw_data_block()
+void File_Aac::raw_data_block(size_t BitsNotIncluded)
 {
-    if ((ParseCompletely<1 && Status[IsFilled])
-     ||  ParseCompletely<0)
+    if (BitsNotIncluded==(size_t)-1)
+        BitsNotIncluded=0;
+    if (((ParseCompletely<1 && Status[IsFilled])
+      ||  ParseCompletely<0)
+     && (IsSub || Mode!=Mode_payload)) //Not ADIF, its raw data blocks are parsed for finding the next one
     {
-        Skip_BS(Data_BS_Remain(),                               "raw_data_block");
+        if (Data_BS_Remain()>BitsNotIncluded)
+            Skip_BS(Data_BS_Remain()-BitsNotIncluded,           "raw_data_block");
         return;
     }
 
@@ -3149,6 +3194,7 @@ void File_Aac::raw_data_block()
         return;
     }
 
+    size_t Start=Data_BS_Remain();
     Element_Begin1("raw_data_block");
     raw_data_block_Pos=0;
     ChannelPos_Temp=0;
@@ -3174,7 +3220,7 @@ void File_Aac::raw_data_block()
             case 0x02 : coupling_channel_element();         break; //ID_CCE
             case 0x03 : lfe_channel_element();              break; //ID_LFE
             case 0x04 : data_stream_element();              break; //ID_DSE
-            case 0x05 : program_config_element();           break; //ID_PCE
+            case 0x05 : program_config_element(Start);      break; //ID_PCE
             case 0x06 : fill_element(id_syn_ele_Previous);  break; //ID_FIL
             case 0x07 :                                     break; //ID_END
             default   :                                          ; //Can not happen
@@ -3194,12 +3240,15 @@ void File_Aac::raw_data_block()
             break;
         }
     }
-    while(Element_IsOK() && Data_BS_Remain());
+    while(Element_IsOK() && Data_BS_Remain()>BitsNotIncluded);
     if (Element_IsOK() && id_syn_ele!=0x07)
         Trusted_IsNot("Not ending by END element");
-    if (Element_IsOK() && Data_BS_Remain()%8)
-        Skip_S1(Data_BS_Remain()%8,                             "byte_alignment");
-    if ((!HasEnd || (ChannelCount_Temp && ChannelPos_Temp!=ChannelCount_Temp)) && Retrieve_Const(Stream_Audio, 0, "Errors").empty())
+    if (Element_IsOK() && Data_BS_Remain()>BitsNotIncluded && (Data_BS_Remain()-BitsNotIncluded)%8) //Alignment relative to the start of the payload
+        Skip_S1((Data_BS_Remain()-BitsNotIncluded)%8,           "byte_alignment");
+    if (Element_IsOK() && Data_BS_Remain()<BitsNotIncluded)
+        Trusted_IsNot("Too big");
+    if ((!HasEnd || (ChannelCount_Temp && ChannelPos_Temp!=ChannelCount_Temp)) && Retrieve_IsEmpty(Stream_Audio, 0, "Errors")
+     && !Frame_IsCut && !Element_IsWaitingForMoreData()) //Not for a frame cut by the end of the file or of the buffer, its end is not there
     {
         if (!HasEnd)
             Fill(Stream_Audio, 0, "Errors", "Missing ID_END");
@@ -3228,12 +3277,13 @@ void File_Aac::single_channel_element()
 void File_Aac::channel_pair_element()
 {
     //Parsing
+    bool common_window;
     Skip_S1(4,                                                  "element_instance_tag");
     Get_SB (common_window,                                      "common_window");
     if (common_window)
     {
         int8u ms_mask_present;
-        ics_info();
+        ics_info(common_window);
         Get_S1(2, ms_mask_present,                              "ms_mask_present");
         if (ms_mask_present==1)
         {
@@ -3258,7 +3308,7 @@ void File_Aac::channel_pair_element()
 }
 
 //---------------------------------------------------------------------------
-void File_Aac::ics_info()
+void File_Aac::ics_info(bool common_window)
 {
     //Parsing
     Element_Begin1("ics_info");
@@ -3403,7 +3453,9 @@ void File_Aac::coupling_channel_element()
     Skip_SB(                                                    "cc_domain");
     Skip_SB(                                                    "gain_element_sign");
     Skip_S1(2,                                                  "gain_element_scale");
+    auto ChannelPos_Temp_Save=ChannelPos_Temp;
     individual_channel_stream(false, false);
+    ChannelPos_Temp=ChannelPos_Temp_Save; //Coupling data, not an output channel
     if (!Element_IsOK())
     {
         Skip_BS(Data_BS_Remain(),                               "(Problem)");
@@ -3546,7 +3598,7 @@ void File_Aac::individual_channel_stream (bool common_window, bool scale_flag)
     Element_Begin1("individual_channel_stream");
     Skip_S1(8,                                                  "global_gain");
     if (!common_window && !scale_flag)
-        ics_info();
+        ics_info(common_window);
     if (!Element_IsOK())
     {
         Skip_BS(Data_BS_Remain(),                               "(Problem)");
@@ -3918,7 +3970,9 @@ void File_Aac::extension_payload(size_t End, int8u id_aac)
                     {
                         Element_Begin1("fill_byte");
                         while (Data_BS_Remain()>End)
+                        {
                             Skip_S1(8,                          "fill_byte[i]"); Param_Info1("must be 10100101");
+                        }
                         Element_End0();
                     }
                     break;
@@ -3970,7 +4024,17 @@ void File_Aac::dynamic_range_info()
         Skip_S1(4,                                              "pce_ instance_tag");
         Skip_S1(4,                                              "drc_tag_reserved_bits");
     }
-    Skip_SB(                                                    "excluded_chns_present");
+    TEST_SB_SKIP(                                               "excluded_chns_present");
+        Element_Begin1("excluded_channels");
+        bool additional_excluded_chns;
+        do
+        {
+            Skip_S1(7,                                          "exclude_mask");
+            Get_SB (additional_excluded_chns,                   "additional_excluded_chns");
+        }
+        while (additional_excluded_chns);
+        Element_End0();
+    TEST_SB_END();
     Get_SB (present,                                            "drc_bands_present");
     if (present)
     {
@@ -4034,6 +4098,9 @@ bool File_Aac::is_noise(size_t group, size_t sfb)
 //---------------------------------------------------------------------------
 void File_Aac::hcod_sf(const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Element_Begin1(Name);
     int16u Pos=0;
 
@@ -4210,6 +4277,9 @@ void File_Aac::ld_sbr_header()
 //---------------------------------------------------------------------------
 void File_Aac::hcod(int8u sect_cb, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     int8s Values[4];
 
     Element_Begin1(Name);
@@ -4282,25 +4352,58 @@ void File_Aac::hcod(int8u sect_cb, const char* Name)
 
 
 //---------------------------------------------------------------------------
+// HE-AAC and HE-AACv2 names are only for AAC LC as base audio object type
+Ztring File_Aac::Format_Profile_Sbr(bool PS, bool Legacy, bool ESBR) const
+{
+    if (audioObjectType==2)
+    {
+        if (ESBR)
+            return PS?__T("HE-AACv2+eSBR"):__T("HE-AAC+eSBR");
+        if (PS)
+            return Legacy?__T("HE-AACv2 / HE-AAC / LC"):__T("HE-AACv2");
+        return Legacy?__T("HE-AAC / LC"):__T("HE-AAC");
+    }
+
+    const Ztring Base=Ztring().From_UTF8(Aac_Format_Profile(audioObjectType));
+    const Ztring Base_Space=Base.empty()?Ztring():(Base+__T(' '));
+    if (ESBR)
+        return Base_Space+(PS?__T("SBR PS eSBR"):__T("SBR eSBR"));
+    Ztring ToReturn=Base_Space+(PS?__T("SBR PS"):__T("SBR"));
+    if (Legacy)
+    {
+        if (PS)
+            ToReturn+=__T(" / ")+Base_Space+__T("SBR");
+        if (!Base.empty())
+            ToReturn+=__T(" / ")+Base;
+    }
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
 void File_Aac::FillInfosHEAACv2(const Ztring& Format_Settings)
 {
-    Infos["Format_Profile"] = __T("HE-AACv2");
+    const bool ESBR = Infos["Format_Profile"].find(__T("eSBR")) != string::npos;
+    Infos["Format_Profile"] = Format_Profile_Sbr(true, false, ESBR);
     const Ztring Channels = Infos["Channel(s)"];
     const Ztring ChannelPositions = Infos["ChannelPositions"];
+    const Ztring ChannelPositions2 = Infos["ChannelPositions/String2"];
     if (!FromIamf)
     {
         Infos["Channel(s)"] = __T("2");
         Infos["ChannelPositions"] = __T("Front: L R");
+        Infos["ChannelPositions/String2"] = __T("2/0/0");
         Infos["ChannelLayout"] = __T("L R");
     }
     if (MediaInfoLib::Config.LegacyStreamDisplay_Get())
     {
         const Ztring SamplingRate_Previous = Infos["SamplingRate"];
-        Infos["Format_Profile"] += __T(" / HE-AAC / LC");
+        Infos["Format_Profile"] = Format_Profile_Sbr(true, true, ESBR);
         if (!FromIamf)
         {
             Infos["Channel(s)"] += __T(" / ") + Channels + __T(" / ") + Channels;
             Infos["ChannelPositions"] += __T(" / ") + ChannelPositions + __T(" / ") + ChannelPositions;
+            if (!ChannelPositions2.empty())
+                Infos["ChannelPositions/String2"] += __T(" / ") + ChannelPositions2 + __T(" / ") + ChannelPositions2;
         }
         const int32u SamplingRate = (extension_sampling_frequency_index == (int8u)-1) ? (((int32u)Frequency_b) * 2) : extension_sampling_frequency;
         if (SamplingRate)

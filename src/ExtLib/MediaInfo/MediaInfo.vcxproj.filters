@@ -72,8 +72,8 @@
     <Filter Include="extra\tfsxml">
       <UniqueIdentifier>{f1f6cdbe-d7cd-4986-b276-0aa8985b66af}</UniqueIdentifier>
     </Filter>
-    <Filter Include="extra\tinyxml2">
-      <UniqueIdentifier>{c4a17b30-0b06-4f2f-9fdd-fdf8e787a6d3}</UniqueIdentifier>
+    <Filter Include="extra\TimeCode">
+      <UniqueIdentifier>{b802d9a6-168f-4a5d-bdba-5d0ee4b5ce95}</UniqueIdentifier>
     </Filter>
   </ItemGroup>
   <ItemGroup>
@@ -138,9 +138,6 @@
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="MediaInfo\Setup.h">
-      <Filter>Header Files</Filter>
-    </ClInclude>
-    <ClInclude Include="MediaInfo\TimeCode.h">
       <Filter>Header Files</Filter>
     </ClInclude>
     <ClInclude Include="MediaInfo\Duplicate\File__Duplicate__Base.h">
@@ -773,9 +770,6 @@
     <ClInclude Include="ThirdParty\tfsxml\tfsxml.h">
       <Filter>extra\tfsxml</Filter>
     </ClInclude>
-    <ClInclude Include="ThirdParty\tinyxml2\tinyxml2.h">
-      <Filter>extra\tinyxml2</Filter>
-    </ClInclude>
     <ClInclude Include="MediaInfo\Image\File_AmigaIcon.h">
       <Filter>Header Files\Image</Filter>
     </ClInclude>
@@ -784,6 +778,48 @@
     </ClInclude>
     <ClInclude Include="MediaInfo\Video\File_Av2.h">
       <Filter>Header Files\Video</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\CountMessages.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\CountPlural.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Variant.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
+    <ClInclude Include="ThirdParty\tfsxml\tfsxml_tinyxml2.h">
+      <Filter>extra\tfsxml</Filter>
+    </ClInclude>
+    <ClInclude Include="ThirdParty\TimeCode\TimeCode.h">
+      <Filter>extra\TimeCode</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Multiple\File_T35.h">
+      <Filter>Header Files\Multiple</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Multiple\File_Tlv.h">
+      <Filter>Header Files\Multiple</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Audio\Auro.h">
+      <Filter>Header Files\Audio</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Video\File__Nalu.h">
+      <Filter>Header Files\Video</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Video\File_SmpteSt209450.h">
+      <Filter>Header Files\Video</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Image\File_JpegXL.h">
+      <Filter>Header Files\Image</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Multiple\File_Mmt.h">
+      <Filter>Header Files\Multiple</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Multiple\File_Mmt_Signaling.h">
+      <Filter>Header Files\Multiple</Filter>
+    </ClInclude>
+    <ClInclude Include="MediaInfo\Multiple\File_Mmt_Descriptors.h">
+      <Filter>Header Files\Multiple</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>
@@ -848,9 +884,6 @@
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="MediaInfo\PreComp.cpp">
-      <Filter>Source Files</Filter>
-    </ClCompile>
-    <ClCompile Include="MediaInfo\TimeCode.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="MediaInfo\Image\File_Bmp.cpp">
@@ -1486,9 +1519,6 @@
     <ClCompile Include="ThirdParty\tfsxml\tfsxml.c">
       <Filter>extra\tfsxml</Filter>
     </ClCompile>
-    <ClCompile Include="ThirdParty\tinyxml2\tinyxml2.cpp">
-      <Filter>extra\tinyxml2</Filter>
-    </ClCompile>
     <ClCompile Include="ThirdParty\fmt\format.cc">
       <Filter>extra\fmt</Filter>
     </ClCompile>
@@ -1500,6 +1530,42 @@
     </ClCompile>
     <ClCompile Include="MediaInfo\Video\File_Av2.cpp">
       <Filter>Source Files\Video</Filter>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\tfsxml\tfsxml_tinyxml2.cpp">
+      <Filter>extra\tfsxml</Filter>
+    </ClCompile>
+    <ClCompile Include="ThirdParty\TimeCode\TimeCode.cpp">
+      <Filter>extra\TimeCode</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\MediaInfo_Conformance.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\Image\File_JpegXL.cpp">
+      <Filter>Source Files\Image</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\Multiple\File_T35.cpp">
+      <Filter>Source Files\Multiple</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\Multiple\File_Tlv.cpp">
+      <Filter>Source Files\Multiple</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\Multiple\File_Mmt.cpp">
+      <Filter>Source Files\Multiple</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\Video\File__Nalu.cpp">
+      <Filter>Source Files\Video</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\Video\File_SmpteSt209450.cpp">
+      <Filter>Source Files\Video</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\Audio\Auro.cpp">
+      <Filter>Source Files\Audio</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\Multiple\File_Mmt_Signaling.cpp">
+      <Filter>Source Files\Multiple</Filter>
+    </ClCompile>
+    <ClCompile Include="MediaInfo\Multiple\File_Mmt_Descriptors.cpp">
+      <Filter>Source Files\Multiple</Filter>
     </ClCompile>
   </ItemGroup>
 </Project>

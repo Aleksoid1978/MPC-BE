@@ -25,7 +25,7 @@
 #include "MediaInfo/MediaInfo_Config.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #include "ZenLib/FileName.h"
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 using namespace tinyxml2;
 //---------------------------------------------------------------------------
 
@@ -242,7 +242,7 @@ bool File_MiXml::FileHeader_Begin()
         if (Root)
         {
             const char* Attribute = Root->Attribute("xmlns");
-            if (Attribute == NULL || Ztring().From_UTF8(Attribute) != __T("https://mediaarea.net/mediainfo"))
+            if (Attribute == NULL || (strcmp(Attribute, "https://mediaarea.net/mediainfo") && strcmp(Attribute, "http://mediaarea.net/mediainfo")))
             {
                 Reject("MiXml");
                 return false;
@@ -265,7 +265,7 @@ bool File_MiXml::FileHeader_Begin()
                         Fill(Stream_General, 0, General_FolderName, FileName::Path_Get(File_Name), true);
                         Fill(Stream_General, 0, General_FileName, FileName::Name_Get(File_Name), true);
                         Fill(Stream_General, 0, General_FileExtension, FileName::Extension_Get(File_Name), true);
-                        if (Retrieve(Stream_General, 0, General_FileExtension).empty())
+                        if (Retrieve_IsEmpty(Stream_General, 0, General_FileExtension))
                             Fill(Stream_General, 0, General_FileNameExtension, Retrieve(Stream_General, 0, General_FileName), true);
                         else
                             Fill(Stream_General, 0, General_FileNameExtension, Retrieve(Stream_General, 0, General_FileName)+__T('.')+Retrieve(Stream_General, 0, General_FileExtension), true);
@@ -365,21 +365,29 @@ bool File_MiXml::FileHeader_Begin()
                                                 // Nested elements
                                                 if (!Extra->GetText())
                                                 {
+                                                    // Number of a repeated element: its position among the elements of the same name, empty elements (missing numbers) included
+                                                    string Path(LastNested->Name + Extra->Name());
+                                                    auto Number = Nested_Pos[Path]++;
+                                                    if (!Extra->FirstChildElement())
+                                                    {
+                                                        AdvanceExtra();
+                                                        continue;
+                                                    }
+                                                    bool IsRepeated = Number != 0;
+                                                    for (auto Next = Extra->NextSiblingElement(Extra->Name()); Next && !IsRepeated; Next = Next->NextSiblingElement(Extra->Name()))
+                                                        IsRepeated = !Next->GetText();
                                                     LastNested->Target = Extra;
                                                     Nested.resize(Nested.size() + 1);
                                                     LastNested = &Nested[Nested.size() - 1];
-                                                    LastNested->Name = Extra->Name();
+                                                    LastNested->Name = std::move(Path);
                                                     Extra = Extra->FirstChildElement();
-                                                    if (Nested.size() >= 2)
-                                                        LastNested->Name.insert(0, Nested[Nested.size() - 2].Name);
-                                                    if (Extra && !strcmp(Extra->Name(), "Pos") && Extra->GetText())
+                                                    if (!strcmp(Extra->Name(), "Pos") && Extra->GetText())
                                                         LastNested->Name += Extra->GetText();
+                                                    else if (IsRepeated)
+                                                        LastNested->Name += std::to_string(Number);
                                                     Fill(StreamKind_Last, StreamPos_Last, LastNested->Name.c_str(), "Yes", Unlimited, true, true);
                                                     LastNested->Name += ' ';
                                                     LastNested->Target = NULL;
-                                                    Nested_Pos[LastNested->Name]++;
-                                                    if (!Extra)
-                                                        AdvanceExtra();
                                                     continue;
                                                 }
 
@@ -438,10 +446,10 @@ bool File_MiXml::FileHeader_Begin()
                                                 if (!strcmp(Extra->Name(), "ServiceKind"))
                                                 {
                                                     const char* ServiceKind=Extra->GetText();
-                                                    for (int8u i=0; i<8; i++)
+                                                    for (int8u i=0; i<9; i++)
                                                         if (!strcmp(ServiceKind, AC3_Mode[i]))
                                                         {
-                                                            Fill(Stream_Audio, 0, (LastNested->Name + "ServiceKind/String").c_str(), AC3_Mode_String[i]);
+                                                            Fill(StreamKind_Last, StreamPos_Last, (LastNested->Name + "ServiceKind/String").c_str(), AC3_Mode_String[i]);
                                                             break;
                                                         }
                                                 }
@@ -501,10 +509,10 @@ bool File_MiXml::FileHeader_Begin()
         Fill(Stream_General, 0, General_UniversalAdID_String, UniversalAdID_Value + __T(" (") + UniversalAdID_Registry + __T(")"), true);
     }
     Ztring MajorBrand=Retrieve(Stream_General, 0, General_CodecID);
-    if (!UniversalAdID_Value.empty() && !UniversalAdID_Registry.empty())
+    if (!MajorBrand.empty())
     {
         Ztring CodecID_String=MajorBrand;
-        Ztring Compatible=Retrieve(Stream_General, 0, General_CodecID);
+        Ztring Compatible=Retrieve(Stream_General, 0, General_CodecID_Compatible);
         if (MajorBrand == __T("qt  "))
         {
             CodecID_String += __T(' ');

@@ -42,6 +42,7 @@ namespace MediaInfoLib
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Cdp_cc_type(int8u cc_type)
 {
     switch (cc_type)
@@ -53,6 +54,7 @@ static const char* Cdp_cc_type(int8u cc_type)
         default : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static float64 Cdp_cdp_frame_rate(int8u cdp_frame_rate)
@@ -180,7 +182,7 @@ void File_Cdp::Streams_Update_PerStream(size_t Pos)
         if (!LawRating.empty())
             Fill(Stream_General, 0, General_LawRating, LawRating, true);
         Ztring Title=Streams[Pos]->Parser->Retrieve(Stream_General, 0, General_Title);
-        if (!Title.empty() && Retrieve(Stream_General, 0, General_Title).empty())
+        if (!Title.empty() && Retrieve_IsEmpty(Stream_General, 0, General_Title))
             Fill(Stream_General, 0, General_Title, Title);
     }
 }
@@ -254,8 +256,6 @@ bool File_Cdp::Synchronize()
     //Parsing last bytes if needed
     if (Buffer_Offset+3>Buffer_Size)
     {
-        if (Buffer_Offset+3==Buffer_Size && CC2(Buffer+Buffer_Offset)!=0x9669)
-            Buffer_Offset++;
         if (Buffer_Offset+2==Buffer_Size && CC2(Buffer+Buffer_Offset)!=0x9669)
             Buffer_Offset++;
         if (Buffer_Offset+1==Buffer_Size && CC1(Buffer+Buffer_Offset)!=0x96)
@@ -506,6 +506,8 @@ void File_Cdp::ccdata_section()
                         Streams[Parser_Pos]->Parser->FrameInfo.PCR=FrameInfo.PCR;
                         Streams[Parser_Pos]->Parser->FrameInfo.PTS=FrameInfo.PTS;
                         Streams[Parser_Pos]->Parser->FrameInfo.DTS=FrameInfo.DTS;
+                        if (FrameInfo.DUR!=(int64u)-1)
+                            Streams[Parser_Pos]->Parser->FrameInfo.DUR=FrameInfo.DUR;
                     }
                     if (Parser_Pos==2)
                     {

@@ -92,4 +92,51 @@ bool MatchQName(const XMLElement* Elem, const char* Name, const char* NameSpace)
            !strcmp(ElemNs, NameSpace); // compare namespaces
 }
 
+//---------------------------------------------------------------------------
+
+void Xml_Sequence_Check(const XMLElement* Parent, const char* NameSpace, const char* const* Items, size_t Items_Size, std::vector<xml_sequence_error>& Errors)
+{
+    std::vector<size_t> Counts(Items_Size);
+    size_t Pos=0; // Current position in the sequence
+    for (const XMLElement* Child=Parent->FirstChildElement(); Child; Child=Child->NextSiblingElement())
+    {
+        const char* Child_NameSpace;
+        const char* Child_Name=LocalName(Child, Child_NameSpace);
+        if (!Child_NameSpace || strcmp(Child_NameSpace, NameSpace))
+            continue;
+        size_t Found=(size_t)-1;
+        for (size_t i=0; i<Items_Size; i++)
+        {
+            const char* Item=Items[i];
+            if (*Item=='?')
+                Item++;
+            const size_t Item_Size=strlen(Item)-(Item[strlen(Item)-1]=='*'?1:0);
+            if (strlen(Child_Name)==Item_Size && !strncmp(Child_Name, Item, Item_Size))
+            {
+                Found=i;
+                break;
+            }
+        }
+        if (Found==(size_t)-1)
+        {
+            Errors.push_back({Xml_Sequence_NotExpected, Child_Name});
+            continue;
+        }
+        const bool IsRepeatable=Items[Found][strlen(Items[Found])-1]=='*';
+        if (Found<Pos || (Found==Pos && Counts[Found] && !IsRepeatable))
+            Errors.push_back({Xml_Sequence_WrongPosition, Child_Name});
+        else
+            Pos=Found;
+        Counts[Found]++;
+    }
+    for (size_t i=0; i<Items_Size; i++)
+        if (*Items[i]!='?' && !Counts[i])
+        {
+            std::string Name(Items[i]);
+            if (!Name.empty() && Name.back()=='*')
+                Name.pop_back();
+            Errors.push_back({Xml_Sequence_Missing, Name});
+        }
+}
+
 }

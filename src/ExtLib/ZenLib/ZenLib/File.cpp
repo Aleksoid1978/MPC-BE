@@ -30,6 +30,22 @@
         #include <sys/stat.h>
         #if !defined(WINDOWS)
             #include <unistd.h>
+            #include <fcntl.h>
+            #include <cerrno>
+            #include <cstdlib>
+            #include <cstring>
+            #include <dirent.h>
+            #include <algorithm>
+            #ifndef O_DIRECTORY
+                #define O_DIRECTORY 0
+            #endif
+            #ifndef O_CLOEXEC
+                #define O_CLOEXEC 0
+            #endif
+            //openat(), fstatat() and fdopendir(): not before macOS 10.10 (SDK or minimum version of the system)
+            #if defined(AT_FDCWD) && defined(AT_SYMLINK_NOFOLLOW) && !(defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__) && __ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__<101000)
+                #define ZENLIB_OPENAT
+            #endif
             #if defined(LINUX)
                 #include <features.h>
                 #if defined(__GLIBC__) && defined(__GLIBC_PREREQ)
@@ -67,7 +83,12 @@
             using namespace ABI::Windows::Storage;
             using namespace ABI::Windows::Storage::Streams;
             using namespace ABI::Windows::Storage::FileProperties;
-        #endif
+        #else //WINDOWS_UWP
+            #include <map>
+            #ifndef FIND_FIRST_EX_LARGE_FETCH
+                #define FIND_FIRST_EX_LARGE_FETCH 0x00000002
+            #endif
+        #endif //WINDOWS_UWP
     #endif
 #endif //ZENLIB_USEWX
 #include "ZenLib/OS_Utils.h"
@@ -85,6 +106,22 @@ struct WrtFile
 //---------------------------------------------------------------------------
 namespace ZenLib
 {
+
+//---------------------------------------------------------------------------
+//Names for the wide functions of Windows, also without Unicode (UTF-8 text), with the extended-length prefix if needed (see FileName_To_Wide())
+#if defined(WINDOWS) && !defined(WINDOWS_UWP) && !defined(ZENLIB_USEWX)
+    ZENLIB_INTERNAL std::wstring FileName_To_Wide(const Ztring &File_Name, bool Existing); //In OS_Utils.cpp, also the name of the code page of an existing file without Unicode
+#endif
+
+//---------------------------------------------------------------------------
+//Index of the opened stream storage for the directory test of Size_Get() (0: not tested, 1: not a directory, 2: directory)
+#if !defined(ZENLIB_USEWX) && defined(ZENLIB_STANDARD)
+    static int File_IsDirectory_Index()
+    {
+        static const int Index=std::ios_base::xalloc();
+        return Index;
+    }
+#endif
 
 //---------------------------------------------------------------------------
 // Debug
@@ -241,6 +278,9 @@ bool File::Open (const tstring &File_Name_, access_t Access)
 
     File_Name=File_Name_;
 
+    if (File_Name.empty())
+        return false;
+
     #ifdef ZENLIB_USEWX
         File_Handle=(void*)new wxFile();
         if (((wxFile*)File_Handle)->Open(File_Name.c_str(), (wxFile::OpenMode)Access)==0)
@@ -264,11 +304,7 @@ bool File::Open (const tstring &File_Name_, access_t Access)
                 case Access_Write_Append : access=O_BINARY|O_WRONLY|O_CREAT|O_APPEND ; break;
                 default                  : access=0                          ;
             }
-            #ifdef UNICODE
-                File_Handle=open(File_Name.To_Local().c_str(), access);
-            #else
-                File_Handle=open(File_Name.c_str(), access);
-            #endif //UNICODE
+            File_Handle=open(FileName_To_Native(File_Name).c_str(), access);
             return File_Handle!=-1;
             */
             ios_base::openmode mode;
@@ -283,11 +319,7 @@ bool File::Open (const tstring &File_Name_, access_t Access)
                                            break;
                 default                  : mode = ios_base::binary | ios_base::in;
             }
-            #ifdef UNICODE
-                File_Handle=new fstream(File_Name.To_Local().c_str(), mode);
-            #else
-                File_Handle=new fstream(File_Name.c_str(), mode);
-            #endif //UNICODE
+            File_Handle=new fstream(FileName_To_Native(File_Name).c_str(), mode);
             if (!((fstream*)File_Handle)->is_open())
             {
                 delete (fstream*)File_Handle; File_Handle=NULL;
@@ -310,9 +342,9 @@ bool File::Open (const tstring &File_Name_, access_t Access)
                 }
 
                 // Ensure all slashs are converted to backslashs (WinRT file API don't like slashs)
-                File_Name.FindAndReplace(__T("/"), __T("\\"));
+                File_Name.FindAndReplace(__T("/"), __T("\\"), 0, Ztring_Recursive);
 
-                if (FAILED(Get_File(HStringReference(File_Name.c_str(), (unsigned int)File_Name.size()), ((WrtFile*)File_Handle)->File)))
+                if (FAILED(Get_File(WinRT_Name(File_Name).Ref(), ((WrtFile*)File_Handle)->File)))
                 {
                     if (Access==Access_Write || Access==Access_Read_Write || Access==Access_Write_Append)
                     {
@@ -377,11 +409,7 @@ bool File::Open (const tstring &File_Name_, access_t Access)
                     default                  : dwDesiredAccess=0;               dwShareMode=0;                                 dwCreationDisposition=0;             break;
                 }
 
-                #ifdef UNICODE
-                    File_Handle=CreateFileW(File_Name.c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
-                #else
-                    File_Handle=CreateFile(File_Name.c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
-                #endif //UNICODE
+                File_Handle=CreateFileW(FileName_To_Wide(File_Name, Access==Access_Read).c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
                 #if 0 //Disabled
                 if (File_Handle==INVALID_HANDLE_VALUE)
                 {
@@ -400,11 +428,7 @@ bool File::Open (const tstring &File_Name_, access_t Access)
                         1000, NULL );
                         */
                         Sleep(1000);
-                        #ifdef UNICODE
-                            File_Handle=CreateFileW(File_Name.c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
-                        #else
-                            File_Handle=CreateFile(File_Name.c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
-                        #endif //UNICODE
+                        File_Handle=CreateFileW(FileName_To_Wide(File_Name).c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
                     }
                 }
                 #endif //0
@@ -460,11 +484,7 @@ bool File::Create (const Ztring &File_Name_, bool OverWrite)
                 case false        : access=O_BINARY|O_CREAT|O_WRONLY|O_EXCL ; break;
                 default           : access=O_BINARY|O_CREAT|O_WRONLY|O_TRUNC; break;
             }
-            #ifdef UNICODE
-                File_Handle=open(File_Name.To_Local().c_str(), access);
-            #else
-                File_Handle=open(File_Name.c_str(), access);
-            #endif //UNICODE
+            File_Handle=open(FileName_To_Native(File_Name).c_str(), access);
             return  File_Handle!=-1;
             */
             /*ios_base::openmode mode;
@@ -481,11 +501,7 @@ bool File::Create (const Ztring &File_Name_, bool OverWrite)
 
             access=ios_base::binary|ios_base::in|ios_base::out|ios_base::trunc;
 
-            #ifdef UNICODE
-                File_Handle=new fstream(File_Name.To_Local().c_str(), access);
-            #else
-                File_Handle=new fstream(File_Name.c_str(), access);
-            #endif //UNICODE
+            File_Handle=new fstream(FileName_To_Native(File_Name).c_str(), access);
             return ((fstream*)File_Handle)->is_open();
         #elif defined WINDOWS
             #ifdef WINDOWS_UWP
@@ -498,21 +514,21 @@ bool File::Create (const Ztring &File_Name_, bool OverWrite)
                     Collision_Option=CreationCollisionOption_ReplaceExisting;
 
                 //Ensure all slashs are converted to backslashs (WinRT file API don't like slashs)
-                File_Name.FindAndReplace(__T("/"), __T("\\"));
+                File_Name.FindAndReplace(__T("/"), __T("\\"), 0, Ztring_Recursive);
 
                 //Split file and folder
                 tstring Destination_Dir=FileName::Path_Get(File_Name);
-                tstring Destination_File=FileName::Name_Get(File_Name);
+                tstring Destination_File=FileName::FullName_Get(File_Name);
 
                 //Open dst folder
                 ComPtr<IStorageFolder> Folder;
-                if (FAILED(Get_Folder(HStringReference(Destination_Dir.c_str(), (unsigned int)Destination_Dir.size()), Folder)))
+                if (FAILED(Get_Folder(WinRT_Name(Destination_Dir).Ref(), Folder)))
                     return false;
 
                 //Create file
                 ComPtr<IAsyncOperation<StorageFile*> > Async_Create;
                 ComPtr<IStorageFile> File;
-                if (FAILED(Folder->CreateFileAsync(HStringReference(Destination_File.c_str(), (unsigned int)Destination_File.size()).Get(), Collision_Option, &Async_Create)) ||
+                if (FAILED(Folder->CreateFileAsync(WinRT_Name(Destination_File).Ref().Get(), Collision_Option, &Async_Create)) ||
                     FAILED(Await(Async_Create)) ||
                     FAILED(Async_Create->GetResults(&((WrtFile*)File_Handle)->File)) ||
                     !((WrtFile*)File_Handle)->File)
@@ -542,21 +558,13 @@ bool File::Create (const Ztring &File_Name_, bool OverWrite)
                 }
                 dwShareMode=0;
 
-                #ifdef UNICODE
-                    File_Handle=CreateFileW(File_Name.c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
-                #else
-                    File_Handle=CreateFile(File_Name.c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
-                #endif //UNICODE
+                File_Handle=CreateFileW(FileName_To_Wide(File_Name).c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
                 #if 0 //Disabled
                 if (File_Handle==INVALID_HANDLE_VALUE)
                 {
                     //Sometime the file is locked for few milliseconds, we try again later
                     Sleep(3000);
-                    #ifdef UNICODE
-                        File_Handle=CreateFileW(File_Name.c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
-                    #else
-                        File_Handle=CreateFile(File_Name.c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
-                    #endif //UNICODE
+                    File_Handle=CreateFileW(FileName_To_Wide(File_Name).c_str(), dwDesiredAccess, dwShareMode, NULL, dwCreationDisposition, 0, NULL);
                 }
                 #endif //0
                 if (File_Handle==INVALID_HANDLE_VALUE)
@@ -820,7 +828,7 @@ bool File::Truncate (int64u Offset)
                     Offset=Position_Get();
                 Ztring File_Name_Sav=File_Name;
                 Close();
-                if (truncate(File_Name_Sav.To_Local().c_str(), Offset))
+                if (truncate(FileName_To_Native(File_Name_Sav).c_str(), Offset))
                     return false;
                 if (!Open(File_Name_Sav, Access_Read_Write))
                     return false;
@@ -1026,6 +1034,8 @@ int64u File::Size_Get()
         return 0;
 
     #ifdef ZENLIB_USEWX
+        if (wxFileName::DirExists(File_Name.c_str()))
+            return 0; //A directory has no size, as on Windows where it can not be opened
         return ((wxFile*)File_Handle)->Length();
     #else //ZENLIB_USEWX
         #ifdef ZENLIB_STANDARD
@@ -1035,6 +1045,18 @@ int64u File::Size_Get()
             File_Size=lseek(File_Handle, 0, SEEK_END);
             lseek(File_Handle, CurrentPos, SEEK_SET);
             */
+            //A directory has no size, as with Sizes_Get() and on Windows where it can not be opened: the end of a directory is not a size (e.g. 0x7FFFFFFFFFFFFFFF on ext4)
+            long& IsDirectory=((fstream*)File_Handle)->iword(File_IsDirectory_Index()); //Tested once per opened file, a stat() may be a round trip to a server
+            if (!IsDirectory)
+            {
+                struct stat Stat;
+                IsDirectory=(!stat(FileName_To_Native(File_Name).c_str(), &Stat) && S_ISDIR(Stat.st_mode))?2:1;
+            }
+            if (IsDirectory==2)
+            {
+                Size=0;
+                return Size;
+            }
             fstream::pos_type CurrentPos=((fstream*)File_Handle)->tellg();
             if (CurrentPos!=(fstream::pos_type)-1)
             {
@@ -1096,14 +1118,14 @@ Ztring File::Created_Get()
         #ifdef ZENLIB_STANDARD
             #if defined(LINUX) && defined(LINUX_STATX)
                 struct statx Stat;
-                int Result=statx(AT_FDCWD, File_Name.To_Local().c_str(), AT_STATX_SYNC_AS_STAT, STATX_BTIME, &Stat);
+                int Result=statx(AT_FDCWD, FileName_To_Native(File_Name).c_str(), AT_STATX_SYNC_AS_STAT, STATX_BTIME, &Stat);
                 if (Result<0)
                     return __T(""); //Error
                 Ztring Time; Time.Date_From_Seconds_1970((int64s)Stat.stx_btime.tv_sec);
                 return Time;
             #elif defined MACOS || defined MACOSX
                 struct stat Stat;
-                int Result=stat(File_Name.To_Local().c_str(), &Stat);
+                int Result=stat(FileName_To_Native(File_Name).c_str(), &Stat);
                 if (Result<0)
                     return __T(""); //Error
                 Ztring Time; Time.Date_From_Seconds_1970((int64s)Stat.st_birthtime);
@@ -1181,14 +1203,14 @@ Ztring File::Created_Local_Get()
         #ifdef ZENLIB_STANDARD
             #if defined(LINUX) && defined(LINUX_STATX)
                 struct statx Stat;
-                int Result=statx(AT_FDCWD, File_Name.To_Local().c_str(), AT_STATX_SYNC_AS_STAT, STATX_BTIME, &Stat);
+                int Result=statx(AT_FDCWD, FileName_To_Native(File_Name).c_str(), AT_STATX_SYNC_AS_STAT, STATX_BTIME, &Stat);
                 if (Result<0)
                     return __T(""); //Error
                 Ztring Time; Time.Date_From_Seconds_1970_Local(Stat.stx_btime.tv_sec);
                 return Time;
             #elif defined MACOS || defined MACOSX
                 struct stat Stat;
-                int Result=stat(File_Name.To_Local().c_str(), &Stat);
+                int Result=stat(FileName_To_Native(File_Name).c_str(), &Stat);
                 if (Result<0)
                     return __T(""); //Error
                 Ztring Time; Time.Date_From_Seconds_1970_Local((int64s)Stat.st_birthtime);
@@ -1249,7 +1271,7 @@ Ztring File::Modified_Get()
     #else //ZENLIB_USEWX
         #ifdef ZENLIB_STANDARD
             struct stat Stat;
-            int Result=stat(File_Name.To_Local().c_str(), &Stat);
+            int Result=stat(FileName_To_Native(File_Name).c_str(), &Stat);
             if (Result<0)
                 return __T(""); //Error
             Ztring Time; Time.Date_From_Seconds_1970((int64s)Stat.st_mtime);
@@ -1311,7 +1333,7 @@ Ztring File::Modified_Local_Get()
     #else //ZENLIB_USEWX
         #ifdef ZENLIB_STANDARD
             struct stat Stat;
-            int Result=stat(File_Name.To_Local().c_str(), &Stat);
+            int Result=stat(FileName_To_Native(File_Name).c_str(), &Stat);
             if (Result<0)
                 return __T(""); //Error
             Ztring Time; Time.Date_From_Seconds_1970_Local(Stat.st_mtime);
@@ -1385,6 +1407,334 @@ int64u File::Size_Get(const Ztring &File_Name)
 }
 
 //---------------------------------------------------------------------------
+#if !defined(ZENLIB_USEWX) && !defined(ZENLIB_STANDARD) && defined(WINDOWS) && !defined(WINDOWS_UWP)
+//File names compared as the file system does, without case
+struct File_Name_Less
+{
+    bool operator()(const std::wstring& A, const std::wstring& B) const
+    {
+        return CompareStringOrdinal(A.c_str(), (int)A.size(), B.c_str(), (int)B.size(), TRUE)==CSTR_LESS_THAN;
+    }
+};
+
+//---------------------------------------------------------------------------
+//The file of a name not in the listing of its directory surely does not exist. Not for a name Windows or the file system may find under
+//another form: non-ASCII (Unicode normalization or case, name in the code page), a trailing dot or space, a device name (e.g. NUL)
+static bool Sizes_Get_IsNotFound(const std::wstring& Name)
+{
+    if (Name.empty() || Name[Name.size()-1]==L'.' || Name[Name.size()-1]==L' ')
+        return false;
+    for (size_t Pos=0; Pos<Name.size(); Pos++)
+        if (Name[Pos]<0x20 || Name[Pos]>=0x7F)
+            return false;
+    size_t Base_Size=Name.find(L'.');
+    if (Base_Size==std::wstring::npos)
+        Base_Size=Name.size();
+    while (Base_Size && Name[Base_Size-1]==L' ')
+        Base_Size--;
+    static const wchar_t* const Devices[]={L"CON", L"PRN", L"AUX", L"NUL", L"CONIN$", L"CONOUT$", L"COM", L"LPT"};
+    for (size_t Pos=0; Pos<sizeof(Devices)/sizeof(*Devices); Pos++)
+    {
+        size_t Device_Size=wcslen(Devices[Pos]);
+        if (Pos>=6) //COM and LPT with a digit
+        {
+            if (Base_Size!=Device_Size+1 || Name[Device_Size]<L'0' || Name[Device_Size]>L'9')
+                continue;
+        }
+        else if (Base_Size!=Device_Size)
+            continue;
+        if (CompareStringOrdinal(Name.c_str(), (int)Device_Size, Devices[Pos], (int)Device_Size, TRUE)==CSTR_EQUAL)
+            return false;
+    }
+    return true;
+}
+#endif
+
+#if !defined(ZENLIB_USEWX) && defined(ZENLIB_STANDARD) && !defined(WINDOWS) && defined(ZENLIB_OPENAT)
+//---------------------------------------------------------------------------
+//ASCII lower case of a name
+static std::string Sizes_Get_Lower(const std::string& Name)
+{
+    std::string Lower(Name);
+    for (size_t Pos=0; Pos<Lower.size(); Pos++)
+        if (Lower[Pos]>='A' && Lower[Pos]<='Z')
+            Lower[Pos]+='a'-'A';
+    return Lower;
+}
+
+//---------------------------------------------------------------------------
+//The file of a name in the directory surely does not exist as it is not in the sorted listing of the directory (only ASCII names, as a file
+//system may find a name under another form with Unicode normalization or case folding). Not for a name the file system may find under another
+//form: non-ASCII, characters mapped by some file systems (e.g. CIFS, WSL drives), a short name with a tilde (FAT, NTFS), a trailing dot or space
+//(removed by Windows file systems), a sub-directory; the case of the names is ignored if the directory ignores it
+static bool Sizes_Get_IsNotListed(int Directory, const std::vector<std::string>& Listed, std::vector<std::string>& Listed_Lower, int& Listed_Case, const char* Name)
+{
+    size_t Name_Size=strlen(Name);
+    if (!Name_Size || Name[Name_Size-1]=='.' || Name[Name_Size-1]==' ')
+        return false;
+    for (size_t Pos=0; Pos<Name_Size; Pos++)
+    {
+        unsigned char Value=(unsigned char)Name[Pos];
+        if (Value<0x20 || Value>=0x7F || strchr("/\\:*?\"<>|~", Value))
+            return false;
+    }
+    if (std::binary_search(Listed.begin(), Listed.end(), std::string(Name, Name_Size)))
+        return false;
+
+    //Case of the names in the directory, from a listed name with its letters in the other case
+    if (Listed_Case==-1)
+    {
+        Listed_Case=2;
+        for (size_t Pos=0; Pos<Listed.size(); Pos++)
+        {
+            std::string Other(Listed[Pos]);
+            bool HasLetter=false;
+            for (size_t Pos2=0; Pos2<Other.size(); Pos2++)
+            {
+                if (Other[Pos2]>='a' && Other[Pos2]<='z')
+                {
+                    Other[Pos2]-='a'-'A';
+                    HasLetter=true;
+                }
+                else if (Other[Pos2]>='A' && Other[Pos2]<='Z')
+                {
+                    Other[Pos2]+='a'-'A';
+                    HasLetter=true;
+                }
+            }
+            if (!HasLetter || std::binary_search(Listed.begin(), Listed.end(), Other))
+                continue;
+            struct stat Stat;
+            if (!fstatat(Directory, Other.c_str(), &Stat, AT_SYMLINK_NOFOLLOW))
+                Listed_Case=1;
+            else if (errno==ENOENT)
+            {
+                if (fstatat(Directory, Listed[Pos].c_str(), &Stat, AT_SYMLINK_NOFOLLOW))
+                    continue; //Listed name not found anymore (e.g. deleted after the listing), not a test of the case
+                Listed_Case=0;
+            }
+            break;
+        }
+        if (Listed_Case==1)
+        {
+            Listed_Lower.reserve(Listed.size());
+            for (size_t Pos=0; Pos<Listed.size(); Pos++)
+                Listed_Lower.push_back(Sizes_Get_Lower(Listed[Pos]));
+            std::sort(Listed_Lower.begin(), Listed_Lower.end());
+        }
+    }
+    switch (Listed_Case)
+    {
+        case 0 : return true;
+        case 1 : return !std::binary_search(Listed_Lower.begin(), Listed_Lower.end(), Sizes_Get_Lower(std::string(Name, Name_Size)));
+        default: return false;
+    }
+}
+#endif
+
+//---------------------------------------------------------------------------
+std::vector<int64u> File::Sizes_Get(const std::vector<Ztring> &File_Names, std::vector<bool>* NotFound)
+{
+    std::vector<int64u> Sizes;
+    if (NotFound)
+        NotFound->assign(File_Names.size(), false);
+    if (File_Names.empty())
+        return Sizes;
+    Sizes.reserve(File_Names.size());
+
+    #if !defined(ZENLIB_USEWX) && !defined(ZENLIB_STANDARD) && defined(WINDOWS) && !defined(WINDOWS_UWP)
+        //Sizes from one listing of the directory, much quicker than opening each file (metadata of each file read from the disk or network)
+        std::vector<std::wstring> Names;
+        Names.reserve(File_Names.size());
+        for (size_t Pos=0; Pos<File_Names.size(); Pos++)
+            Names.push_back(FileName_To_Wide(File_Names[Pos]));
+        const std::wstring& First=Names[0];
+        size_t Name_Pos=First.find_last_of(L"\\/");
+        Name_Pos=(Name_Pos==std::wstring::npos)?0:(Name_Pos+1);
+
+        //Names in the listing as Windows opens them, without trailing dots and spaces (e.g. "frame0002." for files without extension) except
+        //with the \\?\ prefix; names maybe not in the listing (another directory, stream name, drive-relative "C:name", short 8.3 name) use Size_Get()
+        bool Name_Trim=First.compare(0, 4, L"\\\\?\\")!=0;
+        std::vector<std::wstring> Names_Listed(Names.size()); //Empty if not in the listing
+        const std::wstring* Name_Begin=NULL; //Common beginning of the names (numbers may have no leading zeroes), only files beginning with it are listed
+        size_t Name_Begin_Size=0;
+        for (size_t Pos=0; Pos<Names.size(); Pos++)
+        {
+            const std::wstring& Name=Names[Pos];
+            if (Name.size()<=Name_Pos || Name.compare(0, Name_Pos, First, 0, Name_Pos) || Name.find_first_of(L"\\/:~", Name_Pos)!=std::wstring::npos)
+                continue;
+            std::wstring& Name_Listed=Names_Listed[Pos];
+            Name_Listed=Name.substr(Name_Pos);
+            if (Name_Trim)
+            {
+                size_t Name_Listed_Last=Name_Listed.find_last_not_of(L". ");
+                Name_Listed.erase(Name_Listed_Last==std::wstring::npos?0:(Name_Listed_Last+1));
+            }
+            if (Name_Listed.empty())
+                continue;
+            if (!Name_Begin)
+            {
+                Name_Begin=&Name_Listed;
+                Name_Begin_Size=Name_Listed.size();
+            }
+            else
+            {
+                size_t Size=0;
+                while (Size<Name_Begin_Size && Size<Name_Listed.size() && (*Name_Begin)[Size]==Name_Listed[Size])
+                    Size++;
+                Name_Begin_Size=Size;
+            }
+        }
+        #ifndef UNICODE
+            if (Name_Begin && FileName_To_Wide_Existing(File_Names[0])!=First)
+                Name_Begin=NULL; //Name in the code page, not as UTF-8 text
+        #endif //UNICODE
+        if (Name_Begin)
+        {
+            WIN32_FIND_DATAW FindFileData;
+            HANDLE hFind=FindFirstFileExW((First.substr(0, Name_Pos)+Name_Begin->substr(0, Name_Begin_Size)+L'*').c_str(), FindExInfoBasic, &FindFileData, FindExSearchNameMatch, NULL, FIND_FIRST_EX_LARGE_FETCH);
+            std::map<std::wstring, int64u, File_Name_Less> Listed;
+            bool Listed_IsComplete;
+            if (hFind!=INVALID_HANDLE_VALUE)
+            {
+                do
+                {
+                    size_t Listed_Size=wcslen(FindFileData.cFileName);
+                    if (Listed_Size>=Name_Begin_Size && CompareStringOrdinal(FindFileData.cFileName, (int)Name_Begin_Size, Name_Begin->c_str(), (int)Name_Begin_Size, TRUE)==CSTR_EQUAL) //The pattern may also match short (8.3) names
+                        Listed.insert(std::make_pair(std::wstring(FindFileData.cFileName, Listed_Size), (((int64u)FindFileData.nFileSizeHigh)<<32)|FindFileData.nFileSizeLow));
+                }
+                while (FindNextFileW(hFind, &FindFileData));
+                Listed_IsComplete=GetLastError()==ERROR_NO_MORE_FILES;
+                FindClose(hFind);
+            }
+            else
+                Listed_IsComplete=GetLastError()==ERROR_FILE_NOT_FOUND; //No file beginning with the names, in an existing directory
+            if (Listed_IsComplete)
+            {
+                for (size_t Pos=0; Pos<Names.size(); Pos++)
+                {
+                    if (Names_Listed[Pos].empty())
+                    {
+                        Sizes.push_back(Size_Get(File_Names[Pos]));
+                        continue;
+                    }
+                    std::map<std::wstring, int64u, File_Name_Less>::iterator Item=Listed.find(Names_Listed[Pos]);
+                    if (Item==Listed.end())
+                    {
+                        Sizes.push_back(0);
+                        if (NotFound)
+                            (*NotFound)[Pos]=Sizes_Get_IsNotFound(Names[Pos].substr(Name_Pos));
+                    }
+                    else
+                        Sizes.push_back(Item->second);
+                }
+                return Sizes;
+            }
+        }
+    #elif !defined(ZENLIB_USEWX) && defined(ZENLIB_STANDARD) && !defined(WINDOWS)
+        #ifdef ZENLIB_OPENAT
+        //Status of each file from its name relative to the directory opened once, quicker than from the full path (parsed again for each file)
+        std::string First=FileName_To_Native(File_Names[0]);
+        size_t Name_Pos=First.rfind('/');
+        Name_Pos=(Name_Pos==std::string::npos)?0:(Name_Pos+1);
+        int Directory=open(Name_Pos?First.substr(0, Name_Pos).c_str():".", O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+
+        //With many files (e.g. a sequence with missing files), names from one listing of the directory: no status for a name not listed, a call
+        //per name being slow on some file systems (network, WSL drives); the listing is dropped if the directory has many more names or a
+        //non-ASCII name
+        std::vector<std::string> Listed;
+        std::vector<std::string> Listed_Lower; //ASCII lower case, for a directory where the case is ignored
+        bool Listed_IsValid=false;
+        int  Listed_Case=-1; //0: case taken into account, 1: case ignored, 2: unknown
+        if (Directory!=-1 && File_Names.size()>=32)
+        {
+            int Directory_Listed=openat(Directory, ".", O_RDONLY|O_DIRECTORY|O_CLOEXEC); //fdopendir() takes the descriptor
+            DIR* Dir=Directory_Listed!=-1?fdopendir(Directory_Listed):NULL;
+            if (Dir)
+            {
+                size_t Listed_Max=File_Names.size()*4+64;
+                Listed_IsValid=true;
+                for (;;)
+                {
+                    errno=0;
+                    struct dirent* Entry=readdir(Dir);
+                    if (!Entry)
+                    {
+                        if (errno)
+                            Listed_IsValid=false;
+                        break;
+                    }
+                    if (Listed.size()>=Listed_Max)
+                    {
+                        Listed_IsValid=false;
+                        break;
+                    }
+                    const char* Name=Entry->d_name;
+                    while (*Name && (unsigned char)*Name<0x80)
+                        Name++;
+                    if (*Name)
+                    {
+                        Listed_IsValid=false; //A non-ASCII name may be found under an ASCII name (Unicode normalization or case folding)
+                        break;
+                    }
+                    Listed.push_back(Entry->d_name);
+                }
+                closedir(Dir);
+                if (Listed_IsValid)
+                    std::sort(Listed.begin(), Listed.end());
+                else
+                    Listed.clear();
+            }
+            else if (Directory_Listed!=-1)
+                close(Directory_Listed);
+        }
+        #endif //ZENLIB_OPENAT
+
+        for (size_t Pos=0; Pos<File_Names.size(); Pos++)
+        {
+            struct stat Stat;
+            int Result;
+            #ifdef ZENLIB_OPENAT
+            std::string Name=Pos?FileName_To_Native(File_Names[Pos]):First;
+            if (Directory!=-1 && Name.size()>Name_Pos && Name[Name_Pos]!='/' && !Name.compare(0, Name_Pos, First, 0, Name_Pos))
+            {
+                if (Listed_IsValid && Sizes_Get_IsNotListed(Directory, Listed, Listed_Lower, Listed_Case, Name.c_str()+Name_Pos))
+                {
+                    Sizes.push_back(0);
+                    if (NotFound)
+                        (*NotFound)[Pos]=true;
+                    continue;
+                }
+                Result=fstatat(Directory, Name.c_str()+Name_Pos, &Stat, 0);
+            }
+            else
+                Result=stat(Name.c_str(), &Stat);
+            #else //ZENLIB_OPENAT
+            Result=stat(FileName_To_Native(File_Names[Pos]).c_str(), &Stat);
+            #endif //ZENLIB_OPENAT
+            if (Result && errno==EOVERFLOW)
+                Sizes.push_back(Size_Get(File_Names[Pos])); //Status not representable (e.g. 32-bit time or size), size from the file
+            else
+            {
+                if (NotFound && Result && (errno==ENOENT || errno==ENOTDIR))
+                    (*NotFound)[Pos]=true;
+                Sizes.push_back((!Result && S_ISREG(Stat.st_mode))?((int64u)Stat.st_size):0);
+            }
+        }
+        #ifdef ZENLIB_OPENAT
+        if (Directory!=-1)
+            close(Directory);
+        #endif //ZENLIB_OPENAT
+        return Sizes;
+    #endif
+
+    //Size from each file
+    for (size_t Pos=0; Pos<File_Names.size(); Pos++)
+        Sizes.push_back(Size_Get(File_Names[Pos]));
+    return Sizes;
+}
+
+//---------------------------------------------------------------------------
 Ztring File::Created_Get(const Ztring &File_Name)
 {
     File F(File_Name);
@@ -1404,6 +1754,9 @@ bool File::Exists(const Ztring &File_Name)
     ZENLIB_DEBUG1(      "File Exists",
                         Debug+=", File_Name="; Debug+=Ztring(File_Name).To_UTF8())
 
+    if (File_Name.empty())
+        return false;
+
     #ifdef ZENLIB_USEWX
         wxFileName FN(File_Name.c_str());
         return FN.FileExists();
@@ -1415,11 +1768,7 @@ bool File::Exists(const Ztring &File_Name)
             #endif //defined WINDOWS
             struct stat buffer;
             int         status;
-            #ifdef UNICODE
-                status=stat(File_Name.To_Local().c_str(), &buffer);
-            #else
-                status=stat(File_Name.c_str(), &buffer);
-            #endif //UNICODE
+            status=stat(FileName_To_Native(File_Name).c_str(), &buffer);
             return status==0 && S_ISREG(buffer.st_mode);
         #elif defined WINDOWS
             if (File_Name.find(__T('*'))!=std::string::npos || (File_Name.find(__T("\\\\?\\"))!=0 && File_Name.find(__T('?'))!=std::string::npos) || (File_Name.find(__T("\\\\?\\"))==0 && File_Name.find(__T('?'), 4)!=std::string::npos))
@@ -1427,19 +1776,19 @@ bool File::Exists(const Ztring &File_Name)
             #ifdef WINDOWS_UWP
                 //Ensure all slashs are converted to backslashs (WinRT file API don't like slashs)
                 Ztring File_Name_=File_Name;
-                File_Name_.FindAndReplace(__T("/"), __T("\\"));
+                File_Name_.FindAndReplace(__T("/"), __T("\\"), 0, Ztring_Recursive);
 
                 //Try to access file directly
                 ComPtr<IStorageFile> File;
-                if (SUCCEEDED(Get_File(HStringReference(File_Name_.c_str(), (unsigned int)File_Name_.size()), File)))
+                if (SUCCEEDED(Get_File(WinRT_Name(File_Name_).Ref(), File)))
                     return true;
 
                 //Try directory access methods
                 tstring Dir_=FileName::Path_Get(File_Name_);
-                tstring File_=FileName::Name_Get(File_Name_);
+                tstring File_=FileName::FullName_Get(File_Name_);
 
                 ComPtr<IStorageFolder> Folder;
-                if (FAILED(Get_Folder(HStringReference(Dir_.c_str(), (unsigned int)Dir_.size()), Folder)))
+                if (FAILED(Get_Folder(WinRT_Name(Dir_).Ref(), Folder)))
                     return false;
 
                 //IStorageFolder don't provide TryGetItemAsync
@@ -1450,7 +1799,7 @@ bool File::Exists(const Ztring &File_Name)
                 ComPtr<IAsyncOperation<IStorageItem*> > Async_GetItem;
                 ComPtr<IStorageItem> Item;
                 ComPtr<IStorageFile> AsFile;
-                if (SUCCEEDED(Folder2->TryGetItemAsync(HStringReference(File_.c_str(), (unsigned int)File_.size()).Get(), &Async_GetItem)) &&
+                if (SUCCEEDED(Folder2->TryGetItemAsync(WinRT_Name(File_).Ref().Get(), &Async_GetItem)) &&
                     SUCCEEDED(Await(Async_GetItem)) &&
                     SUCCEEDED(Async_GetItem->GetResults(&Item)) &&
                     Item &&
@@ -1459,11 +1808,7 @@ bool File::Exists(const Ztring &File_Name)
 
                 return false;
             #else
-                #ifdef UNICODE
-                    DWORD FileAttributes=GetFileAttributesW(File_Name.c_str());
-                #else
-                    DWORD FileAttributes=GetFileAttributes(File_Name.c_str());
-                #endif //UNICODE
+                DWORD FileAttributes=GetFileAttributesW(FileName_To_Wide(File_Name, true).c_str());
 
                 ZENLIB_DEBUG2(      "File Exists",
                                     Debug+=", File_Name="; Debug+=Ztring::ToZtring(((FileAttributes!=INVALID_FILE_ATTRIBUTES) && !(FileAttributes&FILE_ATTRIBUTE_DIRECTORY))?1:0).To_UTF8())
@@ -1475,12 +1820,60 @@ bool File::Exists(const Ztring &File_Name)
 }
 
 //---------------------------------------------------------------------------
+Ztring File::RealName_Get(const Ztring &File_Name)
+{
+    if (File_Name.empty())
+        return Ztring();
+
+    #ifndef ZENLIB_USEWX
+        #if defined(WINDOWS)
+            #if !defined(ZENLIB_STANDARD) && !defined(WINDOWS_UWP)
+                HANDLE Handle=CreateFileW(FileName_To_Wide(File_Name, true).c_str(), 0, FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE, NULL, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, NULL); //Also a directory
+                if (Handle!=INVALID_HANDLE_VALUE)
+                {
+                    std::wstring Real(MAX_PATH, L'\0');
+                    DWORD Size=GetFinalPathNameByHandleW(Handle, &Real[0], (DWORD)Real.size(), 0);
+                    if (Size>Real.size())
+                    {
+                        Real.resize(Size);
+                        Size=GetFinalPathNameByHandleW(Handle, &Real[0], Size, 0);
+                    }
+                    CloseHandle(Handle);
+                    if (Size && Size<Real.size())
+                    {
+                        //Without the extended-length prefix, added to the long names when they are used (see FileName_To_Wide())
+                        Real.resize(Size);
+                        if (!Real.compare(0, 8, L"\\\\?\\UNC\\"))
+                            Real.erase(2, 6);
+                        else if (!Real.compare(0, 4, L"\\\\?\\"))
+                            Real.erase(0, 4);
+                        return Ztring().From_Unicode(Real);
+                    }
+                }
+            #endif
+        #else
+            char* Real=realpath(FileName_To_Native(File_Name).c_str(), NULL);
+            if (Real)
+            {
+                Ztring ToReturn=FileName_From_Native(Real);
+                free(Real);
+                return ToReturn;
+            }
+        #endif
+    #endif //ZENLIB_USEWX
+    return FileName::Absolute_Get(File_Name);
+}
+
+//---------------------------------------------------------------------------
 bool File::Copy(const Ztring &Source, const Ztring &Destination, bool OverWrite)
 {
     #ifdef ZENLIB_USEWX
         return wxCopyFile(Source.c_str(), Destination.c_str(), OverWrite);
     #else //ZENLIB_USEWX
         #ifdef ZENLIB_STANDARD
+            (void)Source;
+            (void)Destination;
+            (void)OverWrite;
             return false;
         #elif defined WINDOWS
             #ifdef WINDOWS_UWP
@@ -1490,29 +1883,29 @@ bool File::Copy(const Ztring &Source, const Ztring &Destination, bool OverWrite)
 
                 //Ensure all slashs are converted to backslashs (WinRT file API don't like slashs)
                 Ztring Source_=Source;
-                Source_.FindAndReplace(__T("/"), __T("\\"));
+                Source_.FindAndReplace(__T("/"), __T("\\"), 0, Ztring_Recursive);
 
                 Ztring Destination_=Destination;
-                Destination_.FindAndReplace(__T("/"), __T("\\"));
+                Destination_.FindAndReplace(__T("/"), __T("\\"), 0, Ztring_Recursive);
 
                 //Split destination file and folder
                 tstring Destination_Dir=FileName::Path_Get(Destination_);
-                tstring Destination_File=FileName::Name_Get(Destination_);
+                tstring Destination_File=FileName::FullName_Get(Destination_);
 
                 //Open src file
                 ComPtr<IStorageFile> File;
-                if (FAILED(Get_File(HStringReference(Source_.c_str(), (unsigned int)Source_.size()), File)))
+                if (FAILED(Get_File(WinRT_Name(Source_).Ref(), File)))
                     return false;
 
                 //Open dst folder
                 ComPtr<IStorageFolder> Folder;
-                if (FAILED(Get_Folder(HStringReference(Destination_Dir.c_str(), (unsigned int)Destination_Dir.size()), Folder)))
+                if (FAILED(Get_Folder(WinRT_Name(Destination_Dir).Ref(), Folder)))
                     return false;
 
                 //Copy file
                 ComPtr<IAsyncOperation<StorageFile*> > Async_Copy;
                 ComPtr<IStorageFile> New_File;
-                if (FAILED(File->CopyOverload(*Folder.GetAddressOf(), HStringReference(Destination_File.c_str(), (unsigned int)Destination_File.size()).Get(), Collision_Option, &Async_Copy)) ||
+                if (FAILED(File->CopyOverload(*Folder.GetAddressOf(), WinRT_Name(Destination_File).Ref().Get(), Collision_Option, &Async_Copy)) ||
                     FAILED(Await(Async_Copy)) ||
                     FAILED(Async_Copy->GetResults(&New_File)) ||
                     !New_File)
@@ -1520,11 +1913,7 @@ bool File::Copy(const Ztring &Source, const Ztring &Destination, bool OverWrite)
 
                 return true;
             #else
-                #ifdef UNICODE
-                    return CopyFileW(Source.c_str(), Destination.c_str(), !OverWrite)!=0;
-                #else
-                    return CopyFile(Source.c_str(), Destination.c_str(), !OverWrite)!=0;
-                #endif //UNICODE
+                return CopyFileW(FileName_To_Wide(Source).c_str(), FileName_To_Wide(Destination).c_str(), !OverWrite)!=0;
             #endif
         #endif
     #endif //ZENLIB_USEWX
@@ -1541,7 +1930,7 @@ bool File::Move(const Ztring &Source, const Ztring &Destination, bool OverWrite)
         return wxRenameFile(Source.c_str(), Destination.c_str());
     #else //ZENLIB_USEWX
         #ifdef ZENLIB_STANDARD
-            return !std::rename(Source.To_Local().c_str(), Destination.To_Local().c_str());
+            return !std::rename(FileName_To_Native(Source).c_str(), FileName_To_Native(Destination).c_str());
         #elif defined WINDOWS
             #ifdef WINDOWS_UWP
                 NameCollisionOption Collision_Option=NameCollisionOption_FailIfExists;
@@ -1550,39 +1939,35 @@ bool File::Move(const Ztring &Source, const Ztring &Destination, bool OverWrite)
 
                 //Ensure all slashs are converted to backslashs (WinRT file API don't like slashs)
                 Ztring Source_=Source;
-                Source_.FindAndReplace(__T("/"), __T("\\"));
+                Source_.FindAndReplace(__T("/"), __T("\\"), 0, Ztring_Recursive);
 
                 Ztring Destination_=Destination;
-                Destination_.FindAndReplace(__T("/"), __T("\\"));
+                Destination_.FindAndReplace(__T("/"), __T("\\"), 0, Ztring_Recursive);
 
                 //Split destination file and folder
                 tstring Destination_Dir=FileName::Path_Get(Destination_);
-                tstring Destination_File=FileName::Name_Get(Destination_);
+                tstring Destination_File=FileName::FullName_Get(Destination_);
 
                 //Open src file
                 ComPtr<IStorageFile> File;
-                if (FAILED(Get_File(HStringReference(Source_.c_str(), (unsigned int)Source_.size()), File)))
+                if (FAILED(Get_File(WinRT_Name(Source_).Ref(), File)))
                     return false;
 
                 //Open dst folder
                 ComPtr<IStorageFolder> Folder;
-                if (FAILED(Get_Folder(HStringReference(Destination_Dir.c_str(), (unsigned int)Destination_Dir.size()), Folder)))
+                if (FAILED(Get_Folder(WinRT_Name(Destination_Dir).Ref(), Folder)))
                     return false;
 
                 //Move file
                 ComPtr<IAsyncAction> Async_Move;
-                if (FAILED(File->MoveOverload(*Folder.GetAddressOf(), HStringReference(Destination_File.c_str(), (unsigned int)Destination_File.size()).Get(), Collision_Option, &Async_Move)) ||
+                if (FAILED(File->MoveOverload(*Folder.GetAddressOf(), WinRT_Name(Destination_File).Ref().Get(), Collision_Option, &Async_Move)) ||
                     FAILED(Await(Async_Move)) ||
                     FAILED(Async_Move->GetResults()))
                     return false;
 
                 return true;
             #else
-                #ifdef UNICODE
-                    return MoveFileExW(Source.c_str(), Destination.c_str(), 0)!=0;
-                #else
-                    return MoveFileEx(Source.c_str(), Destination.c_str(), 0)!=0;
-                #endif //UNICODE
+                return MoveFileExW(FileName_To_Wide(Source).c_str(), FileName_To_Wide(Destination).c_str(), 0)!=0;
             #endif
         #endif
     #endif //ZENLIB_USEWX
@@ -1595,19 +1980,15 @@ bool File::Delete(const Ztring &File_Name)
         return wxRemoveFile(File_Name.c_str());
     #else //ZENLIB_USEWX
         #ifdef ZENLIB_STANDARD
-            #ifdef UNICODE
-                return unlink(File_Name.To_Local().c_str())==0;
-            #else
-                return unlink(File_Name.c_str())==0;
-            #endif //UNICODE
+            return unlink(FileName_To_Native(File_Name).c_str())==0;
         #elif defined WINDOWS
             #ifdef WINDOWS_UWP
                 //Ensure all slashs are converted to backslashs (WinRT file API don't like slashs)
                 Ztring File_Name_=File_Name;
-                File_Name_.FindAndReplace(__T("/"), __T("\\"));
+                File_Name_.FindAndReplace(__T("/"), __T("\\"), 0, Ztring_Recursive);
 
                 ComPtr<IStorageFile> File_;
-                if (FAILED(Get_File(HStringReference(File_Name_.c_str(), (unsigned int)File_Name_.size()), File_)))
+                if (FAILED(Get_File(WinRT_Name(File_Name_).Ref(), File_)))
                     return false;
 
                 ComPtr<IStorageItem> Item;
@@ -1622,11 +2003,7 @@ bool File::Delete(const Ztring &File_Name)
 
                 return true;
             #else
-                #ifdef UNICODE
-                    return DeleteFileW(File_Name.c_str())!=0;
-                #else
-                    return DeleteFile(File_Name.c_str())!=0;
-                #endif //UNICODE
+                return DeleteFileW(FileName_To_Wide(File_Name).c_str())!=0;
             #endif
         #endif
     #endif //ZENLIB_USEWX

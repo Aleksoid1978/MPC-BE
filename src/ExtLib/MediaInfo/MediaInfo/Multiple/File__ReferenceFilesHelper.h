@@ -39,10 +39,12 @@ public :
     void                            UpdateMetaDataFromSourceEncoding(const string& SourceEncoding, const string& Name, const string& Value);
     bool                            TestContinuousFileNames;
     bool                            ContainerHasNoId;
+    bool                            NamesAreUris=false; //The names are URI references (percent-encoded), not file names
     int64u                          ID_Max;
 
     //Streams management
     void ParseReferences();
+    size_t Open_Related(MediaInfo_Internal &MI_Related, const Ztring &Name); //A file related to the file, not one of its sequences (e.g. the asset map of a DCP/IMF packing list), as a referenced file
 
 private :
     sequences                       Sequences;
@@ -50,10 +52,11 @@ private :
 
 public:
     size_t                          Sequences_Size() {return Sequences.size();}
-    void                            Clear() {Sequences.clear();}
+    void                            Clear();
     bool                            FilesForStorage;
     bool                            HasMainFile;
     bool                            HasMainFile_Filled;
+    bool                            DolbyVision_Metadata_Checked=false;
 
     //Streams management
     bool ParseReference_Init();
@@ -67,6 +70,11 @@ private :
     void ParseReference ();
     void ParseReference_Finalize ();
     void ParseReference_Finalize_PerStream ();
+    #if MEDIAINFO_CONFORMANCE
+    void ParseReference_Finalize_Conformance (File__Analyze& Source);
+    void ParseReference_Finalize_Conformance_Resource (File__Analyze& Source, stream_t Source_StreamKind, size_t Source_StreamPos);
+    void ParseReference_Finalize_Conformance_Order ();
+    #endif //MEDIAINFO_CONFORMANCE
     void Open_Buffer_Unsynch() {Read_Buffer_Unsynched();}
 
     //Buffer - Global
@@ -94,6 +102,8 @@ private :
     void   FileSize_Compute();
     void   CountOfReferences_ForReadSize_Run();
     MediaInfo_Internal* MI_Create();
+    const ZtringList& Names_Referencing();
+    ZtringList                      File_Names_Referencing;
     #if MEDIAINFO_ADVANCED || MEDIAINFO_HASH
         void   List_Compute();
     #endif //MEDIAINFO_ADVANCED || MEDIAINFO_HASH

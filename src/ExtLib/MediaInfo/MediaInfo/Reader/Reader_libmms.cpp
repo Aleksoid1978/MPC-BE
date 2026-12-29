@@ -96,7 +96,7 @@ size_t Reader_libmms::Format_Test(MediaInfo_Internal* MI, String File_Name)
         Buffer_Size_Max=Buffer_NormalSize;
 
         //MediaInfo init
-        mms_off_t Offset=mmsx_seek(0, Handle, 0, SEEK_SET);
+        mmsx_seek(0, Handle, 0, SEEK_SET);
         Length=mmsx_get_length(Handle);
         MI->Open_Buffer_Init(Length, File_Name);
     }
@@ -127,7 +127,7 @@ size_t Reader_libmms::Format_Test(MediaInfo_Internal* MI, String File_Name)
         {
             if (MI->Open_Buffer_Continue_GoTo_Get()>=Length)
                 break; //Seek requested, but on a file bigger in theory than what is in the real file, we can't do this
-            if (mmsx_seek(0, Handle, mms_off_t(MI->Open_Buffer_Continue_GoTo_Get()), SEEK_SET)!=MI->Open_Buffer_Continue_GoTo_Get())
+            if ((int64u)mmsx_seek(0, Handle, mms_off_t(MI->Open_Buffer_Continue_GoTo_Get()), SEEK_SET)!=MI->Open_Buffer_Continue_GoTo_Get()) //A negative value (error) becomes bigger than any Length
                 break; //File is not seekable
 
             MI->Open_Buffer_Init((int64u)-1, MI->Open_Buffer_Continue_GoTo_Get());

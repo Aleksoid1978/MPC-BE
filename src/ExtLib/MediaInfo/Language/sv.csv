@@ -1,52 +1,70 @@
   Language_ISO639;sv
+  Config_Text_PluralRules;1
+  Config_Text_PluralRule.zero;
+  Config_Text_PluralRule.one;v == 0 && i == 1
+  Config_Text_PluralRule.two;
+  Config_Text_PluralRule.few;
+  Config_Text_PluralRule.many;
+  Config_Text_PluralLegacy;one=1,other=2
   Author_Email;eson57@gmail.com
   Author_Name;Åke Engelbrektson
   Author_OldNames;Yonder
   Language_Name;Svenska
   Config_Text_ColumnSize;40
   Config_Text_Separator;: 
-  Config_Text_NumberTag;#
+  Config_Text_NumberTag; #
   Config_Text_FloatSeparator;,
   Config_Text_ThousandsSeparator; 
  audio stream1; ljudström
  audio stream2; ljudströmmar
  audio stream3; ljudströmmar
+ audio stream4;
  bit1; bit
  bit2; bit
  bit3; bit
+ bit4;
  Bps; B/s
  bps; b/s
  Byte1; Byte
  Byte2; Byte
  Byte3; Byte
+ Byte4;
  channel1; kanal
  channel2; kanaler
  channel3; kanaler
+ channel4;
  chapter1; kapitel
  chapter2; kapitel
  chapter3; kapitel
+ chapter4;
  chapters stream1; kapitelström
  chapters stream2; kapitelströmmar
  chapters stream3; kapitelströmmar
- character1;tecken
- character2;tecken
- character3;tecken
+ chapters stream4;
+ character1; tecken
+ character2; tecken
+ character3; tecken
+ character4;
  day1; dag
  day2; dagar
  day3; dagar
- dB0;
+ day4;
+ dB0;0 dB
  dB1; dB
  dB2; dB
  dB3; dB
  file1; fil
  file2; filer
  file3; filer
+ file4;
  fps1; FPS
  fps2; FPS
  fps3; FPS
+ fps4;
  frame1; bildruta
  frame2; bildrutor
  frame3; bildrutor
+ frame4;
  GB; GB
  Gb; Gb
  GBps; GB/s
@@ -56,20 +74,25 @@
  GibiByte1; GibiByte
  GibiByte2; GibiByte
  GibiByte3; GibiByte
+ GibiByte4;
  GiBps; GiB/s
  GigaBit1; GigaBit
  GigaBit2; GigaBit
  GigaBit3; GigaBit
+ GigaBit4;
  GigaByte1; GigaByte
  GigaByte2; GigaByte
  GigaByte3; GigaByte
+ GigaByte4;
  hour1; timma
  hour2; timmar
  hour3; timmar
+ hour4;
  Hz; Hz
  image stream1; bildström
  image stream2; bildströmmar
  image stream3; bildströmmar
+ image stream4;
  KB; kB
  Kb; kb
  KBps; kB/s
@@ -79,32 +102,40 @@
  KibiBit1; KibiBit
  KibiBit2; KibiBit
  KibiBit3; KibiBit
+ KibiBit4;
  KibiByte1; KibiByte
  KibiByte2; KibiByte
  KibiByte3; KibiByte
+ KibiByte4;
  KiBps; KiB/s
  KiloBit1; KiloBit
  KiloBit2; KiloBit
  KiloBit3; KiloBit
+ KiloBit4;
  KiloByte1; KiloByte
  KiloByte2; KiloByte
  KiloByte3; KiloByte
+ KiloByte4;
  MB; MB
  Mb; Mb
- MBps; MebiByte
+ MBps; MB/s
  Mbps; Mb/s
  MebiBit1; MebiBit
  MebiBit2; MebiBit
  MebiBit3; MebiBit
+ MebiBit4;
  MebiByte1; MebiByte
  MebiByte2; MebiByte
  MebiByte3; MebiByte
+ MebiByte4;
  MegaBit1; MegaBit
  MegaBit2; MegaBit
  MegaBit3; MegaBit
+ MegaBit4;
  MegaByte1; MegaByte
  MegaByte2; MegaByte
  MegaByte3; MegaByte
+ MegaByte4;
  MHz; MHz
  MiB; MiB
  Mib; Mib
@@ -112,43 +143,56 @@
  millisecond1; millisekund
  millisecond2; millisekunder
  millisecond3; millisekunder
+ millisecond4;
  minute1; minut
  minute2; minuter
  minute3; minuter
+ minute4;
  month1; månad
  month2; månader
  month3; månader
- object1;
- object2;
- object3;
+ month4;
+ object1; objekt
+ object2; objekt
+ object3; objekt
+ object4;
  pixel1; pixel
  pixel2; pixlar
  pixel3; pixlar
+ pixel4;
  second1; sekund
  second2; sekunder
  second3; sekunder
- slice per frame1;
- slice per frame2;
- slice per frame3;
+ second4;
+ slice per frame1; slice per bildruta
+ slice per frame2; slices per bildruta
+ slice per frame3; slices per bildruta
+ slice per frame4;
  text stream1; textström
  text stream2; textströmmar
  text stream3; textströmmar
+ text stream4;
  video frames1; bildruta
  video frames2; bildrutor
  video frames3; bildrutor
+ video frames4;
  video stream1; videoström
  video stream2; videoströmmar
  video stream3; videoströmmar
+ video stream4;
  warppoint0; Inga varppunkter
  warppoint1; varppunkt
  warppoint2; varppunkter
  warppoint3; varppunkter
+ warppoint4;
  week1; vecka
  week2; veckor
  week3; veckor
+ week4;
  year1; år
  year2; år
  year3; år
+ year4;
 , ;,
 : ;:
 3D;3D
@@ -156,30 +200,30 @@
 5.1.2ch;
 5.1.4ch;
 5.1ch;
-608_Mode;
+608_Mode;Konverteringsläge för EIA-608
 7.1.2ch;
 7.1ch;
 About;Om
-About_Hint;Kontakt - och versionsinformation
-AC3_Metadata;
+About_Hint;Kontakt- och versionsinformation
+AC3_Metadata;AC-3-metadata
 Accompaniment;Ackompanjemang
-acmod;
-Active_DisplayAspectRatio;
-Active_Height;
-Active_Width;
+acmod;AC-3-läge (acmod)
+Active_DisplayAspectRatio;Aktivt skärmbildförhållande
+Active_Height;Aktiv höjd
+Active_Width;Aktiv bredd
 ActiveFormatDescription;Aktiv formatbeskrivning
 ActiveFormatDescription_MuxingMode;Aktiv formatbeskrivning, mux-läge
 Actor;Skådespelare
 Actor_Character;Roll
-Add creation date to text output;
-Add version to text output;
+Add creation date to text output;Lägg till skapandedatum i textutdata
+Add version to text output;Lägg till version i textutdata
 Added_Date;Tillagd
 Address;Adress
-AdID;
-ADM: Show ChannelFormats;
-ADM: Show TrackUIDs;
-AdmProfile;
-Advanced mode -->;
+AdID;Ad-ID-identifierare
+ADM: Show ChannelFormats;ADM: Visa ChannelFormats
+ADM: Show TrackUIDs;ADM: Visa TrackUIDs
+AdmProfile;ADM-profil
+Advanced mode -->;Avancerat läge -->
 Advanced mode;Avancerat läge
 Advanced;Avancerat
 Album;Album
@@ -189,9 +233,9 @@ Alignment;Justering
 Alignment_Aligned;Justerad efter interfoliering
 Alignment_Split;Uppdelad över interfoliering
 All;Alla
-AllFields;
-AlternateGroup;
-AnalyzeServicesMenu;
+AllFields;Alla fält
+AlternateGroup;Alternativgrupp
+AnalyzeServicesMenu;Analysera med MediaInfo
 App_About;Om MediaInfo
 App_Hide;Göm MediaInfo
 App_Quit;Avsluta MediaInfo
@@ -200,43 +244,43 @@ Arranger;Arrangör
 ArtDirector;Formgivare
 AspectRatio;Bildförhållande
 AssistantDirector;Assisterande regissör
-AssociatedVideo_FrameRate;
+AssociatedVideo_FrameRate;Bildfrekvens för tillhörande video
 At least one file;(Du måste öppna minst en fil)
 at;hos
-Attachments;
+Attachments;Bilagor
 Audio stream(s);Ljudströmmar
 Audio;Ljud
-Audio_Channels_Total;
-Audio_Codec_List;Ljudavkodare
-Audio_Format_List;
-Audio_Format_WithHint_List;
-Audio_Language_List;
+Audio_Channels_Total;Totalt antal ljudkanaler
+Audio_Codec_List;Ljudkodekar
+Audio_Format_List;Ljudformat
+Audio_Format_WithHint_List;Ljudformat (med förklaring)
+Audio_Language_List;Ljudspråk
 Audio_No;Inget ljud
 Audio1;Första ljudströmmen
 Audio2;Andra ljudströmmen
-Audio3;
+Audio3;Tredje ljudströmmen
 AudioComments;Ljudkommentarer
 AudioCount;Antal ljudströmmar
-AudioDescription;
-AudioDescriptionPresent;Aktuell ljudbeskrivning
+AudioDescription;Ljudbeskrivning
+AudioDescriptionPresent;Ljudbeskrivning finns
 AudioDescriptionType;Ljudbeskrivningstyp
 AudioLoudnessStandard;Ljudstyrkestandard
-AudioRenderingIndication;
-AudioSceneInfoID;
+AudioRenderingIndication;Indikering av ljudrendering
+AudioSceneInfoID;Ljudscensinfo-ID
 AudioTrackLayout;Ljudspårslayout
 Author;Författare
-Back4ToBack2;
-Balance_FrontBackListener;
-Balance_FrontBackOverheadFloor;
+Back4ToBack2;Fyra bakre till två bakre
+Balance_FrontBackListener;Balans fram/bak, lyssnare
+Balance_FrontBackOverheadFloor;Balans fram/bak, tak/golv
 BarCode;Streckkod
 Basic;Enkel
 Basic_Note;OBS! För mer information om den här filen, måste du välja en annan vy (Lista, Träd...)
-BedChannelConfiguration;
-BedChannelCount;
-BinauralRenderMode;
+BedChannelConfiguration;Bed-kanalkonfiguration
+BedChannelCount;Antal bed-kanaler
+BinauralRenderMode;Binauralt renderingsläge
 BitDepth;Bitdjup
-BitDepth_Detected;
-BitDepth_Stored;Lagrat 
+BitDepth_Detected;Detekterat bitdjup
+BitDepth_Stored;Lagrat bitdjup
 BitRate;Dataflöde
 BitRate_Encoded;Kodat dataflöde
 BitRate_Maximum;Max. dataflöde
@@ -246,32 +290,32 @@ BitRate_Mode_CBR;Konstant
 BitRate_Mode_VBR;Variabelt
 BitRate_Nominal;Nominellt dataflöde
 Bits-(Pixel*Frame);Bitar/(Pixlar*bildruta)
-BitstreamLevel;
+BitstreamLevel;Bitströmsnivå
 Bring All to Front;Lägg alla överst
-bsid;
+bsid;Bitströms-ID (bsid)
 BufferSize;Buffertstorlek
 Cancel;Avbryt
-CaptionServiceName;
-CatalogNumber;
+CaptionServiceName;Undertexttjänstens namn
+CatalogNumber;Katalognummer
 Channel(s);Kanal(er)
-Channel(s)_Original;
-ChannelCoded;
-ChannelConfiguration;
-ChannelFormat;
-ChannelLayout;
-ChannelLayout_Original;
-ChannelMode;
+Channel(s)_Original;Ursprunglig(a) kanal(er)
+ChannelCoded;Kanalkodad
+ChannelConfiguration;Kanalkonfiguration
+ChannelFormat;Kanalformat
+ChannelLayout;Kanallayout
+ChannelLayout_Original;Ursprunglig kanallayout
+ChannelMode;Kanalläge
 ChannelPositions;Kanalpositioner
-ChannelPositions_Original;
+ChannelPositions_Original;Ursprungliga kanalpositioner
 Chapter(s);Kapitel
 Chapters stream(s);Kapitelströmm(ar)
 Chapters;Kapitel
 Chapters_Codec_List;Kapitelkodekar
 Chapters_No;Inga kapitel
-Chapters_Pos_Begin;
-Chapters_Pos_End;
+Chapters_Pos_Begin;Början
+Chapters_Pos_End;Slut
 ChaptersCount;Antal kapitelströmmar
-CharacterSet;
+CharacterSet;Teckenuppsättning
 CheckNewVersion;Sök efter ny version
 Choose custom sheet;Välj en anpassad formatmall
 Choose custom text;Välj anpassad text
@@ -283,17 +327,17 @@ Choose language;Välj önskat språk
 Choreographer;Koreograf
 Chroma;Kroma
 ChromaSubsampling;Kroma-delsampling
-Classifier;
-ClearList;
+Classifier;Innehållsklassificerare
+ClearList;Rensa listan
 Close all before open;Stäng alla före öppna
 Close;Stäng
-CloseAll;
+CloseAll;Stäng alla filer
 ClosedCaptionsLanguage;Undertextspråk
 ClosedCaptionsPresent;Tillgängliga undertexter
 ClosedCaptionsType;Undertexttyp
-CloseFile;
+CloseFile;Stäng fil
 CloseWindow;Stäng fönster
-cmixlev;
+cmixlev;Mixnivå för center (cmixlev)
 Codec;Kodek
 Codec_Description;Kodekbeskrivning
 Codec_Info;Kodekdetaljer
@@ -312,47 +356,48 @@ Codec_Settings_PacketBitStream;Kodekinställningar, Packet bitstream
 Codec_Settings_QPel;Kodekinställningar, QPel
 Codec_Settings_Sign;Kodekinställningar, Sign
 Codec_Url;Webblänk till kodek
-CodecConfigurationBox;
+CodecConfigurationBox;Kodekkonfigurationsbox
 CodecID;Kodek-ID
 CodecID_Description;Kodekbeskrivning
-CoDirector;Medregisör
+CoDirector;Medregissör
 Collection;Samling
 Colorimetry;Kolorimetri
 ColorSpace;Färgrymd
-ColorTheme;
-ColorTheme_Dark;
-ColorTheme_Light;
-ColorTheme_System;
-colour_description_present;
-colour_description_present_Source;
+ColorTheme;Tema
+ColorTheme_Dark;Mörkt
+ColorTheme_Light;Ljust
+ColorTheme_System;Använd systeminställning
+colour_description_present;Färgbeskrivning finns
+colour_description_present_Source;Färgbeskrivning finns (källa)
 colour_primaries;Primärfärger
-colour_primaries_Source;
+colour_primaries_Source;Primärfärger (källa)
 colour_range;Färgskala
-colour_range_Source;
+colour_range_Source;Färgskala (källa)
 Comment;Kommentar
 CommissionedBy;På uppdrag av
-Compare;
-CompareView;
-Compilation;Kompilering
-ComplementaryObject;
+Compare;Jämför
+CompareView;Jämförelsevy (Premium-funktion)
+Compilation;Samlingsalbum
+ComplementaryObject;Kompletterande objekt
 CompleteName;Fullständigt namn
 CompletionDate;Färdigställd
-ComplexityIndex;
+ComplexityIndex;Komplexitetsindex
 Composer;Kompositör
 Compression_Mode;Komprimeringsläge
 Compression_Mode_Lossless;Förlustfri
 Compression_Mode_Lossy;Förstörande
 Compression_Ratio;Komprimeringsförhållande
-comprprof;
+comprprof;RF-profil (compr)
 Conductor;Dirigent
-ConformanceCheck;
-ConformanceErrors;
-ConformanceInfos;
-ConformanceWarnings;
+Conformance_EbuQcCards;HTML: Visa EBU QC-kortet för varje konformitetsmeddelande
+ConformanceCheck;Konformitetskontroll
+ConformanceErrors;Konformitetsfel
+ConformanceInfos;Konformitetsinformation
+ConformanceWarnings;Konformitetsvarningar
 ContactEmail;E-postkontakt
 ContactTelephoneNumber;Telefonkontakt
 Container and general information;Behållare och allmän information
-Content;
+Content;Innehåll
 ContentType;Innehållstyp
 CoProducer;Medproducent
 Copy;Kopiera
@@ -366,117 +411,118 @@ Cover_Datas;Omslagsinformation
 Cover_Description;Omslagsbeskrivning
 Cover_Mime;Omslagsformat
 Cover_Type;Omslagstyp
-CoverData;
-CreatedOn;
+CoverData;Inkludera omslagsbilder i HTML, XML och JSON
+CreatedOn;Skapad den
 Cropped;Beskärningsstorlek
 Custom;Anpassad
-CustomDownmixTargets;
+CustomDownmixTargets;Anpassade nedmixningsmål
 Customize;Anpassa
-DarkMode;
+DarkMode;Mörkt läge
 Date;Datum
 Debug;Felsök
 Decimal point;Decimalpunkt
-Default translation;
-Default;
-Default_Setting;
-DefaultTargetDeviceConfig;
-DefaultView;
+Default translation;Standardöversättning
+Default;Standard
+Default_Setting;Systemstandard
+DefaultTargetDeviceConfig;Standardkonfiguration för målenhet
+DefaultView;Standardvy:
 Delay;Fördröjning
 Delay_Source;Fördröjning, orig.
 Delay_Source_Container;Behållare
-Delay_Source_Stream;Raw ström
-Delete;Tabort
+Delay_Source_Stream;Rå ström
+Delete;Ta bort
 Description;Beskrivning
 Details;
-dialnorm;
-dialnorm_Average;
-dialnorm_Count;
-dialnorm_Maximum;
-dialnorm_Minimum;
-DialogueCorrected;
-DialogueEnhancement;
-DialogueNormalization;
+dialnorm;Dialognormalisering
+dialnorm_Average;Dialognormalisering, medel
+dialnorm_Count;Antal dialognormaliseringar
+dialnorm_Maximum;Dialognormalisering, max.
+dialnorm_Minimum;Dialognormalisering, min.
+DialogueCorrected;Dialog korrigerad
+DialogueEnhancement;Dialogförstärkning
+DialogueNormalization;Dialognormalisering
 Digitized_Date;Digitaliseringsdatum
 Dimensions;Dimensioner
 Director;Regissör
 DirectorOfPhotography;Kamerachef
-Disabled;
+Disabled;Inaktiverad
 DisplayAspectRatio;Skärmbildförhållande
-DisplayAspectRatio_CleanAperture;
+DisplayAspectRatio_CleanAperture;Skärmbildförhållande, clean aperture
 DisplayAspectRatio_Original;Ursprungligt skärmbildförhållande
-DisplayCaptions;
-DisplayCaptions_Command;
-DisplayCaptions_Content;
-DisplayCaptions_Stream;
+DisplayCaptions;Hantering av 608/708-strömmar:
+DisplayCaptions_Command;När innehåll eller ett kommando upptäcks
+DisplayCaptions_Content;När innehåll upptäcks
+DisplayCaptions_Stream;Även när inget innehåll eller kommando upptäcks
 DistributedBy;Distribuerad av
 Distributor;Distributör
-Documents;
-Dolby_Atmos_Metadata;
+Documents;Dokument
+Dolby_Atmos_Metadata;Dolby Atmos-metadata
 DolbyAtmos;
 Donate;Donera
-DotsPerInch;Punkter per inch
-DownloadFile;
-DownloadFileError;
-Downmix;
-Downmix_5.1.x;
-Downmix_5to2;
-DrcSets_Count;
-DrcSets_Effects;
+DotsPerInch;Punkter per tum
+DownloadFile;Laddar ner fil(er) %INDEX% av %COUNT% ...
+DownloadFileError;Kan inte ladda ner %FILE%
+Downmix;Nedmixning
+Downmix_5.1.x;Nedmixning 5.1 och 5.1.x
+Downmix_5to2;Nedmixning 5.1 till 2.0
+DrcSets_Count;Antal DRC-uppsättningar
+DrcSets_Effects;DRC-effekttyp(er)
 Duration;Varaktighet
 Duration_End;Sluttid
-Duration_End_Command;
-Duration_Source;
+Duration_End_Command;Sluttid (kommandon)
+Duration_Source;Varaktighetskälla
 Duration_Start;Starttid
-Duration_Start_Command;
-Duration_Start2End;
-DynamicObject;
-DynamicRangeControl;
-dynrngprof;
-Eac3DrcProfile;
+Duration_Start_Command;Starttid (kommandon)
+Duration_Start2End;Varaktighet för det synliga innehållet
+DynamicObject;Dynamiskt objekt
+DynamicRangeControl;Dynamikkontroll
+dynrngprof;Line-profil (dynrng)
+Eac3DrcProfile;E-AC-3 DRC-profil
+EbuQcCards;EBU QC-kort
 Edit;Redigera
 EditedBy;Redigerad av
-EditorialClassification;
-ElementaryStream;
-ElementCount;
+EditorialClassification;Redaktionell klassificering
+ElementaryStream;Elementärström
+ElementCount;Antal element
 EMail;E-post
-Enable FFmpeg plugin;
+Enable FFmpeg plugin;Aktivera insticksmodulen FFmpeg
 Encoded_Application;Skrivande program
-Encoded_Application_Name;
-Encoded_Application_Version;
+Encoded_Application_Name;Skrivande program, namn
+Encoded_Application_Version;Skrivande program, version
 Encoded_Date;Kodningsdatum
-Encoded_Hardware;
+Encoded_Hardware;Skrivande hårdvara
 Encoded_Library;Skrivande bibliotek
-Encoded_Library_Name;
+Encoded_Library_Name;Skrivande bibliotek, namn
 Encoded_Library_Settings;Kodningsinställningar
-Encoded_Library_Version;
+Encoded_Library_Version;Skrivande bibliotek, version
 Encoded_Original;Ursprungligt stöd
 EncodedBy;Kodad av
 EPG_Positions;EPG-positioner (interna)
 EpisodeTitleNumber;Episodnummer
-Error;
+Error;Fel
 Error_File;Fel vid inläsning av fil
-Error_File_Write;
-Error_Open;
-Error_Save;
-Events_MinDuration;
-Events_PaintOn;
-Events_PopOn;
-Events_RollUp;
-Events_Total;
+Error_File_Write;Fel vid skrivning av fil
+Error_Open;Kan inte öppna fil(er)
+Error_Save;Kan inte spara filen
+Events_MinDuration;Minsta varaktighet per händelse
+Events_PaintOn;Antal PaintOn-händelser
+Events_PopOn;Antal PopOn-händelser
+Events_RollUp;Antal RollUp-händelser
+Events_Total;Antal händelser
 ExecutiveProducer;Verkställande producent
 Exit;Avsluta
 Exit_Hint;Stäng programmet
 Export;Exportera
 Export_Hint;Exportera i ett anpassat format
 Extensions;Vanliga filändelser
-External_Media_NotMounted;
+External_Media_NotMounted;Externt medium är inte åtkomligt
 Family;Familj
 Fax;Fax
-Feature_AdvancedMode;
-Feature_FilesCompare;
-Feature_More;
-Feature_SelectView;
-Field;
+Feature_AdvancedMode;Avancerat läge
+Feature_FilesCompare;Filjämförelse
+Feature_More;Mer kommer
+Feature_SelectView;Välj standardvy
+Field;Fält
 File size;Filstorlek
 File;Fil
 File_Append;Lägg till i den befintliga filen (Varning! Använd samma parametrar!)
@@ -487,30 +533,30 @@ File_Modified_Date;Senast ändrad
 File_Modified_Date_Local;Senast ändrad (lokalt)
 FileExtension;Filändelse
 FileName;Filnamn
-FileNameExtension;
+FileNameExtension;Filnamn och filändelse
 FileSize;Filstorlek
-Fill with a Dummy movie;
-Fill with a realistic movie;
-FirstDisplay_Delay_Frames;
-FirstDisplay_Type;
-FirstFrameOfAction;
-FlatPanelTv;
-FlowID;
+Fill with a Dummy movie;Fyll med en påhittad film
+Fill with a realistic movie;Fyll med en realistisk film
+FirstDisplay_Delay_Frames;Antal bildrutor före första händelsen
+FirstDisplay_Type;Typ av första händelsen
+FirstFrameOfAction;Första bildrutan med handling
+FlatPanelTv;Platt-TV
+FlowID;Flödes-ID
 Folder (R);Mapp (R)
 Folder (R)_Hint;Välj en mapp (med alla undermappar rekursivt)
 Folder (Recursively);Mapp (rekursivt)
 Folder;Mapp
 Folder_Hint;Välj en mapp
 FolderName;Mappnamn
-Forced;
+Forced;Tvingad
 Format;Format
-Format_AdditionalFeatures;
+Format_AdditionalFeatures;Ytterligare funktioner
 Format_Commercial;Kommersiellt namn
 Format_Commercial_IfAny;Kommersiellt namn
-Format_Compression;
+Format_Compression;Komprimering
 Format_Description;Formatbeskrivning
 Format_Info;Formatdetaljer
-Format_Level;
+Format_Level;Formatnivå
 Format_Profile;Formatprofil
 Format_Settings;Formatinställningar
 Format_Settings_BVOP;Formatinställningar, BVOP
@@ -537,33 +583,33 @@ Format_Settings_QPel;Formatinställningar, QPel
 Format_Settings_RefFrames;Formatinställningar, RefFrames
 Format_Settings_SBR;Formatinställningar, SBR
 Format_Settings_Sign;Formatinställningar, Sign
-Format_Settings_SliceCount;
+Format_Settings_SliceCount;Formatinställningar, Antal slices
 Format_Settings_Wrapping;Formatinställningar, Omslagsläge
-Format_Tier;
+Format_Tier;Format-tier
 Format_Url;Webblänk för format
 Format_Version;Formatversion
-FormatDefinition;
+FormatDefinition;Formatdefinition
 FpaManufacturer;FPA Tillverkare
 FpaPass;FPA Pass
 FpaVersion;FPA Version
 FrameCount;Antal bildrutor
-FrameCount_Source;
+FrameCount_Source;Källans antal bildrutor
 FrameRate;Bildfrekvens
-FrameRate_Den;
+FrameRate_Den;Bildfrekvens, nämnare
 FrameRate_Maximum;Max. bildfrekvens
 FrameRate_Minimum;Min. bildfrekvens
 FrameRate_Mode;Bildfrekvensläge
 FrameRate_Mode_CFR;Konstant
 FrameRate_Mode_VFR;Variabelt
 FrameRate_Nominal;Nominell bildfrekvens
-FrameRate_Num;
+FrameRate_Num;Bildfrekvens, täljare
 FrameRate_Original;Ursprunglig bildfrekvens
-FrameRate_Real;
-FullParsing;
-FullParsingTips;
-Gallery;
+FrameRate_Real;Verklig bildfrekvens
+FullParsing;Fullständig analys
+FullParsingTips;Fullständigare utdata (långsammare)
+Gallery;Galleri
 General;Allmänt
-GeneralCompliance;
+GeneralCompliance;Allmän överensstämmelse
 Genre;Genre
 Genre_000;Blues
 Genre_001;Klassisk rock
@@ -585,24 +631,24 @@ Genre_016;Reggae
 Genre_017;Rock
 Genre_018;Techno
 Genre_019;Industrial
-Genre_020;Alternative
+Genre_020;Alternativt
 Genre_021;Ska
 Genre_022;Death Metal
 Genre_023;Pranks
-Genre_024;Soundtrack
+Genre_024;Filmmusik
 Genre_025;Euro-Techno
 Genre_026;Ambient
 Genre_027;Trip-Hop
-Genre_028;Vocal
+Genre_028;Vokalt
 Genre_029;Jazz+Funk
 Genre_030;Fusion
 Genre_031;Trance
 Genre_032;Klassiskt
-Genre_033;Instrumental
+Genre_033;Instrumentalt
 Genre_034;Acid
 Genre_035;House
-Genre_036;Game
-Genre_037;Sound Clip
+Genre_036;Spel
+Genre_037;Ljudklipp
 Genre_038;Gospel
 Genre_039;Noise
 Genre_040;Alt. Rock
@@ -610,29 +656,29 @@ Genre_041;Bass
 Genre_042;Soul
 Genre_043;Punk
 Genre_044;Space
-Genre_045;Meditative
-Genre_046;Instrumental Pop
-Genre_047;Instrumental Rock
-Genre_048;Ethnic
+Genre_045;Meditativt
+Genre_046;Instrumental pop
+Genre_047;Instrumental rock
+Genre_048;Etniskt
 Genre_049;Gothic
 Genre_050;Darkwave
 Genre_051;Techno-Industrial
-Genre_052;Electronic
+Genre_052;Elektroniskt
 Genre_053;Pop-Folk
 Genre_054;Eurodance
 Genre_055;Dream
 Genre_056;Sydstatsrock
-Genre_057;Comedy
-Genre_058;Cult
+Genre_057;Komedi
+Genre_058;Kult
 Genre_059;Gangsta
-Genre_060;Top 40
+Genre_060;Topp 40
 Genre_061;Kristen Rap
 Genre_062;Pop/Funk
 Genre_063;Jungle
 Genre_064;Native American
-Genre_065;Cabaret
+Genre_065;Kabaré
 Genre_066;New Wave
-Genre_067;Psychadelic
+Genre_067;Psychedelic
 Genre_068;Rave
 Genre_069;Showtunes
 Genre_070;Trailer
@@ -642,52 +688,52 @@ Genre_073;Acid Punk
 Genre_074;Acid Jazz
 Genre_075;Polka
 Genre_076;Retro
-Genre_077;Musical
+Genre_077;Musikal
 Genre_078;Rock & Roll
-Genre_079;Hard Rock
-Genre_080;Folk
+Genre_079;Hårdrock
+Genre_080;Folkmusik
 Genre_081;Folkrock
-Genre_082;National Folk
+Genre_082;Nationell folkmusik
 Genre_083;Swing
 Genre_084;Fast Fusion
-Genre_085;Bebob
+Genre_085;Bebop
 Genre_086;Latin
 Genre_087;Revival
-Genre_088;Celtic
+Genre_088;Keltiskt
 Genre_089;Bluegrass
 Genre_090;Avantgarde
-Genre_091;Gothic Rock
-Genre_092;Progressive Rock
-Genre_093;Psychedelic Rock
-Genre_094;Symphonic Rock
+Genre_091;Gothrock
+Genre_092;Progressiv rock
+Genre_093;Psykedelisk rock
+Genre_094;Symfonirock
 Genre_095;Slow Rock
-Genre_096;Big Band
-Genre_097;Chorus
+Genre_096;Storband
+Genre_097;Kör
 Genre_098;Easy Listening
-Genre_099;Acoustic
-Genre_100;Humour
-Genre_101;Speech
+Genre_099;Akustiskt
+Genre_100;Humor
+Genre_101;Tal
 Genre_102;Chanson
 Genre_103;Opera
-Genre_104;Chamber Music
-Genre_105;Sonata
-Genre_106;Symphony
+Genre_104;Kammarmusik
+Genre_105;Sonat
+Genre_106;Symfoni
 Genre_107;Booty Bass
 Genre_108;Primus
 Genre_109;Porn Groove
-Genre_110;Satire
+Genre_110;Satir
 Genre_111;Slow Jam
 Genre_112;Club
 Genre_113;Tango
 Genre_114;Samba
 Genre_115;Folklore
 Genre_116;Ballad
-Genre_117;Power Ballad
-Genre_118;Rhythmic Soul
+Genre_117;Powerballad
+Genre_118;Rytmisk soul
 Genre_119;Freestyle
-Genre_120;Duet
-Genre_121;Punk Rock
-Genre_122;Drum Solo
+Genre_120;Duett
+Genre_121;Punkrock
+Genre_122;Trumsolo
 Genre_123;A capella
 Genre_124;Euro-House
 Genre_125;Dance Hall
@@ -699,14 +745,14 @@ Genre_130;Terror
 Genre_131;Indie
 Genre_132;Britpop
 Genre_133;Afropunk
-Genre_134;Polsk Punk
+Genre_134;Polsk punk
 Genre_135;Beat
-Genre_136;Christian Gangsta Rap
+Genre_136;Kristen gangstarap
 Genre_137;Heavy Metal
 Genre_138;Black Metal
 Genre_139;Crossover
-Genre_140;Contemporary Christian
-Genre_141;Christian Rock
+Genre_140;Samtida kristen musik
+Genre_141;Kristen rock
 Genre_142;Merengue
 Genre_143;Salsa
 Genre_144;Trash Metal
@@ -751,65 +797,68 @@ Genre_182;Nyklassisk
 Genre_183;Ljudbok
 Genre_184;Radioteater
 Genre_185;Neue Deutsche Welle
-Genre_186;Podcast
+Genre_186;Podd
 Genre_187;Indie rock
 Genre_188;G-funk
 Genre_189;Dubstep
 Genre_190;Garagerock
 Genre_191;Psybient
+Geolocation_Permission_Title;Åtkomst till platsdata
+Geolocation_Permission_Summary;Behörigheten Foton och videor krävs för att läsa platsmetadata från mediefiler.
+Geolocation_Permission_Help;Så här aktiverar du läsning av platsmetadata på nästa skärm:\n\n1. Öppna Behörigheter\n2. Välj Foton och videor\n3. Välj Tillåt.
 Go to WebSite;Besök hemsidan
 Gop_OpenClosed;GOP, Öppen/Stängd
 Gop_OpenClosed_Closed;Stängd
 Gop_OpenClosed_FirstFrame;GOP, Öppen/Stängd av första bildrutan
 Gop_OpenClosed_Open;Öppen
-Graph;
-Group;
+Graph;Graf
+Group;Grupp
 Grouping;Gruppering
-GroupPreset;
+GroupPreset;Gruppförval
 h; h
-HDR_Format;
+HDR_Format;HDR-format
 Header file;Skapa en header-fil
 Height;Höjd
-Height_CleanAperture;
+Height_CleanAperture;Höjd, clean aperture
 Height_Original;Ursprunglig höjd
 Help;Hjälp
 HideOthers;Göm övriga
 Hint;Tips
-HomeTheaterAvr;
+HomeTheaterAvr;Hemmabioreceiver (AVR)
 How many audio streams?;Hur många ljudströmmar?
-How many chapters streams?;Hur många kapitelströmmar
-How many text streams?;Hur många textströmmar
-How many video streams?;Hur många videoströmmar
+How many chapters streams?;Hur många kapitelströmmar?
+How many text streams?;Hur många textströmmar?
+How many video streams?;Hur många videoströmmar?
 HTML;HTML
 ID;ID
-IdentClockStart;
-IFrameInterval;
+IdentClockStart;Start för identklocka
+IFrameInterval;Intervall mellan I-bildrutor
 Image stream(s);Bildströmmar
 Image;Bild
-Image_Codec_List;Bildcodecs
+Image_Codec_List;Bildkodekar
 ImageCount;Antal bildströmmar
-ImmersiveStereo;
+ImmersiveStereo;Immersiv stereo
 Info;Info
 Instruments;Instrument
-IntegratedLoudness;
-IntegratedLoudness_Level;
-IntegratedLoudness_Speech;
-InteractivityEnabled;
+IntegratedLoudness;Integrerad ljudstyrka
+IntegratedLoudness_Level;Integrerad ljudstyrka (nivågrindad)
+IntegratedLoudness_Speech;Integrerad ljudstyrka (talgrindad)
+InteractivityEnabled;Interaktivitet aktiverad
 Interlaced_BFF;Bottenfält först
-Interlaced_Interlaced;Sammanflätning
+Interlaced_Interlaced;Sammanflätad
 Interlaced_PPF;Progressiv
 Interlaced_Progressive;Progressiv
 Interlaced_TFF;Toppfält först
 Interlacement;Sammanflätning
 Interleave_Duration;Interfoliera, varaktighet
 Interleave_Preload;Interfoliera, förladdad varaktighet
-Interleave_VideoFrames;Interfoliera, varaktighet
+Interleave_VideoFrames;Interfoliera, varaktighet (bildrutor)
 Interleaved;Interfolierad
 InternetMediaType;Internetmediatyp
 IRCA;IRCA
 ISBN;ISBN
 ISRC;ISRC
-IsStreamable;
+IsStreamable;Kan strömmas
 Keywords;Nyckelord
 Known codecs;Kända kodekar
 Known formats;Kända format
@@ -817,37 +866,37 @@ Known parameters;Kända parametrar
 Label;Etikett
 Language;Språk
 Language_aa;Afar
-Language_ab;Abkhazian
-Language_ae;Avestan
+Language_ab;Abchaziska
+Language_ae;Avestiska
 Language_af;Afrikaans
 Language_ak;Akan
-Language_am;Amharic
-Language_an;Aragonese
-Language_ar;Arabic
-Language_as;Assamese
-Language_av;Avaric
+Language_am;Amhariska
+Language_an;Aragonesiska
+Language_ar;Arabiska
+Language_as;Assamesiska
+Language_av;Avariska
 Language_ay;Aymara
-Language_az;Azerbaijani
-Language_ba;Bashkir
-Language_be;Belarusian
+Language_az;Azerbajdzjanska
+Language_ba;Basjkiriska
+Language_be;Belarusiska
 Language_bg;Bulgariska
 Language_bh;Bihari
 Language_bi;Bislama
 Language_bm;Bambara
 Language_bn;Bengali
-Language_bo;Tibetan
-Language_br;Breton
+Language_bo;Tibetanska
+Language_br;Bretonska
 Language_bs;Bosniska
-Language_ca;Catalan
-Language_ce;Chechen
+Language_ca;Katalanska
+Language_ce;Tjetjenska
 Language_ch;Chamorro
-Language_cmn;
-Language_co;Corsican
+Language_cmn;Mandarin
+Language_co;Korsikanska
 Language_cr;Cree
 Language_cs;Tjeckiska
-Language_cu;Slave
-Language_cv;Chuvash
-Language_cy;Welsh
+Language_cu;Kyrkslaviska
+Language_cv;Tjuvasjiska
+Language_cy;Walesiska
 Language_da;Danska
 Language_de;Tyska
 Language_dv;Divehi
@@ -859,246 +908,246 @@ Language_en-gb;Engelska (GB)
 Language_en-us;Engelska (USA)
 Language_eo;Esperanto
 Language_es;Spanska
-Language_es-419;
+Language_es-419;Spanska (Latinamerika)
 Language_et;Estniska
 Language_eu;Baskiska
 Language_fa;Persiska
-Language_ff;Fulah
+Language_ff;Fulani
 Language_fi;Finska
-Language_fil;
-Language_fj;Fijian
-Language_fo;Faroese
+Language_fil;Filippinska
+Language_fj;Fijianska
+Language_fo;Färöiska
 Language_fr;Franska
-Language_fy;Frisian
-Language_ga;Irländska
-Language_gd;Gaelic
-Language_gl;Galician
-Language_gn;Guarani
+Language_fy;Frisiska
+Language_ga;Iriska
+Language_gd;Skotsk gäliska
+Language_gl;Galiciska
+Language_gn;Guaraní
 Language_gu;Gujarati
 Language_gv;Manx
 Language_ha;Hausa
-Language_he;Hebrew
+Language_he;Hebreiska
 Language_hi;Hindi
-Language_ho;Hiri Motu
+Language_ho;Hirimotu
 Language_hr;Kroatiska
-Language_ht;Haitian
+Language_ht;Haitiska
 Language_hu;Ungerska
-Language_hy;Armenian
-Language_hy-az;
+Language_hy;Armeniska
+Language_hy-az;Armeniska (Azerbajdzjan)
 Language_hz;Herero
-Language_ia;Behjälplig språkassociation
+Language_ia;Interlingua
 Language_id;Indonesiska
 Language_ie;Interlingue
 Language_ig;Igbo
-Language_ii;Sichuan Yi
-Language_ik;Inupiaq
+Language_ii;Sichuan-yi
+Language_ik;Inupiak
 Language_Info;Språkinformation
 Language_io;Ido
 Language_is;Isländska
 Language_it;Italienska
 Language_iu;Inuktitut
 Language_ja;Japanska
-Language_jv;Javanese
-Language_ka;Georgian
-Language_kg;Kongo
+Language_jv;Javanesiska
+Language_ka;Georgiska
+Language_kg;Kikongo
 Language_ki;Kikuyu
 Language_kj;Kuanyama
-Language_kk;Kazakh
-Language_kl;Kalaallisut
+Language_kk;Kazakiska
+Language_kl;Grönländska
 Language_km;Khmer
 Language_kn;Kannada
 Language_ko;Koreanska
 Language_kr;Kanuri
-Language_ks;Kashmiri
-Language_ku;Kurdish
+Language_ks;Kashmiriska
+Language_ku;Kurdiska
 Language_kv;Komi
-Language_kw;Cornish
-Language_ky;Kirghiz
-Language_la;Latinska
-Language_lb;Luxembourgish
-Language_lg;Ganda
-Language_li;Limburgish
+Language_kw;Korniska
+Language_ky;Kirgiziska
+Language_la;Latin
+Language_lb;Luxemburgiska
+Language_lg;Luganda
+Language_li;Limburgiska
 Language_ln;Lingala
-Language_lo;Lao
-Language_lt;Lithuanian
+Language_lo;Laotiska
+Language_lt;Litauiska
 Language_lu;Luba-Katanga
-Language_lv;Latvian
-Language_mg;Malagasy
-Language_mh;Marshallese
+Language_lv;Lettiska
+Language_mg;Malagassiska
+Language_mh;Marshalliska
 Language_mi;Maori
-Language_mis;
-Language_mk;Macedonian
+Language_mis;Okodade språk
+Language_mk;Makedonska
 Language_ml;Malayalam
-Language_mn;Mongolian
-Language_mn-cn;
-Language_mo;Moldavian
+Language_mn;Mongoliska
+Language_mn-cn;Mongoliska (Kina)
+Language_mo;Moldaviska
 Language_More;Språk, mer info
 Language_mr;Marathi
-Language_ms;Malay
-Language_ms-bn;
-Language_mt;Maltese
+Language_ms;Malajiska
+Language_ms-bn;Malajiska (Brunei)
+Language_mt;Maltesiska
 Language_mul;Multipla språk
-Language_my;Burmese
-Language_na;Nauru
-Language_nb;Norska Bokmal
-Language_nd;Ndebele
-Language_ne;Nepali
+Language_my;Burmesiska
+Language_na;Nauruanska
+Language_nb;Norskt bokmål
+Language_nd;Nordndebele
+Language_ne;Nepalesiska
 Language_ng;Ndonga
 Language_nl;Nederländska
-Language_nl-be;
-Language_nn;Norska Bokmal
+Language_nl-be;Flamländska
+Language_nn;Nynorska
 Language_no;Norska
-Language_nr;Ndebele
-Language_nv;Navaho
+Language_nr;Sydndebele
+Language_nv;Navajo
 Language_ny;Nyanja
-Language_oc;Occitan
-Language_oj;Ojibwa
+Language_oc;Occitanska
+Language_oj;Odjibwa
 Language_om;Oromo
 Language_or;Oriya
-Language_os;Ossetic
-Language_pa;Panjabi
+Language_os;Ossetiska
+Language_pa;Punjabi
 Language_pi;Pali
 Language_pl;Polska
-Language_ps;Pushto
+Language_ps;Pashto
 Language_pt;Portugisiska
 Language_pt-br;Portugisiska (Brasilien)
 Language_qu;Quechua
-Language_rm;Raeto-Romance
+Language_rm;Rätoromanska
 Language_rn;Rundi
-Language_ro;Romäniska
+Language_ro;Rumänska
 Language_ru;Ryska
 Language_rw;Kinyarwanda
 Language_sa;Sanskrit
-Language_sc;Sardinian
+Language_sc;Sardinska
 Language_sd;Sindhi
-Language_se;Northern Sami
+Language_se;Nordsamiska
 Language_sg;Sango
-Language_si;Sinhala
-Language_sk;Slovak
+Language_si;Singalesiska
+Language_sk;Slovakiska
 Language_sl;Slovenska
-Language_sm;Samoan
-Language_smi;
+Language_sm;Samoanska
+Language_smi;Samiska
 Language_sn;Shona
-Language_so;Somali
+Language_so;Somaliska
 Language_sq;Albanska
 Language_sr;Serbiska
 Language_ss;Swati
-Language_st;Sotho
-Language_su;Sundanese
+Language_st;Sydsotho
+Language_su;Sundanesiska
 Language_sv;Svenska
 Language_sw;Swahili
 Language_ta;Tamil
 Language_te;Telugu
-Language_tg;Tajik
-Language_th;Thai
-Language_ti;Tigrinya
-Language_tk;Turkmen
+Language_tg;Tadzjikiska
+Language_th;Thailändska
+Language_ti;Tigrinja
+Language_tk;Turkmeniska
 Language_tl;Tagalog
 Language_tn;Tswana
-Language_to;Tonga
+Language_to;Tonganska
 Language_tr;Turkiska
 Language_ts;Tsonga
-Language_tt;Tatar
+Language_tt;Tatariska
 Language_tw;Twi
-Language_ty;Tahitian
-Language_ug;Uighur
+Language_ty;Tahitiska
+Language_ug;Uiguriska
 Language_uk;Ukrainska
-Language_und;
+Language_und;Obestämt
 Language_ur;Urdu
-Language_uz;Uzbek
+Language_uz;Uzbekiska
 Language_ve;Venda
 Language_vi;Vietnamesiska
-Language_vo;Volapuk
-Language_wa;Walloon
+Language_vo;Volapük
+Language_wa;Vallonska
 Language_wo;Wolof
 Language_xh;Xhosa
-Language_yi;Yiddish
+Language_yi;Jiddisch
 Language_yo;Yoruba
-Language_yue;
+Language_yue;Kantonesiska
 Language_za;Zhuang
 Language_zh;Kinesiska
-Language_zh-cmn;
-Language_zh-CN;
+Language_zh-cmn;Mandarin
+Language_zh-CN;Kinesiska (Kina)
 Language_zh-cn;Kinesiska (Kina)
-Language_zh-Hans;
-Language_zh-Hant;
-Language_zh-TW;
+Language_zh-Hans;Kinesiska (förenklad)
+Language_zh-Hant;Kinesiska (traditionell)
+Language_zh-TW;Kinesiska (Taiwan)
 Language_zh-tw;Kinesiska (Taiwan)
-Language_zh-yue;
+Language_zh-yue;Kantonesiska
 Language_zu;Zulu
-Language_zxx;
-LanguageChanges;
-Languages;
+Language_zxx;Inget språkligt innehåll eller inte tillämpligt
+LanguageChanges;Ändringarna börjar gälla när programmet har startats om
+Languages;Språk
 LawRating;Åldersgräns
 LCCN;LCCN
-LegacyStreamDisplay;
-LfeAttenuationKnown;
-LfeMixGain;
-lfeon;
+LegacyStreamDisplay;Visa information om bakåtkompatibilitet för HD/HE-ljudströmmar och 3D/HDR-videoströmmar
+LfeAttenuationKnown;LFE-dämpning känd
+LfeMixGain;LFE-mixförstärkning
+lfeon;LFE på
 Library;Muxningsbibliotek
-Lifetime_Subscribe_Button;
+Lifetime_Subscribe_Button;Livstidsprenumeration för %PRICE%
 Lightness;Ljus
-Lines_Count;
-Lines_MaxCountPerEvent;
-LineUpStart;
-LinkedTo_Bed_Pos;
-LinkedTo_ChannelFormat_Pos;
-LinkedTo_ComplementaryObject_Pos;
-LinkedTo_Content_Pos;
-LinkedTo_Group_Pos;
-LinkedTo_Object_Pos;
-LinkedTo_PackFormat_Pos;
-LinkedTo_SignalGroup_Pos;
-LinkedTo_StreamFormat_Pos;
-LinkedTo_Substream_Pos;
-LinkedTo_TrackFormat_Pos;
-LinkedTo_TrackUID_Pos;
+Lines_Count;Antal rader
+Lines_MaxCountPerEvent;Max. antal rader per händelse
+LineUpStart;Start för line-up
+LinkedTo_Bed_Pos;Bed nr
+LinkedTo_ChannelFormat_Pos;Kanalformat nr
+LinkedTo_ComplementaryObject_Pos;Kompletterande objekt nr
+LinkedTo_Content_Pos;Innehåll nr
+LinkedTo_Group_Pos;Grupp nr
+LinkedTo_Object_Pos;Objekt nr
+LinkedTo_PackFormat_Pos;Paketformat nr
+LinkedTo_SignalGroup_Pos;Signalgrupp nr
+LinkedTo_StreamFormat_Pos;Strömformat nr
+LinkedTo_Substream_Pos;Delström nr
+LinkedTo_TrackFormat_Pos;Spårformat nr
+LinkedTo_TrackUID_Pos;Spår-UID nr
 List;Lista
-LongTermLoudness;
-LoRoCenterMixGain;
-LoRoSurroundMixGain;
-Loudness_Anchor;
-Loudness_Anchor_Album;
-Loudness_Count;
-Loudness_Count_Album;
-Loudness_MaximumMomentary;
-Loudness_MaximumMomentary_Album;
-Loudness_MaximumOfRange;
-Loudness_MaximumOfRange_Album;
-Loudness_MaximumShortTerm;
-Loudness_MaximumShortTerm_Album;
-Loudness_ProductionMixingLevel;
-Loudness_ProductionMixingLevel_Album;
-Loudness_Program;
-Loudness_Program_Album;
-Loudness_Range;
-Loudness_Range_Album;
-Loudness_RoomType;
-Loudness_RoomType_Album;
-LtRtCenterMixGain;
-LtRtSurroundMixGain;
-Lyricist;Texter från
+LongTermLoudness;Långtidsljudstyrka
+LoRoCenterMixGain;LoRo-mixförstärkning, center
+LoRoSurroundMixGain;LoRo-mixförstärkning, surround
+Loudness_Anchor;Ankarljudstyrka
+Loudness_Anchor_Album;Ankarljudstyrka (album)
+Loudness_Count;Antal ljudstyrkeuppgifter
+Loudness_Count_Album;Antal ljudstyrkeuppgifter (album)
+Loudness_MaximumMomentary;Max. momentan ljudstyrka
+Loudness_MaximumMomentary_Album;Max. momentan ljudstyrka (album)
+Loudness_MaximumOfRange;Omfångets maximum
+Loudness_MaximumOfRange_Album;Omfångets maximum (album)
+Loudness_MaximumShortTerm;Max. korttidsljudstyrka
+Loudness_MaximumShortTerm_Album;Max. korttidsljudstyrka (album)
+Loudness_ProductionMixingLevel;Mixnivå vid produktion
+Loudness_ProductionMixingLevel_Album;Mixnivå vid produktion (album)
+Loudness_Program;Programljudstyrka
+Loudness_Program_Album;Programljudstyrka (album)
+Loudness_Range;Ljudstyrkeomfång
+Loudness_Range_Album;Ljudstyrkeomfång (album)
+Loudness_RoomType;Typ av produktionsrum
+Loudness_RoomType_Album;Typ av produktionsrum (album)
+LtRtCenterMixGain;LtRt-mixförstärkning, center
+LtRtSurroundMixGain;LtRt-mixförstärkning, surround
+Lyricist;Textförfattare
 Lyrics;Texter
-MacCreatedBy;
+MacCreatedBy;Grafiskt gränssnitt skapat av Max Pozdeev
 Mastered_Date;Master-datum
 MasteredBy;Mastrad av
-MasteringDisplay_ColorPrimaries;
-MasteringDisplay_Luminance;
+MasteringDisplay_ColorPrimaries;Mastringsskärmens primärfärger
+MasteringDisplay_Luminance;Mastringsskärmens luminans
 Matrix_Channel(s);Matriskodning
 Matrix_ChannelPositions;Matriskodning, kanalpositioner
 matrix_coefficients;Matriskoefficienter
-matrix_coefficients_Source;
+matrix_coefficients_Source;Matriskoefficienter (källa)
 Matrix_Format;Matriskodning, format
-MaxCLL;
-MaxFALL;
-MaxGain;
-MaximumMomentaryLoudness;
-MaxTruePeak;
+MaxCLL;Maximal ljusnivå för innehållet
+MaxFALL;Maximal genomsnittlig ljusnivå per bildruta
+MaxGain;Max. förstärkning
+MaximumMomentaryLoudness;Max. momentan ljudstyrka
+MaxTruePeak;Max. true peak
 MD5;
-MD5_Unencoded;
+MD5_Unencoded;MD5 för det okodade innehållet
 MediaInfo_About;MediaInfo tillhandahåller enkel tillgång till teknisk information, och tagginformation, om video- och ljudfiler.\r\nFörutom Mac App Stores grafiska användargränsnitt, är mjukvaran öppen källkod. Det innebär att den är kostnadsfri för slutanvändaren och att andra utvecklare tillåts studera, förbättra och återdistribuera programmet (BSD-licens).
-MediaInfo_About_About;
-MediaInfo_WebSite;
+MediaInfo_About_About;MediaInfo v%MI_VERSION% med MediaInfoLib v%MIL_VERSION%
+MediaInfo_WebSite;MediaInfos webbplats
 Menu stream(s);Menyströmmar
 Menu;Meny
 Menu_Codec_List;Menykodekar
@@ -1106,19 +1155,19 @@ Menu_Hint;Fler möjligheter
 Menu_No;Ingen meny
 MenuCount;Antal menyströmmar
 MenuID;Meny-ID
-Metadata_Format;
-Metadata_Format_Type;
-Metadata_MuxingMode;
+Metadata_Format;Metadataformat
+Metadata_Format_Type;Typ av metadataram
+Metadata_MuxingMode;Metadata, muxningsläge
 Minimize;Minimera
-MixType;
+MixType;Mixtyp
 mn; min
-Mood;Läge
+Mood;Stämning
 More;Mer
 Movie;Filmnamn
 ms; ms
 MSDI;MSDI
-MultipleStream;
-MultiView_Count;
+MultipleStream;Flera strömmar
+MultiView_Count;Antal vyer
 MusicBy;Musik av
 MuxingMode;Muxningsläge
 MuxingMode_MoreInfo;Muxningsläge, mer info
@@ -1133,44 +1182,44 @@ NewVersion_Question_Content;En ny version (v%Version%) finns tillgänglig. Vill 
 NewVersion_Question_Title;En ny version har släppts!
 No;Nej
 Not yet;Inte än
-NumberOfChannelFormats;
-NumberOfContents;
-NumberOfDynamicObjects;
-NumberOfElementaryStreams;
-NumberOfObjects;
-NumberOfPackFormats;
-NumberOfPresentations;
-NumberOfProgrammes;
-NumberOfStreamFormats;
-NumberOfSubstreams;
-NumberOfTrackFormats;
-NumberOfTrackUIDs;
+NumberOfChannelFormats;Antal kanalformat
+NumberOfContents;Antal innehåll
+NumberOfDynamicObjects;Antal dynamiska objekt
+NumberOfElementaryStreams;Antal elementärströmmar
+NumberOfObjects;Antal objekt
+NumberOfPackFormats;Antal paketformat
+NumberOfPresentations;Antal presentationer
+NumberOfProgrammes;Antal program
+NumberOfStreamFormats;Antal strömformat
+NumberOfSubstreams;Antal delströmmar
+NumberOfTrackFormats;Antal spårformat
+NumberOfTrackUIDs;Antal spår-UID
 NumColors;Antal färger
-Object;
-ObjectCount;
+Object;Objekt
+ObjectCount;Antal objekt
 OK;OK
 One output file per input file;En utdatafil per indatafil
-OnlyDiffer;
-OnlyIdentical;
+OnlyDiffer;Endast fält med skillnader
+OnlyIdentical;Endast identiska fält
 Open;Öppna
 OpenCaptionsLanguage;Öppet textspråk
-OpenCaptionsPresent;Aktuella öppna texter
+OpenCaptionsPresent;Öppna texter finns
 OpenCaptionsType;Öppen texttyp
-OpenFile;
-OpenFileError;
-OpenRecent;
+OpenFile;Öppnar fil(er) %INDEX% av %COUNT% ...
+OpenFileError;Kan inte öppna %FILE%
+OpenRecent;Öppna senaste
 Options;Alternativ
 Options_Hint;Inställningar
 Original;Original
-OriginalNetworkName;Ursprungligt nätverksnam
+OriginalNetworkName;Ursprungligt nätverksnamn
 OriginalSourceForm;Ursprunglig källform
 OriginalSourceMedium;Ursprungligt källmedium
-OriginalSourceMedium_ID;
+OriginalSourceMedium_ID;ID i ursprungligt källmedium
 Originator;Upphovsman
 Other;Annat
 OtherIdentifier;Annan identifierare
 OtherIdentifierType;Annan identifieringstyp
-OtherViews;
+OtherViews;Andra vyer
 Output format;Utdataformat
 Output;Utdata
 OverallBitRate;Sammanlagt dataflöde
@@ -1178,89 +1227,97 @@ OverallBitRate_Maximum;Max. sammanlagt dataflöde
 OverallBitRate_Minimum;Min. sammanlagt dataflöde
 OverallBitRate_Mode;Sammanlagt dataflödesläge
 OverallBitRate_Nominal;Nominellt sammanlagt dataflöde
-OverallBitRate_Precision_Max;
-OverallBitRate_Precision_Min;
-PackageName;
-PackFormat;
+OverallBitRate_Precision_Max;Max. precision för sammanlagt dataflöde
+OverallBitRate_Precision_Min;Min. precision för sammanlagt dataflöde
+PackageName;Paketnamn
+PackFormat;Paketformat
 Part;Del
 Part_Count;Totalt antal
-PartialParsing;
+PartialParsing;Partiell analys
 PartNumber;Delnummer
 PartTotal;Antal delar
 Performer;Artist
 Period;Period
-Phase90FilterInfo;
-Phase90FilterInfo2ch;
+Phase90FilterInfo;Fas 90-filterinfo
+Phase90FilterInfo2ch;Fas 90-filterinfo, 2 kanaler
 Phone;Telefon
 PictureRatio;Bildförhållande
 PixelAspectRatio;Pixelförhållande
-PixelAspectRatio_CleanAperture;
+PixelAspectRatio_CleanAperture;Pixelförhållande, clean aperture
 PixelAspectRatio_Original;Ursprungligt pixelförhållande
 PlayCounter;Spelräknare
 Played_Count;Spelad
 Played_First_Date;Spelades först
 Played_Last_Date;Spelades senast
 PlayTime;Speltid
-PodcastCategory;
-PortableHeadphones;
-PortableSpeakers;
+PodcastCategory;Poddkategori
+PortableHeadphones;Bärbara hörlurar
+PortableSpeakers;Bärbara högtalare
 Position;Position
-Position_Cartesian;
-Position_Polar;
+Position_Cartesian;Position (kartesisk)
+Position_Polar;Position (polär)
 Position_Total;Totalt
 Preferences;Inställningar
-PreferredDownmix;
-Premium;
-Premium_Feature;
-Premium_Summary;
-PreselectionLabel;
-Presentation;
-PresentationConfig;
-PresentationConfig_ContentClassifier;
-PresentationID;
-PresentationLevel;
-PreviousDownmixType5ch;
-PreviousMixType2ch;
+PreferredDownmix;Föredragen nedmixning
+Premium;Premium
+Premium_Feature;Premiumfunktion i MediaInfo
+Premium_Summary;Funktioner för premiumprenumeranter
+PreselectionLabel;Förvalsetikett
+Presentation;Presentation
+PresentationConfig;Presentationskonfiguration
+PresentationConfig_ContentClassifier;Presentationskonfiguration från innehållsklassificerare
+PresentationID;Presentations-ID
+PresentationLevel;Presentationsnivå
+PreviousDownmixType5ch;Tidigare nedmixningstyp, 5 kanaler
+PreviousMixType2ch;Tidigare mixtyp, 2 kanaler
 PrimaryAudioLanguage;Primärt ljudspråk
 Producer;Producent
 ProductionDesigner;Produktionsdesigner
 ProductionNumber;Produktionsnummer
 ProductionStudio;Produktionsstudio
 ProductPlacement;Produktplacering
-Program name;
-Programme;
+Program name;Programnamn
+Programme;Program
 ProgrammeHasText;Programmet har text
 ProgrammeTextLanguage;Textspråk
 ProgrammeTitle;Programtitel
 Publisher;Utgivare
 Purchased_Date;Inköpsdatum
-PurchaseInformation;
+PurchaseInformation;Information om köpet i appen
 Quote character;Citationstecken
 RadioStation;Radiokanal
 Rating;Betyg
-RealtimeLoudnessCorrected;
+RealtimeLoudnessCorrected;Ljudstyrka korrigerad i realtid
 Recorded_Date;Inspelningsdatum
 Recorded_Location;Inspelningsort
-Reel;
+Reel;Rulle
 Released_Date;Publiceringsdatum
 RemixedBy;Remix av
-RenderMode;
-Renew;
-ReplayGain_Gain;Replay gain
-ReplayGain_Peak;Replay gain peak
-Report;
-ReportBy;
+RenderMode;Renderingsläge
+Renew;Förnya
+ReplayGain_Gain;Uppspelningsförstärkning
+ReplayGain_Peak;Förstärkningstopp
+Report;Rapport
+ReportBy;Rapporterad av
+ReportFontSize;Teckenstorlek för rapporterna:
+ReportFontSize_ExtraLarge;Extra stor
+ReportFontSize_ExtraSmall;Extra liten
+ReportFontSize_Large;Stor
+ReportFontSize_Normal;Normal
+ReportFontSize_Small;Liten
+ReportFontSize_VeryLarge;Mycket stor
+ReportFont_VerySmall;Mycket liten
 Resolution;Upplösning
-RestoreLifetimeSubscription;
-Retry;
+RestoreLifetimeSubscription;Återställ livstidsprenumeration
+Retry;Försök igen
 s; sek
-Sampled_Height;
-Sampled_Width;
-SamplePeakLevel;
-SamplePeakLevel_Album;
-SamplesPerFrame;
+Sampled_Height;Samplad höjd
+Sampled_Width;Samplad bredd
+SamplePeakLevel;Sampeltoppnivå
+SamplePeakLevel_Album;Sampeltoppnivå (album)
+SamplesPerFrame;Samplingar per bildruta
 SamplingCount;Antal samplingar
-SamplingCount_Source;
+SamplingCount_Source;Källans antal samplingar
 SamplingRate;Samplingsfrekvens
 Save;Spara
 ScanOrder;Skannordning
@@ -1270,21 +1327,21 @@ ScanOrder_StoredDisplayedInverted;Skannordning, inverterad lagrings-/visningsord
 ScanOrder_StoreMethod;Skanningsordning, lagringsmetod
 ScanType;Skanningstyp
 ScanType_Original;Ursprunglig skanningstyp
-ScanType_StoreMethod;Skanningsordning, lagringsmetod
-ScreenplayBy;Framträdande av
-ScreenToCenter;
-ScreenToFront;
+ScanType_StoreMethod;Skanningstyp, lagringsmetod
+ScreenplayBy;Manus av
+ScreenToCenter;Skärm till center
+ScreenToFront;Skärm till främre
 Season;Säsong
 SecondaryAudioLanguage;Sekundärt ljudspråk
 see below;Se nedan
-Select your directory;
+Select your directory;Välj mapp
 SelectAll;Markera allt
 Send HeaderFile;Skicka header-filen här: http://sourceforge.net/projects/mediainfo/ (Tickets>Bugs)
 Separator_Columns;Kolumnseparator
 Separator_Lines;Linjeseparator
 SeriesTitle;Seriestitel
 ServiceChannel;Kanalnummer
-ServiceKind;
+ServiceKind;Typ av tjänst
 ServiceName;Tjänstnamn
 ServiceProvider;Tjänstleverantör
 Services;Tjänster
@@ -1296,31 +1353,31 @@ Sharpness;Skärpa
 Sheet (Complete);Lista (Komplett)
 Sheet;Lista
 Shell extension, folder;Även för mappar
-Shell extension, separate instance;
-Shell extension;Kontextmeny (Högerklicka i på en fil i Utforskaren, så visas ett MediaInfo-alternativ)
+Shell extension, separate instance;Öppna varje objekt i en separat instans
+Shell extension;Kontextmeny (Högerklicka på en fil i Utforskaren, så visas ett MediaInfo-alternativ)
 Shell InfoTip;Knappbeskrivning (Hovra över en fil i Utforskaren, så visas information)
 ShimName;Shim-namn
 ShimVersion;Shim-version
 Show menu;Visa meny
 Show toolbar;Visa verktygsfält
-Show;
+Show;Visa:
 ShowAll;Visa alla
-ShowMore;
-SignalGroup;
-SigningPresent;Signaturer
-SignLanguage;Signaturspråk
-Sort;Sorterad av
-SoundCategory;
+ShowMore;Visa mer i utdata, inklusive olika format för tid eller varaktighet
+SignalGroup;Signalgrupp
+SigningPresent;Teckenspråkstolkning finns
+SignLanguage;Teckenspråk
+Sort;Sorterad efter
+SoundCategory;Ljudkategori
 SoundEngineer;Ljudingenjör
 Source;Källa
 Source_Duration;Källans varaktighet
-Source_FrameCount;Källans bildfrekvens
-Source_SamplingCount;Källans samplingsfrekvens
+Source_FrameCount;Källans antal bildrutor
+Source_SamplingCount;Källans antal samplingar
 Source_StreamSize;Källans strömstorlek
 Source_StreamSize_Encoded;Källans kodade strömstorlek
-SpokenSubtitles;
+SpokenSubtitles;Uppläst undertext
 Standard;Standard
-Stored_Height;
+Stored_Height;Lagrad höjd
 StoreMethod_InterleavedFields;Interfolierade fält
 StoreMethod_SeparatedFields;Separerade fält
 StoreMethod_SeparatedFields_1;Separerade fält (1 fält per block)
@@ -1328,183 +1385,183 @@ StoreMethod_SeparatedFields_2;Separerade fält (2 fält per block)
 Stream;Ström
 Stream_MoreInfo;Mer information om strömmen
 StreamCount;Antal strömmar av den här typen
-StreamFormat;
+StreamFormat;Strömformat
 StreamID;Ström-ID
-streamIdentifier;
+streamIdentifier;Strömidentifierare
 StreamKind;Strömtyp
 StreamKindID;Strömidentifierare
 StreamKindPos;Strömidentifierare
-StreamOrder;
-Streams;
+StreamOrder;Strömordning
+Streams;Strömmar
 StreamSize;Strömstorlek
-StreamSize_Demuxed;
+StreamSize_Demuxed;Strömstorlek efter demuxning
 StreamSize_Encoded;Kodad strömstorlek
 StreamSize_Proportion;Strömproportioner
 Subject;Ämne
-Subscribe;
-Subscribe_Button;
-Subscribe_Failed;
-Subscribe_Manage;
-Subscribe_Premium;
-Subscribe_Renew;
-Subscribe_Renew_Price;
-Subscribe_Unaviable;
-Subscribe_Waiting;
-Subscription_Active;
-Subscription_Android;
-Subscription_Ended;
-Subscription_Expired;
-Subscription_Lifetime;
-Subscription_Thanks;
-Substream;
+Subscribe;Prenumerera
+Subscribe_Button;Prenumerera (%PRICE% för ett år)
+Subscribe_Failed;Köpet avbröts eller misslyckades
+Subscribe_Manage;Hantera prenumeration
+Subscribe_Premium;Prenumerera på premiumfunktioner
+Subscribe_Renew;Förnya prenumerationen?
+Subscribe_Renew_Price;Förnya prenumerationen (%PRICE% för ett år)
+Subscribe_Unaviable;Det gick inte att hämta prenumerationsuppgifterna.
+Subscribe_Waiting;Köpet väntar på godkännande från förälder
+Subscription_Active;Prenumerationen gäller till %DATE%
+Subscription_Android;Gratis provperiod på 3 dagar.
+Subscription_Ended;Din prenumeration har just upphört.
+Subscription_Expired;Prenumerationen upphörde %DATE%
+Subscription_Lifetime;Livstidsprenumeration hittades
+Subscription_Thanks;Prenumeration hittades. Tack för ditt stöd!
+Substream;Delström
 SubTrack;Underspår
-SubtstreamIdChannel;
+SubtstreamIdChannel;Delströmmens start-ID och kanalindex
 Summary;Sammanfattning
 Supported formats;Format som stöds
 Supported?;Stöd?
-SupportUs;
-SupportUs2;
-surmixlev;
-SurroundAttenuationKnown;
-SwitchGroup;
+SupportUs;Stöd oss. Få det mörka temat och fler kommande funktioner.
+SupportUs2;Stöd oss genom att prenumerera och få exklusiva funktioner.
+surmixlev;Mixnivå för surround (surmixlev)
+SurroundAttenuationKnown;Surround-dämpning känd
+SwitchGroup;Växlingsgrupp
 Synopsis;Sammandrag
 SystemId;Id
 Tagged_Application;Taggningsprogram
 Tagged_Date;Taggingsdatum
-TargetDeviceConfig;
+TargetDeviceConfig;Målenhetskonfiguration
 Technician;Tekniker
 TermsOfUse;Användarvillkor
 TertiaryAudioLanguage;Tertiärt ljudspråk
-TestContinuousFileNames;
+TestContinuousFileNames;Upptäck sammanhängande filnamn
 Text - Custom;Text - Anpassad
 Text (HTML);Text (HTML)
-Text stream(s);Text strömm(ar)
-Text streams;Text strömmar
+Text stream(s);Textströmmar
+Text streams;Textströmmar
 Text;Text
 Text_Codec_List;Textkodekar
-Text_Format_List;
-Text_Format_WithHint_List;
-Text_Language_List;
+Text_Format_List;Textformat
+Text_Format_WithHint_List;Textformat (med förklaring)
+Text_Language_List;Textspråk
 Text_No;Ingen text
 Text1;Första textströmmen
 Text2;Andra textströmmen
-Text3;Trejde textströmmen
+Text3;Tredje textströmmen
 TextCount;Antal textströmmar
 TextlessElementsExist;Textlösa element förekommer
 ThanksTo;Tack till
 Thousands separator;Tusentalseparator
 TimeCode;Tidskod
 TimeCode_FirstFrame;Tidskod för första bildrutan
-TimeCode_LastFrame;
-TimeCode_MaxFrameNumber;
-TimeCode_MaxFrameNumber_Theory;
+TimeCode_LastFrame;Tidskod för sista bildrutan
+TimeCode_MaxFrameNumber;Högsta bildrutenummer i tidskoder
+TimeCode_MaxFrameNumber_Theory;Teoretiskt högsta bildrutenummer i tidskoder
 TimeCode_Settings;Tidskodinställningar
 TimeCode_Source;Tidskodskälla
 TimeCode_Stripped;Tidskod, förinspelad
 TimeStamp;Tidsstämpel
 TimeZone;Tidszon
-Title;Ttitel
-Title_More;Title, mer info
-Top4ToTop2;
-TopBackToFront;
-TopBackToSide;
-TopFrontToBack;
-TopFrontToFront;
-TopFrontToSide;
+Title;Titel
+Title_More;Titel, mer info
+Top4ToTop2;Fyra övre till två övre
+TopBackToFront;Övre bakre till främre
+TopBackToSide;Övre bakre till sida
+TopFrontToBack;Övre främre till bakre
+TopFrontToFront;Övre främre till främre
+TopFrontToSide;Övre främre till sida
 Total;Totalt
 TotalNumberOfParts;Totalt antal delar
-TotalProgrammeDuration;Totalt programvaraktighet
-TraceLevel0;
-TraceLevel5;
-TraceLevel9;
-TraceLevel10;
+TotalProgrammeDuration;Total programvaraktighet
+TraceLevel0;Spårningsnivå - 0
+TraceLevel5;Spårningsnivå - 5
+TraceLevel9;Spårningsnivå - 9
+TraceLevel10;Spårningsnivå - 10
 Track;Spårnamn
 Track_Count;Antal spår
-TrackFormat;
-TrackIndex;
-TrackUID;
+TrackFormat;Spårformat
+TrackIndex;Spårindex
+TrackUID;Spår-UID
 transfer_characteristics;Överföringsegenskaper
-transfer_characteristics_Source;
-Translate_Reports;
+transfer_characteristics_Source;Överföringsegenskaper (källa)
+Translate_Reports;Översätt rapporter
 Translator;Översättare
-Transport;
+Transport;Transport
 Tree & Text;Träd & Text
 Tree;Träd
-Trim_Center;
-Trim_Height;
-Trim_Surround;
-TrimMode;
-TrimMode0i;
-TrimMode1i;
-TrimMode2i;
-TrimMode3i;
-TrimMode4i;
-TrimMode5i;
-TrimMode6i;
-TrimMode7i;
-TrimMode8i;
-TruePeakLevel;
-TruePeakLevel_Album;
+Trim_Center;Trim, center
+Trim_Height;Trim, höjd
+Trim_Surround;Trim, surround
+TrimMode;Trimläge
+TrimMode0i;Trimläge för 2.0
+TrimMode1i;Trimläge för 5.1
+TrimMode2i;Trimläge för 7.1
+TrimMode3i;Trimläge för 2.1.2
+TrimMode4i;Trimläge för 5.1.2
+TrimMode5i;Trimläge för 7.1.2
+TrimMode6i;Trimläge för 2.1.4
+TrimMode7i;Trimläge för 5.1.4
+TrimMode8i;Trimläge för 7.1.4
+TruePeakLevel;True peak-nivå
+TruePeakLevel_Album;True peak-nivå (album)
 Type;Typ
-Type_Composer;
-Type_Conductor;
-Type_Cover;
-Type_Cover_Back;
-Type_Cover_Media;
-Type_DuringPerformance;
-Type_DuringRecording;
-Type_FileIcon;
-Type_FileIcon_32x32;
-Type_Illustration;
-Type_LeafletPage;
-Type_Lyricist;
-Type_Performer;
-Type_Performer_Lead;
-Type_PerformerLogo;
-Type_Picture;
-Type_PublisherLogo;
-Type_RecordingLocation;
-Type_ScreenCapture;
-Type_Thumbnail;
-TypeDefinition;
+Type_Composer;Kompositör
+Type_Conductor;Dirigent
+Type_Cover;Omslag
+Type_Cover_Back;Omslag (baksida)
+Type_Cover_Media;Omslag (media)
+Type_DuringPerformance;Under framträdande
+Type_DuringRecording;Under inspelning
+Type_FileIcon;Filikon
+Type_FileIcon_32x32;Filikon (32x32)
+Type_Illustration;Illustration
+Type_LeafletPage;Häftessida
+Type_Lyricist;Textförfattare
+Type_Performer;Artist
+Type_Performer_Lead;Artist (huvud)
+Type_PerformerLogo;Artistlogotyp
+Type_Picture;Bild
+Type_PublisherLogo;Utgivarlogotyp
+Type_RecordingLocation;Inspelningsort
+Type_ScreenCapture;Skärmbild
+Type_Thumbnail;Miniatyrbild
+TypeDefinition;Typdefinition
 UniqueID;Unikt ID
-UniversalAdID;
-UniversalAdID_Registry;
-UniversalAdID_Value;
+UniversalAdID;Universal Ad ID
+UniversalAdID_Registry;Universal Ad ID-register
+UniversalAdID_Value;Universal Ad ID-värde
 Unknown;Okänd
 Url;URL
-Value;
+Value;Värde
 Video stream(s);Videoströmm(ar)
 Video;Video
 Video_Codec_List;Videokodekar
 Video_Delay;Fördröjning relativt video
-Video_Format_List;
-Video_Format_WithHint_List;
-Video_Language_List;
+Video_Format_List;Videoformat
+Video_Format_WithHint_List;Videoformat (med förklaring)
+Video_Language_List;Videospråk
 Video_No;Ingen video
 Video0_Delay;Video0-fördröjning
 Video1;Första videoströmmen
-Video2;
-Video3;
+Video2;Andra videoströmmen
+Video3;Tredje videoströmmen
 VideoComments;Videokommentarer
 VideoCount;Antal videoströmmar
 View;Visa
 View_Hint;Ändra hur informationen skall visas
-Views;
+Views;Vyer
 Warning : more streams in the files;Varning! Det finns fler strömmar i filerna!
 Web;Webb
-WebSite;
+WebSite;Webbplats
 WebSite_Audio;Gå till hemsidan för denna ljudkodek
 WebSite_Audio_More;Gå till webbsidan (%Url%) för att hitta denna ljudkodek
 WebSite_General;Gå till webbsidan för en spelare till denna fil
-WebSite_General_More;Gå till denna sida (%Url%) för att hitta passande spelare
+WebSite_General_More;Gå till webbsidan (%Url%) för att hitta en passande spelare
 WebSite_Text;Gå till webbsidan för denna textkodek
 WebSite_Text_More;Gå till denna sida (%Url%) för att hitta denna textkodek
 WebSite_Url;http://MediaArea.net/MediaInfo
-WebSite_Video;Gå till webbsidan för denna videokodec
+WebSite_Video;Gå till webbsidan för denna videokodek
 WebSite_Video_More;Gå till webbsidan (%Url%) för att hitta denna videokodek
 Width;Bredd
-Width_CleanAperture;
+Width_CleanAperture;Bredd, clean aperture
 Width_Original;Ursprunglig bredd
 Window;Fönster
 WriteMe;Kontakta utvecklaren
@@ -1514,7 +1571,7 @@ Written_Location;Ort
 WrittenBy;Skrivet av
 Yes;Ja
 Your system;Ditt system
-Your translation;
+Your translation;Din översättning
 Zoom;Zooma
 ZZ_Automatic_Percent;71
 ZZ_AutomaticLanguage_Percent;72

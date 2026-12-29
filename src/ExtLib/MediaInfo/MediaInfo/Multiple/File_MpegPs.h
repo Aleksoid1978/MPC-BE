@@ -128,6 +128,7 @@ private :
     void Header_Parse();
     bool Header_Parse_Fill_Size();
     bool Header_Parse_PES_packet(int8u stream_id);
+    void TimeStamp_BeginNearZero_Test(int64u TimeStamp, bool IsPTS); //At the beginning of a stream near zero, a time stamp in the upper half of the 33-bit range is below 0
     void Header_Parse_PES_packet_MPEG1(int8u stream_id);
     void Header_Parse_PES_packet_MPEG2(int8u stream_id);
     void Data_Parse();
@@ -218,6 +219,7 @@ private :
         size_t         StreamRegistration_Count;
         size_t         StreamOrder;
         size_t         FirstPacketOrder;
+        File__Analyze* Parser_AribStdB24B37; //Not owned, for knowing if the remaining parser is this one
         bool           IsFilled;
 
         void Streams_Update()
@@ -236,6 +238,9 @@ private :
 #if MEDIAINFO_SEEK
                     if(IsSub)
                        Parsers[Pos]->Unsynch_Frame_Count = Count;
+#else //MEDIAINFO_SEEK
+                    (void)Count;
+                    (void)IsSub;
 #endif //MEDIAINFO_SEEK
                     Parsers[Pos]->Open_Buffer_Unsynch();
                 }
@@ -253,6 +258,7 @@ private :
             StreamRegistration_Count=0;
             StreamOrder=(size_t)-1;
             FirstPacketOrder=(size_t)-1;
+            Parser_AribStdB24B37=NULL;
             Init_Stream(false);
             IsFilled=false;
         }
@@ -287,6 +293,7 @@ private :
     File__Analyze* ChooseParser_Mpeg4v();
     File__Analyze* ChooseParser_Avc();
     File__Analyze* ChooseParser_Hevc();
+    File__Analyze* ChooseParser_Vvc();
     File__Analyze* ChooseParser_VC1();
     File__Analyze* ChooseParser_Avs3V();
     File__Analyze* ChooseParser_Dirac();
@@ -317,7 +324,8 @@ private :
         KindOfStream_Extension,
     };
     void Streams_Fill_PerStream(size_t StreamID, ps_stream &Temp, kindofstream KindOfStream);
-    void Streams_Fill_PerStream_PerKind(size_t StreamID, ps_stream &Temp, kindofstream KindOfStream, size_t Count);
+    void Streams_Fill_PerStream_PerKind(size_t StreamID, ps_stream &Temp, kindofstream KindOfStream, size_t Count, size_t StreamPos_Begin=(size_t)-1);
+    void Streams_Fill_PerStream_ID(size_t StreamID, ps_stream &Temp, kindofstream KindOfStream, size_t StreamPos, size_t Parser_StreamPos);
     void Streams_Finish_PerStream(size_t StreamID, ps_stream &Temp, kindofstream KindOfStream);
     void xxx_stream_Parse(ps_stream &Temp, int8u &stream_Count);
     void MergeGeneral(File__Analyze* Parser, general Parameter);
@@ -329,7 +337,9 @@ private :
     #if MEDIAINFO_SEEK
         std::map<int16u, int64u>    Unsynch_Frame_Counts;
         int64u                      Seek_Value;
+        #if MEDIAINFO_IBIUSAGE
         int64u                      Seek_Value_Maximal;
+        #endif //MEDIAINFO_IBIUSAGE
         int64u                      Seek_ID;
         bool                        Duration_Detected;
     #endif //MEDIAINFO_SEEK

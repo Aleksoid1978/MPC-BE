@@ -46,9 +46,7 @@
 #if MEDIAINFO_SEEK
     #include "MediaInfo/MediaInfo_Internal.h"
 #endif // MEDIAINFO_SEEK
-#if defined(MEDIAINFO_ADM_YES)
-    #include <zlib.h>
-#endif
+#include <zlib.h>
 #include "MediaInfo/File_Unknown.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 //---------------------------------------------------------------------------
@@ -136,7 +134,7 @@ static stream_t Smpte_St0337_data_type_StreamKind[sizeof(Smpte_St0337_data_type)
     Stream_Audio,
 };
 
-#if defined(MEDIAINFO_ADM_YES)
+#if MEDIAINFO_TRACE
 static const char* Smpte_St0337_Adm_multiple_chunk_flag[4]=
 {
     "Full",
@@ -149,11 +147,11 @@ static const char* Smpte_St0337_Adm_format_type[2]=
     "UTF-8",
     "UTF-8 gzip",
 };
-#endif
+#endif //MEDIAINFO_TRACE
 
 #if MEDIAINFO_CONFORMANCE
 //---------------------------------------------------------------------------
-// Editions of SMPTE ST 337 and associated standards, as in the MxfProfile option
+// Editions of SMPTE ST 337 and associated standards, as in the Profile option
 static const char* const Smpte_St0337_Generation_Names[]=
 {
     "SMPTE_ST_337_2008", // SMPTE ST 337:2008 (same requirements as SMPTE 337M-2000), SMPTE ST 338:2010, SMPTE ST 340:2008
@@ -226,6 +224,7 @@ File_SmpteSt0337::File_SmpteSt0337()
     PTS_DTS_Needed=true;
 
     // In
+    Channels=2;
     Aligned=false;
 
     // Temp
@@ -286,7 +285,7 @@ void File_SmpteSt0337::Streams_Fill()
 
         if (Parser->Count_Get(Stream_Audio))
         {
-            FrameRate=Retrieve(Stream_Audio, 0, Audio_FrameRate).To_float64();
+            FrameRate=Retrieve_Value(Stream_Audio, 0, Audio_FrameRate).To_float64();
             float64 FrameRate_Int=float64_int64s(FrameRate);
             if (FrameRate>=FrameRate_Int/1.0015 && FrameRate<=FrameRate_Int/1.0005)
                 FrameRate=FrameRate_Int/1.001;
@@ -294,7 +293,7 @@ void File_SmpteSt0337::Streams_Fill()
     }
     else if (data_type<sizeof(Smpte_St0337_data_type_StreamKind)/sizeof(stream_t))
     {
-        if (Retrieve(Stream_Audio, 0, Audio_Format).empty() && Smpte_St0337_data_type_StreamKind[data_type]!=Stream_Max)
+        if (Retrieve_IsEmpty(Stream_Audio, 0, Audio_Format) && Smpte_St0337_data_type_StreamKind[data_type]!=Stream_Max)
         {
             Stream_Prepare(Smpte_St0337_data_type_StreamKind[data_type]);
             Fill(StreamKind_Last, 0, Fill_Parameter(StreamKind_Last, Generic_Format), Smpte_St0337_data_type[data_type]);
@@ -356,9 +355,9 @@ void File_SmpteSt0337::Streams_Fill()
 
     for (size_t Pos=0; Pos<Count_Get(StreamKind_Last); Pos++)
     {
-        if (!IsSub || Retrieve_Const(StreamKind_Last, Pos, "Metadata_MuxingMode").empty())
+        if (!IsSub || Retrieve_IsEmpty(StreamKind_Last, Pos, "Metadata_MuxingMode"))
         {
-            if (!IsSub && StreamKind_Last==Stream_Audio && Retrieve_Const(StreamKind_Last, Pos, "Format").empty())
+            if (!IsSub && StreamKind_Last==Stream_Audio && Retrieve_IsEmpty(StreamKind_Last, Pos, "Format"))
             {
                 Fill(Stream_Audio, Pos, Audio_Format, "PCM");
                 Fill(Stream_Audio, Pos, Audio_Channel_s_, 2);
@@ -378,13 +377,13 @@ void File_SmpteSt0337::Streams_Fill()
                 default  : ;
             }
             Fill(StreamKind_Last, Pos, "Format_Settings_Mode", BitDepth);
-            if (Retrieve(StreamKind_Last, Pos, Fill_Parameter(StreamKind_Last, Generic_BitDepth)).empty())
+            if (Retrieve_IsEmpty(StreamKind_Last, Pos, Fill_Parameter(StreamKind_Last, Generic_BitDepth)))
                 Fill(StreamKind_Last, Pos, Fill_Parameter(StreamKind_Last, Generic_BitDepth), Stream_Bits);
             if (Retrieve(StreamKind_Last, Pos, Fill_Parameter(StreamKind_Last, Generic_BitRate_Mode))!=__T("CBR"))
                 Fill(StreamKind_Last, Pos, Fill_Parameter(StreamKind_Last, Generic_BitRate_Mode), "CBR");
         }
 
-        if (IsSub && Retrieve_Const(StreamKind_Last, Pos, "Metadata_MuxingMode").empty())
+        if (IsSub && Retrieve_IsEmpty(StreamKind_Last, Pos, "Metadata_MuxingMode"))
             Fill(StreamKind_Last, Pos, "MuxingMode", "SMPTE ST 337");
     }
 }
@@ -397,16 +396,16 @@ void File_SmpteSt0337::Streams_Finish()
         Finish(Parser);
         for (size_t Pos=0; Pos<Count_Get(Stream_Audio); Pos++)
         {
-            if (!Parser->Retrieve(Stream_Audio, Pos, Audio_Duration).empty())
+            if (!Parser->Retrieve_IsEmpty(Stream_Audio, Pos, Audio_Duration))
                 Fill(Stream_Audio, Pos, Audio_Duration, Parser->Retrieve(Stream_Audio, Pos, Audio_Duration), true);
-            if (!Parser->Retrieve(Stream_Audio, Pos, Audio_FrameCount).empty())
+            if (!Parser->Retrieve_IsEmpty(Stream_Audio, Pos, Audio_FrameCount))
                 Fill(Stream_Audio, Pos, Audio_FrameCount, Parser->Retrieve(Stream_Audio, Pos, Audio_FrameCount), true);
 
             if (!IsSub)
             {
-                if (Retrieve(StreamKind_Last, Pos, Fill_Parameter(Stream_Audio, Generic_FrameCount)).empty() && File_Size!=(int64u)-1 && FrameSizes.size()==1)
+                if (Retrieve_IsEmpty(StreamKind_Last, Pos, Fill_Parameter(Stream_Audio, Generic_FrameCount)) && File_Size!=(int64u)-1 && FrameSizes.size()==1)
                     Fill(StreamKind_Last, Pos, Fill_Parameter(StreamKind_Last, Generic_FrameCount), File_Size/FrameSizes.begin()->first);
-                if (Retrieve(StreamKind_Last, Pos, Fill_Parameter(StreamKind_Last, Generic_Duration)).empty())
+                if (Retrieve_IsEmpty(StreamKind_Last, Pos, Fill_Parameter(StreamKind_Last, Generic_Duration)))
                     Fill(StreamKind_Last, Pos, Fill_Parameter(StreamKind_Last, Generic_Duration), Retrieve(Stream_General, 0, General_Duration));
             }
         }
@@ -423,8 +422,8 @@ void File_SmpteSt0337::Streams_Finish()
         if (Conformance_DataStreamNumbers && !(Conformance_DataStreamNumbers&1))
         {
             conformance_errors Errors;
-            Errors.Add("No data burst has data_stream_number 0 (main audio service)");
-            Fill_Conformance_Specification("burst_info data_stream_number", string(), Errors);
+            Errors.Add(conformance::SmpteSt0337_data_stream_number_MissingMain);
+            Fill_Conformance(Errors);
         }
         Streams_Finish_Conformance();
     #endif //MEDIAINFO_CONFORMANCE
@@ -524,6 +523,28 @@ size_t File_SmpteSt0337::Read_Buffer_Seek (size_t Method, int64u Value, int64u I
 #endif // MEDIAINFO_SEEK
 
 //***************************************************************************
+// Buffer - File header
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+bool File_SmpteSt0337::FileHeader_Begin()
+{
+    //False positives detection: Matroska and PDF files, the synchronization may find bursts in an attachment
+    if (!IsSub || IsFormatCandidate)
+    {
+        if (Buffer_Size<4)
+            return false; //Must wait for more data
+        if (CC4(Buffer)==0x1A45DFA3 || CC4(Buffer)==0x25504446)
+        {
+            Reject();
+            return false;
+        }
+    }
+
+    return true;
+}
+
+//***************************************************************************
 // Buffer - Synchro
 //***************************************************************************
 
@@ -557,6 +578,23 @@ bool File_SmpteSt0337::Synchronize()
     while (Buffer_Offset + 16 <= Buffer_Size)
     {
         const uint8_t* p = reinterpret_cast<const uint8_t*>(Buffer + Buffer_Offset);
+
+        // Quick test, each sync word has 0xF8 or 0x87 in its first 4 bytes
+        if (p[0] != 0xF8 && p[0] != 0x87 && p[1] != 0xF8 && p[1] != 0x87 && p[2] != 0xF8 && p[2] != 0x87 && p[3] != 0xF8 && p[3] != 0x87)
+        {
+            if (BitDepth >= 4 && Aligned)
+                Buffer_Offset += BitDepth / 4;
+            else
+            {
+                // Next position having 0xF8 or 0x87 in its first 4 bytes, else first position after the last one tested
+                const uint8_t* q = p + 4;
+                const uint8_t* q_End = reinterpret_cast<const uint8_t*>(Buffer + Buffer_Size - 12);
+                while (q < q_End && *q != 0xF8 && *q != 0x87)
+                    q++;
+                Buffer_Offset = (q - reinterpret_cast<const uint8_t*>(Buffer)) - 3;
+            }
+            continue;
+        }
 
         if ((BitDepth == 0 || BitDepth == 16) && (!Aligned || ((Buffer_TotalBytes + Buffer_Offset) % 4) == 0))
         {
@@ -877,7 +915,7 @@ bool File_SmpteSt0337::Synched_Test()
                                     {
                                         case 16 : if (CC8(Buffer+Buffer_Offset)!=0x0000F87200004E1FLL) {Synched=false; return true;} break;
                                         case 20 : if (CC8(Buffer+Buffer_Offset)!=0x006F87200054E1F0LL) {Synched=false; return true;} break;
-                                        case 24 : if (CC8(Buffer+Buffer_Offset)!=0x0096F87200A5F41FLL) {Synched=false; return true;} break;
+                                        case 24 : if (CC8(Buffer+Buffer_Offset)!=0x0096F87200A54E1FLL) {Synched=false; return true;} break;
                                         default : ;
                                     }
                                     break;
@@ -959,7 +997,7 @@ void File_SmpteSt0337::Header_Parse()
                         case 24 :
                                     switch (Stream_Bits)
                                     {
-                                        case 16 : Size=BigEndian2int16u(Buffer+Buffer_Offset+9)   ; break;
+                                        case 16 : Size=BigEndian2int16u(Buffer+Buffer_Offset+0xA) ; break;
                                         case 20 : Size=BigEndian2int24u(Buffer+Buffer_Offset+9)>>4; break;
                                         case 24 : Size=BigEndian2int24u(Buffer+Buffer_Offset+9)   ; break;
                                         default : ;
@@ -1042,10 +1080,10 @@ void File_SmpteSt0337::Header_Parse()
     }
 
     // Filling
-    Padding=(int8u)(Size%BitDepth);
+    int8u Padding=(int8u)(Size%BitDepth);
     if (Padding)
         Size+=BitDepth-Padding;
-    Header_Fill_Size(BitDepth*4/8+Size/8);
+    Header_Fill_Size(BitDepth*4/8+(Size+7)/8);
     Header_Fill_Code(0, "SMPTE ST 337");
 }
 
@@ -1116,6 +1154,16 @@ void File_SmpteSt0337::Data_Parse()
 
                 Element_Offset+=5;
             }
+            if (Element_Offset+3<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)=(Buffer[Buffer_Pos+2]<<4  ) | (Buffer[Buffer_Pos+1]>>4  );
+                *(Info_Temp++)=(Buffer[Buffer_Pos+1]<<4  ) | (Buffer[Buffer_Pos+0]>>4  );
+                *(Info_Temp++)=(Buffer[Buffer_Pos+0]<<4  )                              ;
+
+                Element_Offset+=3;
+            }
         }
 
         if (Endianness=='L' && BitDepth==24 && Stream_Bits==16)
@@ -1132,6 +1180,15 @@ void File_SmpteSt0337::Data_Parse()
                 *(Info_Temp++)= Buffer[Buffer_Pos+4]                                    ;
 
                 Element_Offset+=6;
+            }
+            if (Element_Offset+3<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+
+                Element_Offset+=3;
             }
         }
 
@@ -1158,6 +1215,8 @@ void File_SmpteSt0337::Data_Parse()
                 *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
                 *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
                 *(Info_Temp++)=(Buffer[Buffer_Pos  ]&0xF0)                              ;
+
+                Element_Offset+=3;
             }
         }
 
@@ -1178,6 +1237,16 @@ void File_SmpteSt0337::Data_Parse()
 
                 Element_Offset+=6;
             }
+            if (Element_Offset+3<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos  ]                                    ;
+
+                Element_Offset+=3;
+            }
         }
 
         if (Endianness=='L' && BitDepth==32 && Stream_Bits==16)
@@ -1195,6 +1264,15 @@ void File_SmpteSt0337::Data_Parse()
 
                 Element_Offset+=8;
             }
+            if (Element_Offset+4<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+3]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+
+                Element_Offset+=4;
+            }
         }
         if (Endianness=='L' && BitDepth==32 && Stream_Bits==20)
         {
@@ -1211,6 +1289,16 @@ void File_SmpteSt0337::Data_Parse()
                 *(Info_Temp++)=(Buffer[Buffer_Pos+6]<<4  ) | (Buffer[Buffer_Pos+5]>>4  );
 
                 Element_Offset+=8;
+            }
+            if (Element_Offset+4<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+3]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)=(Buffer[Buffer_Pos+1]&0xF0)                              ;
+
+                Element_Offset+=4;
             }
         }
 
@@ -1231,6 +1319,16 @@ void File_SmpteSt0337::Data_Parse()
 
                 Element_Offset+=8;
             }
+            if (Element_Offset+4<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+3]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+
+                Element_Offset+=4;
+            }
         }
 
         if (Endianness=='B' && BitDepth==24 && Stream_Bits==20)
@@ -1248,6 +1346,125 @@ void File_SmpteSt0337::Data_Parse()
                 *(Info_Temp++)=(Buffer[Buffer_Pos+4]<<4  ) | (Buffer[Buffer_Pos+5]>>4  );
 
                 Element_Offset+=6;
+            }
+            if (Element_Offset+3<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos  ]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+                *(Info_Temp++)=(Buffer[Buffer_Pos+2]&0xF0)                              ;
+
+                Element_Offset+=3;
+            }
+        }
+
+        if (Endianness=='B' && BitDepth==24 && Stream_Bits==16)
+        {
+            // Source:        XXXX L3L2 L1L0 XXXX R3R2 R1R0
+            // Dest  : 16BE / L3L2 L1L0 R3R2 R1R0
+            while (Element_Offset+6<=Element_Size)
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+4]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+5]                                    ;
+
+                Element_Offset+=6;
+            }
+            if (Element_Offset+3<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+
+                Element_Offset+=3;
+            }
+        }
+
+        if (Endianness=='B' && BitDepth==32 && Stream_Bits==16)
+        {
+            // Source:        XXXX XXXX L3L2 L1L0 XXXX XXXX R3R2 R1R0
+            // Dest  : 16BE / L3L2 L1L0 R3R2 R1R0
+            while (Element_Offset+8<=Element_Size)
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+3]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+6]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+7]                                    ;
+
+                Element_Offset+=8;
+            }
+            if (Element_Offset+4<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+3]                                    ;
+
+                Element_Offset+=4;
+            }
+        }
+
+        if (Endianness=='B' && BitDepth==32 && Stream_Bits==20)
+        {
+            // Source:        XXXX L4L3 L2L1 L0XX XXXX R4R3 R2R1 R0XX
+            // Dest  : 20BE / L4L3 L2L1 L0R4 R3R2 R1R0
+            while (Element_Offset+8<=Element_Size)
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)=(Buffer[Buffer_Pos+3]&0xF0) | (Buffer[Buffer_Pos+5]>>4  );
+                *(Info_Temp++)=(Buffer[Buffer_Pos+5]<<4  ) | (Buffer[Buffer_Pos+6]>>4  );
+                *(Info_Temp++)=(Buffer[Buffer_Pos+6]<<4  ) | (Buffer[Buffer_Pos+7]>>4  );
+
+                Element_Offset+=8;
+            }
+            if (Element_Offset+4<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)=(Buffer[Buffer_Pos+3]&0xF0)                              ;
+
+                Element_Offset+=4;
+            }
+        }
+
+        if (Endianness=='B' && BitDepth==32 && Stream_Bits==24)
+        {
+            // Source:        XXXX L5L4 L3L2 L1L0 XXXX R5R4 R3R2 R1R0
+            // Dest  : 24BE / L5L4 L3L2 L1L0 R5R4 R3R2 R1R0
+            while (Element_Offset+8<=Element_Size)
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+3]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+5]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+6]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+7]                                    ;
+
+                Element_Offset+=8;
+            }
+            if (Element_Offset+4<=Element_Size) // Only in half of the AES3 stream
+            {
+                size_t Buffer_Pos=Buffer_Offset+(size_t)Element_Offset;
+
+                *(Info_Temp++)= Buffer[Buffer_Pos+1]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+2]                                    ;
+                *(Info_Temp++)= Buffer[Buffer_Pos+3]                                    ;
+
+                Element_Offset+=4;
             }
         }
 
@@ -1302,7 +1519,7 @@ void File_SmpteSt0337::Data_Parse()
                 int8u multiple_chunk_flag=data_type_dependent>>3;               //2-bit
                 bool format_flag=((data_type_dependent>>2)&1)?true:false;       //1-bit
                 bool assemble_flag=((data_type_dependent>>1)&1)?true:false;     //1-bit
-                bool changedMetadata_flag=(data_type_dependent&1)?true:false;   //1-bit
+                //bool changedMetadata_flag=(data_type_dependent&1)?true:false; //1-bit
                 Param_Info1(Smpte_St0337_Adm_multiple_chunk_flag[multiple_chunk_flag]);
                 int8u format_type=0, Track_ID=0, track_numbers=0, in_timeline_flag=0;
                 if (format_flag)
@@ -1426,6 +1643,9 @@ void File_SmpteSt0337::Data_Parse()
 
     #if MEDIAINFO_CONFORMANCE
         Conformance_Burst({Burst_Begin, Burst_Size, length_code, extended_data_type, Pf, data_stream_number, data_type_dependent, data_mode, data_type_Pc, Pc_Reserved, Pe_Reserved});
+    #else //MEDIAINFO_CONFORMANCE
+        (void)extended_data_type;
+        (void)data_type_Pc;
     #endif //MEDIAINFO_CONFORMANCE
 
     if (data_type_New!=data_type)
@@ -1526,6 +1746,7 @@ void File_SmpteSt0337::Data_Parse()
                             Parser->Fill(Stream_Audio, 0, "Metadata_MuxingMode", MuxingMode);
                             Parser->Finish();
                         }
+                        }
                         #else
                         {
                             //Filling
@@ -1537,7 +1758,6 @@ void File_SmpteSt0337::Data_Parse()
                             Parser->Finish();
                         }
                         #endif
-                        }
                         break;
             default : ;
         }
@@ -1634,7 +1854,9 @@ void File_SmpteSt0337::Data_Parse()
         }
         else            
         {
-            int64u Element_Size_Temp=Element_Size-Padding/8;
+            int64u Element_Size_Temp=Stream_Bits/2+(length_code+7)/8; //Preamble and payload, without the padding up to the end of the last sample
+            if (Element_Size_Temp>Element_Size)
+                Element_Size_Temp=Element_Size;
             if (Element_Offset<Element_Size_Temp)
                 Open_Buffer_Continue(Parser, Buffer+Buffer_Offset+(size_t)Element_Offset, (size_t)(Element_Size_Temp-Element_Offset));
         }
@@ -1720,51 +1942,51 @@ void File_SmpteSt0337::Conformance_Burst(const burst_preamble& Burst)
 {
     // SMPTE ST 337 burst_info
     if (Burst.data_mode==3)
-        Fill_Conformance("burst_info data_mode", "data_mode is reserved (actual 3)");
+        Fill_Conformance(conformance::SmpteSt0337_data_mode_Reserved, {{"actual", Burst.data_mode}});
     else if (16+4*Burst.data_mode!=Stream_Bits)
-        Fill_Conformance("burst_info data_mode", "data_mode is not the bit depth of the sync words (actual "+std::to_string(16+4*Burst.data_mode)+"-bit, expected "+std::to_string(Stream_Bits)+"-bit)");
+        Fill_Conformance(conformance::SmpteSt0337_data_mode_Mismatch, {{"actual", 16+4*Burst.data_mode}, {"expected", Stream_Bits}});
     if (Burst.Pc_Reserved)
-        Fill_Conformance("burst_info reserved", "Reserved bits of burst_info are not 0");
+        Fill_Conformance(conformance::SmpteSt0337_burst_info_reserved_Wrong);
     if (Burst.data_type==2 && Burst.data_stream_number!=7)
-        Fill_Conformance("burst_info data_stream_number", "data_stream_number of the time stamp data burst is wrong (actual "+std::to_string(Burst.data_stream_number)+", expected 7)");
+        Fill_Conformance(conformance::SmpteSt0337_data_stream_number_WrongTimeStamp, {{"actual", Burst.data_stream_number}});
     else if (Burst.data_type!=2 && Burst.data_stream_number==7)
-        Fill_Conformance("burst_info data_stream_number", "data_stream_number is reserved for time stamp data bursts (actual 7)");
+        Fill_Conformance(conformance::SmpteSt0337_data_stream_number_Reserved, {{"actual", Burst.data_stream_number}});
     if (Burst.data_type)
         Conformance_DataStreamNumbers|=(int8u)(1<<Burst.data_stream_number);
 
     // SMPTE ST 338 data_type, depending on the edition
     const auto data_type_Generation=Smpte_St0337_data_type_Generation[Burst.data_type];
     if (Conformance_DataType_IsChecked && data_type_Generation==(int8u)-1)
-        Fill_Conformance("burst_info data_type", "data_type is reserved (actual "+std::to_string(Burst.data_type)+')');
+        Fill_Conformance(conformance::SmpteSt0337_data_type_Reserved, {{"actual", Burst.data_type}});
     else if (Conformance_DataType_IsChecked && data_type_Generation>Conformance_Generation)
-        Fill_Conformance("burst_info data_type", "data_type is not defined in the checked edition (actual "+std::to_string(Burst.data_type)+", checked edition "+Smpte_St0337_Generation_DataTypes[Conformance_Generation]+')');
+        Fill_Conformance(conformance::SmpteSt0337_data_type_NotExpectedInEdition, {{"actual", Burst.data_type}, {"checked_edition", Smpte_St0337_Generation_DataTypes[Conformance_Generation]}});
 
     // SMPTE ST 337:2015 extended data type
     if (Burst.extended_data_type!=(int32u)-1 && data_type_Generation<=Conformance_Generation)
     {
         if (Burst.Pe_Reserved)
-            Fill_Conformance("extended_data_type", "Higher significance bits of extended_data_type are not 0");
+            Fill_Conformance(conformance::SmpteSt0337_extended_data_type_WrongHighBits);
         if (Burst.Pf)
-            Fill_Conformance("Pf", "Pf is wrong (actual "+std::to_string(Burst.Pf)+", expected 0)");
+            Fill_Conformance(conformance::SmpteSt0337_Pf_Wrong, {{"actual", Burst.Pf}});
         if (Burst.length_code<2*(int32u)Stream_Bits)
-            Fill_Conformance("length_code", "length_code does not count Pe and Pf");
+            Fill_Conformance(conformance::SmpteSt0337_length_code_WrongWithoutPePf);
         int8u extended_data_type_Generation=(int8u)-1; // SMPTE ST 338 extended data types
         if (Burst.extended_data_type==0x0001)
             extended_data_type_Generation=3; // Serial ADM (SMPTE ST 2116)
-        string extended_data_type_String;
+        string extended_data_type_String("0x");
         for (int Shift=12; Shift>=0; Shift-=4)
             extended_data_type_String+="0123456789ABCDEF"[(Burst.extended_data_type>>Shift)&0xF];
         if (Burst.extended_data_type==0x4E1F || Burst.extended_data_type==0xF872)
-            Fill_Conformance("extended_data_type", "extended_data_type is forbidden (actual 0x"+extended_data_type_String+')');
+            Fill_Conformance(conformance::SmpteSt0337_extended_data_type_Forbidden, {{"actual", extended_data_type_String}});
         else if (Conformance_DataType_IsChecked && extended_data_type_Generation==(int8u)-1)
-            Fill_Conformance("extended_data_type", "extended_data_type is reserved (actual 0x"+extended_data_type_String+')');
+            Fill_Conformance(conformance::SmpteSt0337_extended_data_type_Reserved, {{"actual", extended_data_type_String}});
         else if (Conformance_DataType_IsChecked && extended_data_type_Generation>Conformance_Generation)
-            Fill_Conformance("extended_data_type", "extended_data_type is not defined in the checked edition (actual 0x"+extended_data_type_String+", checked edition "+Smpte_St0337_Generation_DataTypes[Conformance_Generation]+')');
+            Fill_Conformance(conformance::SmpteSt0337_extended_data_type_NotExpectedInEdition, {{"actual", extended_data_type_String}, {"checked_edition", Smpte_St0337_Generation_DataTypes[Conformance_Generation]}});
     }
 
     // SMPTE ST 337 burst spacing, a data burst preceded by 4 subframes of 0 is needed at least every 4096 AES3 frames
     // Only for AES3 samples from a container, files with only data bursts (e.g. Dolby E data files) have no padding between bursts
-    const int64u Frame_Size=BitDepth/4; // Bytes per AES3 frame
+    const int64u Frame_Size=BitDepth*Channels/8; // Bytes per AES3 frame
     if (Frame_Size && IsSub)
     {
         const auto Gap=Conformance_Burst_End==(int64u)-1?(int64u)GuardBand_Before:(Burst.Begin>Conformance_Burst_End?(Burst.Begin-Conformance_Burst_End):0); // Bytes of 0 before the burst
@@ -1775,7 +1997,7 @@ void File_SmpteSt0337::Conformance_Burst(const burst_preamble& Burst)
             Conformance_Frames_SinceExtendedSync+=(Gap+Frame_Size-1)/Frame_Size+Burst_Frames;
         if (Conformance_Frames_SinceExtendedSync>=4096)
         {
-            Fill_Conformance("Burst spacing", "No data burst is preceded by 4 subframes of 0 during 4096 AES3 frames");
+            Fill_Conformance(conformance::SmpteSt0337_BurstSpacing_MissingZeroSubframes);
             Conformance_Frames_SinceExtendedSync=0;
         }
     }
@@ -1785,13 +2007,13 @@ void File_SmpteSt0337::Conformance_Burst(const burst_preamble& Burst)
     if ((Burst.data_type==1 || Burst.data_type==16) && Burst.data_stream_number<7)
     {
         if (Burst.data_type_dependent&0x07)
-            Fill_Conformance("burst_info data_type_dependent", "Reserved bits of data_type_dependent are not 0");
+            Fill_Conformance(conformance::SmpteSt0337_data_type_dependent_WrongReservedBits);
         auto& Burst_Last=Conformance_Ac3_Burst_Last[Burst.data_stream_number];
         if (Frame_Size && !(Burst.Begin%Frame_Size))
         {
             const auto Burst_Frame=Burst.Begin/Frame_Size;
             if (!(Burst.data_type_dependent&0x08) && Burst_Last!=(int64u)-1 && Burst_Frame-Burst_Last!=1536) // rep_rate_flag is 0
-                Fill_Conformance("Burst spacing", "Data burst spacing is wrong as rep_rate_flag is 0 (actual "+std::to_string(Burst_Frame-Burst_Last)+" AES3 frames, expected 1536)");
+                Fill_Conformance(conformance::SmpteSt0337_BurstSpacing_Wrong, {{"actual", Burst_Frame-Burst_Last}});
             Burst_Last=Burst_Frame;
         }
         else

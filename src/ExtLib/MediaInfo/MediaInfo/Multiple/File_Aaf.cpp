@@ -28,7 +28,7 @@
 #if defined(MEDIAINFO_REFERENCES_YES)
 #include "ZenLib/File.h"
 #endif //defined(MEDIAINFO_REFERENCES_YES)
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 using namespace ZenLib;
 using namespace tinyxml2;
 //---------------------------------------------------------------------------
@@ -40,6 +40,7 @@ namespace MediaInfoLib
 // Info
 //***************************************************************************
 
+#if MEDIAINFO_TRACE
 static const char* AAf_tagSTGTY (int8u tagSTGTY)
 {
     switch (tagSTGTY)
@@ -63,6 +64,7 @@ static const char* AAf_tagDECOLOR (int8u tagDECOLOR)
         default: return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //***************************************************************************
 // Constructor/Destructor
@@ -141,6 +143,9 @@ bool File_Aaf::FileHeader_Begin()
 
     Step=Step_None;
     ReferenceFiles_Accept(this, Config);
+    #if defined(MEDIAINFO_REFERENCES_YES)
+        ReferenceFiles->NamesAreUris=true; //Network locators
+    #endif //MEDIAINFO_REFERENCES_YES
 
     //All should be OK...
     return true;
@@ -190,8 +195,10 @@ void File_Aaf::Read_Buffer_Continue()
     Element_End();
 
     //Coherency check
-    if (SectorShift >= 32 || MiniSectorShift > SectorShift) {
-        Reject("Aaf");
+    if ((SectorShift!=9 && SectorShift!=12) || MiniSectorShift!=6)
+    {
+        Trusted_IsNot("Sector shift not valid");
+        ForceFinish();
         return;
     }
 
@@ -227,7 +234,7 @@ void File_Aaf::Header_Parse()
                                   Header_Fill_Size(((int64u)1) << SectorShift);
                                   break;
         case Step_Stream        : Header_Fill_Code(0, "Stream");
-                                  Header_Fill_Size(((int64u)1) << (!Streams.empty() && Streams[0]->Size<MiniSectorCutoff ? MiniSectorShift : SectorShift));
+                                  Header_Fill_Size(((int64u)1) << (Streams_Pos<Streams.size() && Streams[Streams_Pos]->Size<MiniSectorCutoff ? MiniSectorShift : SectorShift));
                                   break;
         default                 : ;
     }
@@ -250,7 +257,7 @@ void File_Aaf::Data_Parse()
     if (Pointers_Pos<Pointers.size())
     {
         bool IsChainEnd=Pointers[Pointers_Pos]>=0xFFFFFFF0;
-        if (!IsChainEnd && ++Chain_Count>Pointers.size())
+        if (!IsChainEnd && (++Chain_Count>Pointers.size() || Chain_Count>(File_Size>>SectorShift)))
         {
             Trusted_IsNot("FAT chain not valid"); //Loop in the chain
             IsChainEnd=true;
@@ -381,6 +388,8 @@ void File_Aaf::Directory_Entry()
             Pointers_Pos=Pointers[Pointers_Pos];
         }
     }
+    else if (mse==2 && Size>File_Size)
+        Trusted_IsNot("Stream size not valid");
     else if (mse==2 && Size) //If stream
     {
         Param_Info1("StreamOffset");
@@ -392,10 +401,16 @@ void File_Aaf::Directory_Entry()
         int32u Pointers_Pos=SectStart;
         bool isMini=Size<MiniSectorCutoff;
         int32u ChainCount=0;
-        int32u MaxChainPos=Size>>(isMini?MiniSectorShift:SectorShift);
+        int64u MaxChainPos=Size>>(isMini?MiniSectorShift:SectorShift);
         auto& PointersRef=(isMini?MiniPointers:Pointers);
+        auto& SectorsCountRef=(isMini?Streams_MiniSectors_Count:Streams_Sectors_Count);
         while (Pointers_Pos < PointersRef.size() && Pointers_Pos != 0xFFFFFFFE && ChainCount <= MaxChainPos)
         {
+            if (SectorsCountRef>=PointersRef.size() || SectorsCountRef>=(File_Size>>(isMini?MiniSectorShift:SectorShift)))
+            {
+                Trusted_IsNot(isMini?"MiniFAT chain not valid":"FAT chain not valid"); //Loop in the chain or sector in several chains
+                break;
+            }
             int32u StreamOffset;
             if (isMini) //MiniFAT
             {
@@ -413,6 +428,7 @@ void File_Aaf::Directory_Entry()
             Param_Info1(StreamOffset);
             Pointers_Pos=PointersRef[Pointers_Pos];
             ChainCount++;
+            SectorsCountRef++;
         }
         Streams.push_back(Stream);
     }
@@ -446,6 +462,8 @@ void File_Aaf::StreamElement()
         if (Offset>=(int64u)Streams[Streams_Pos]->Buffer_MaxSize || Element_Size>(int64u)Streams[Streams_Pos]->Buffer_MaxSize-Offset)
             return; // Write would exceed stream end
         memcpy(Streams[Streams_Pos]->Buffer+Offset, Buffer+Buffer_Offset, (size_t)Element_Size);
+        if (Offset==Streams[Streams_Pos]->Buffer_Size)
+            Streams[Streams_Pos]->Buffer_Size+=(size_t)Element_Size; //Not after a sector cut by the end of the file
     }
 
     //Next Element
@@ -472,23 +490,36 @@ void File_Aaf::StreamElement_Parse()
     const int8u* Save_Buffer=Buffer;
     int64u Save_File_Offset=File_Offset;
     size_t Save_Buffer_Offset=Buffer_Offset;
+    size_t Save_Buffer_Size=Buffer_Size;
     int64u Save_Element_Size=Element_Size;
 
     if (Streams[Streams_Pos]->Buffer)
     {
         //We must change the buffer for keeping out
         Element_Size=Streams[Streams_Pos]->Size;
+        if (Element_Size>Streams[Streams_Pos]->Buffer_Size)
+            Element_Size=Streams[Streams_Pos]->Buffer_Size; //Chain of sectors shorter than the stream or sector cut by the end of the file
         File_Offset=Streams[Streams_Pos]->StreamOffsets[0];
         Buffer_Offset=0;
         Buffer=Streams[Streams_Pos]->Buffer;
+        Buffer_Size=(size_t)Element_Size; //The bytes after the end of the copy are not readable
     }
 
     //Parsing
     Element_Info1(Streams[Streams_Pos]->Directory_Pos);
     Element_Info1(Streams[Streams_Pos]->Name);
-    int16u Count;
-    Skip_L2(                                                    "0x204C?");
-    Get_L2 (Count,                                              "Count");
+    int8u ByteOrder=0;
+    if (Streams[Streams_Pos]->Name==__T("properties")) //The other streams (indexes of sets and vectors, referenced properties, data) have another layout
+        Peek_L1(ByteOrder);
+    int16u Count=0;
+    if (ByteOrder==0x4C) //Little endian, the big endian form (0x42) is not parsed
+    {
+        Skip_L2(                                                "0x204C?");
+        Get_L2 (Count,                                          "Count");
+    }
+    else
+        Skip_XX(Element_Size,                                   "Data");
+    Loop_CheckValue(Count, 6, "Count"); //Key, flags and size
     vector<int16u> Sizes;
     vector<int16u> Keys;
     for (int16u Pos=0; Pos<Count; Pos++)
@@ -530,6 +561,8 @@ void File_Aaf::StreamElement_Parse()
         }
         Element_End0();
     }
+    if (Element_Size<Streams[Streams_Pos]->Size)
+        Trusted_IsNot("Stream not complete");
 
     //
     if (Streams[Streams_Pos]->Buffer)
@@ -538,7 +571,9 @@ void File_Aaf::StreamElement_Parse()
         Element_Size=Save_Element_Size;
         File_Offset=Save_File_Offset;
         Buffer_Offset=Save_Buffer_Offset;
-        delete[] Buffer; Buffer=Save_Buffer;
+        Buffer_Size=Save_Buffer_Size;
+        Buffer=Save_Buffer;
+        delete[] Streams[Streams_Pos]->Buffer; Streams[Streams_Pos]->Buffer=NULL;
         Element_Offset=Element_Size;
     }
 }

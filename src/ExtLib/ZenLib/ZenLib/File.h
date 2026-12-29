@@ -17,6 +17,7 @@
 
 //---------------------------------------------------------------------------
 #include "ZenLib/Ztring.h"
+#include <vector>
 
 //---------------------------------------------------------------------------
 
@@ -80,9 +81,11 @@ public :
 
     //Helpers
     static int64u   Size_Get(const Ztring &File_Name);
+    static std::vector<int64u> Sizes_Get(const std::vector<Ztring> &File_Names, std::vector<bool>* NotFound=nullptr); ///< Sizes of files in a directory (e.g. a sequence of files), quicker than Size_Get() for each file: from a directory listing on Windows, elsewhere from the status of each file relative to the directory, only for the names in a listing of the directory if there are many files; 0 for a file not found. NotFound, if given, tells for each file if it surely does not exist (from the listing or the status of the file), false if it is not known
     static Ztring   Created_Get(const Ztring &File_Name);
     static Ztring   Modified_Get(const Ztring &File_Name);
     static bool     Exists(const Ztring &File_Name);
+    static Ztring   RealName_Get(const Ztring &File_Name); ///< Real name of an existing file or directory: from the root, with the links applied, on Windows with the case of the file system; FileName::Absolute_Get() if it is unknown
     static bool     Copy(const Ztring &Source, const Ztring &Destination, bool OverWrite=false);
     static bool     Move(const Ztring &Source, const Ztring &Destination, bool OverWrite=false);
     static bool     Delete(const Ztring &File_Name);

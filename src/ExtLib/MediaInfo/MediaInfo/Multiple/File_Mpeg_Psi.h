@@ -149,7 +149,6 @@ private :
     int16u program_number;
     int8u  stream_type;
     int16u event_id;
-    int8u  pointer_field;
     int8u  table_id;
     int8u  version_number;
     bool   current_next_indicator;

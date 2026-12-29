@@ -104,7 +104,33 @@ void File__Analyze::BS_Begin()
     else
         BS_Size=0;
 
-    BS->Attach(Buffer+Buffer_Offset+(size_t)Element_Offset, BS_Size);
+    BS->Attach(Buffer+Buffer_Offset+(size_t)(BS_Size?Element_Offset:0), BS_Size);
+}
+
+//---------------------------------------------------------------------------
+void File__Analyze::BS_Begin_EmulationPrevention()
+{
+    if (!Unescapes.empty()) //Parsing a copy without emulation_prevention_three_byte
+    {
+        BS_Begin();
+        return;
+    }
+
+    size_t BS_Size;
+    if (Element_Offset>=Element_Size)
+        BS_Size=0;
+    else if (Buffer_Offset+Element_Size<=Buffer_Size)
+        BS_Size=(size_t)(Element_Size-Element_Offset);
+    else if (Buffer_Offset+Element_Offset<=Buffer_Size)
+        BS_Size=Buffer_Size-(size_t)(Buffer_Offset+Element_Offset);
+    else
+        BS_Size=0;
+
+    //0x00 bytes of the element right before the position, for an emulation_prevention_three_byte at the first two offsets
+    int8u ZerosBefore=0;
+    if (BS_Size && Element_Offset && !Buffer[Buffer_Offset+(size_t)Element_Offset-1])
+        ZerosBefore=(Element_Offset>=2 && !Buffer[Buffer_Offset+(size_t)Element_Offset-2])?2:1;
+    BS->Attach_EmulationPrevention(Buffer+Buffer_Offset+(size_t)Element_Offset, BS_Size, 0, ZerosBefore);
 }
 
 //---------------------------------------------------------------------------
@@ -124,7 +150,16 @@ void File__Analyze::BS_Begin_LE()
 //---------------------------------------------------------------------------
 void File__Analyze::BS_End()
 {
-    BS->Byte_Align();
+    if (BS->EmulationPrevention_Get())
+    {
+        BS->Sync(); //Emulation prevention bytes a skip went over: a skip beyond the readable bits underruns here
+        BS->Byte_Align();
+        BS->Sync(); //The one at the position
+        if (BS->BufferUnderRun()) //The size checks count the emulation_prevention_three_byte, an underrun is the truncation
+            Trusted_IsNot("Size is wrong");
+    }
+    else
+        BS->Byte_Align();
     Element_Offset+=BS->Offset_Get();
     BS->Attach(NULL, 0);
 }
@@ -174,6 +209,14 @@ void File__Analyze::Get_B4_(int32u &Info)
 }
 
 //---------------------------------------------------------------------------
+void File__Analyze::Get_B4S_(int32s &Info)
+{
+    INTEGRITY_SIZE_ATLEAST_INT(4);
+    Info=BigEndian2int32s(Buffer+Buffer_Offset+(size_t)Element_Offset);
+    Element_Offset+=4;
+}
+
+//---------------------------------------------------------------------------
 void File__Analyze::Get_B5_(int64u &Info)
 {
     INTEGRITY_SIZE_ATLEAST_INT(5);
@@ -202,6 +245,14 @@ void File__Analyze::Get_B8_(int64u &Info)
 {
     INTEGRITY_SIZE_ATLEAST_INT(8);
     Info=BigEndian2int64u(Buffer+Buffer_Offset+(size_t)Element_Offset);
+    Element_Offset+=8;
+}
+
+//---------------------------------------------------------------------------
+void File__Analyze::Get_B8S_(int64s &Info)
+{
+    INTEGRITY_SIZE_ATLEAST_INT(8);
+    Info=BigEndian2int64s(Buffer+Buffer_Offset+(size_t)Element_Offset);
     Element_Offset+=8;
 }
 
@@ -247,9 +298,9 @@ inline float32 BigEndian2float16corrected  (const int8u* List) {return BigEndian
 //---------------------------------------------------------------------------
 void File__Analyze::Get_BF2_(float32 &Info)
 {
-    INTEGRITY_SIZE_ATLEAST_INT(4);
+    INTEGRITY_SIZE_ATLEAST_INT(2);
     Info=BigEndian2float16corrected(Buffer+Buffer_Offset+(size_t)Element_Offset);
-    Element_Offset+=4;
+    Element_Offset+=2;
 }
 
 //---------------------------------------------------------------------------
@@ -892,38 +943,32 @@ void File__Analyze::Skip_VS()
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+// BitStream_Fast::GetUE()/GetSE() read the whole code at once; on a code with more than
+// 31 leading zero bits or a truncated code they return 0 and set BufferUnderRun().
+// BufferUnderRun() can not be already set here: it implies Remain()==0.
+
+//---------------------------------------------------------------------------
 void File__Analyze::Get_SE(int32s &Info)
 {
     INTEGRITY_SIZE_ATLEAST_BUFFER();
-    int8u LeadingZeroBits=0;
-    while(BS->Remain()>0 && !BS->GetB())
-        LeadingZeroBits++;
-    INTEGRITY_INT(LeadingZeroBits<=32)
-    double InfoD=pow((float)2, (float)LeadingZeroBits)-1+BS->Get4(LeadingZeroBits);
-    INTEGRITY_INT(InfoD<int32u(-1))
-    Info=(int32s)(pow((double)-1, InfoD+1)*(int32u)ceil(InfoD/2));
+    Info=BS->GetSE();
+    INTEGRITY_INT(!BS->BufferUnderRun())
 }
 
 //---------------------------------------------------------------------------
 void File__Analyze::Get_UE(int32u &Info)
 {
     INTEGRITY_SIZE_ATLEAST_BUFFER();
-    int8u LeadingZeroBits=0;
-    while(BS->Remain()>0 && !BS->GetB())
-        LeadingZeroBits++;
-    INTEGRITY_INT(LeadingZeroBits<=32)
-    double InfoD=pow((float)2, (float)LeadingZeroBits);
-    Info=(int32u)InfoD-1+BS->Get4(LeadingZeroBits);
+    Info=BS->GetUE();
+    INTEGRITY_INT(!BS->BufferUnderRun())
 }
 
 //---------------------------------------------------------------------------
 void File__Analyze::Skip_UE()
 {
     INTEGRITY(BS->Remain())
-    int8u LeadingZeroBits=0;
-    while(BS->Remain()>0 && !BS->GetB())
-        LeadingZeroBits++;
-    BS->Skip(LeadingZeroBits);
+    BS->GetUE();
+    INTEGRITY(!BS->BufferUnderRun())
 }
 
 //***************************************************************************
@@ -1292,7 +1337,7 @@ void File__Analyze::Get_ISO_6937_2(int64u Bytes, Ztring &Info)
                     Info+=Ztring().From_Unicode(ISO_6937_2_Tables[((Buffer[Pos]-0xC0))*0x40+(Buffer[Pos+1]-0x40)]);
                 else
                 {
-                Info+=(Char)(Buffer[Pos+1]);
+                Info+=Ztring().From_Unicode((wchar_t)Buffer[Pos+1]);
                 Info+=Ztring().From_Unicode(&EscapeChar, 1); //(EscapeChar) after new ZenLib release
                 }
                 EscapeChar=L'\x0000';
@@ -1465,7 +1510,8 @@ size_t File__Analyze::SizeUpTo0(size_t MaxSize)
 {
     auto Buffer_Begin=Buffer+Buffer_Offset+(size_t)Element_Offset;
     auto Buffer_Current=Buffer_Begin;
-    auto Buffer_End=Buffer+Buffer_Offset+(MaxSize>((size_t)Element_Size)?((size_t)Element_Size):MaxSize);
+    auto Remaining=(size_t)(Element_Size-Element_Offset);
+    auto Buffer_End=Buffer_Begin+(MaxSize>Remaining?Remaining:MaxSize);
     while (Buffer_Current<Buffer_End && *Buffer_Current)
         Buffer_Current++;
     return Buffer_Current-Buffer_Begin;
@@ -1480,9 +1526,8 @@ void File__Analyze::Skip_PA()
 {
     INTEGRITY_SIZE_ATLEAST(1);
     int8u Size=Buffer[Buffer_Offset+Element_Offset];
-    int8u Pad=(Size%2)?0:1;
-    INTEGRITY_SIZE_ATLEAST(1+Size+Pad);
-    Element_Offset+=(size_t)(1+Size+Pad);
+    INTEGRITY_SIZE_ATLEAST(1+(int64u)Size);
+    Element_Offset+=1+Size;
 }
 
 //***************************************************************************
@@ -1497,6 +1542,27 @@ void File__Analyze::Skip_XX(int64u Bytes)
         INTEGRITY_SIZE_ATLEAST(Bytes);
     }
     Element_Offset+=Bytes;
+}
+
+//---------------------------------------------------------------------------
+void File__Analyze::Skip_Bytes_(int64u Bytes)
+{
+    INTEGRITY_SIZE_ATLEAST(Bytes);
+    Element_Offset+=Bytes;
+}
+
+//---------------------------------------------------------------------------
+void File__Analyze::Skip_BS_(size_t Bits)
+{
+    INTEGRITY(Bits<=BS->Remain())
+    BS->Skip(Bits);
+}
+
+//---------------------------------------------------------------------------
+void File__Analyze::Skip_BT_(size_t Bits)
+{
+    INTEGRITY(Bits<=BT->Remain())
+    BT->Skip(Bits);
 }
 
 //***************************************************************************

@@ -22,6 +22,9 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Video/File_Av1.h"
+#if defined(MEDIAINFO_T35_YES)
+    #include "MediaInfo/Multiple/File_T35.h"
+#endif //defined(MEDIAINFO_T35_YES)
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #include "ThirdParty/fmt/format.h"
 //---------------------------------------------------------------------------
@@ -36,6 +39,7 @@ namespace MediaInfoLib
 //---------------------------------------------------------------------------
 extern const char* Mpegv_colour_primaries(int8u colour_primaries);
 extern const char* Mpegv_transfer_characteristics(int8u transfer_characteristics);
+extern std::string Mpegv_colour_description(const char* Name, int64u Value);
 extern const char* Mpegv_matrix_coefficients(int8u matrix_coefficients);
 extern const char* Mpegv_matrix_coefficients_ColorSpace(int8u matrix_coefficients);
 extern const char* Avc_video_full_range[];
@@ -71,6 +75,7 @@ static const char* Av1_seq_profile(int8u seq_profile)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Av1_metadata_type(int8u metadata_type)
 {
     switch (metadata_type)
@@ -92,6 +97,7 @@ static const char* Av1_frame_type[4] =
     "Intra Only",
     "Switch",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Av1_chroma_sample_position[3] =
@@ -158,6 +164,9 @@ File_Av1::File_Av1()
 //---------------------------------------------------------------------------
 File_Av1::~File_Av1()
 {
+    #if defined(MEDIAINFO_T35_YES)
+        delete T35_Parser;
+    #endif //defined(MEDIAINFO_T35_YES)
 }
 
 //***************************************************************************
@@ -169,7 +178,8 @@ void File_Av1::Streams_Accept()
 {
     Fill(Stream_General, 0, General_Format, "AV1");
 
-    Stream_Prepare(Stream_Video);
+    if (!Count_Get(Stream_Video))
+        Stream_Prepare(Stream_Video); //Already there if ITU-T T.35 metadata (e.g. AFD) was parsed before
     Fill(Stream_Video, 0, Video_Format, "AV1");
 }
 
@@ -195,57 +205,15 @@ void File_Av1::Streams_Finish()
     }
 
     //Merge info about different HDR formats
-    auto HDR_Format = HDR.find(Video_HDR_Format);
-    if (HDR_Format != HDR.end())
-    {
-        std::bitset<HdrFormat_Max> HDR_Present;
-        size_t HDR_FirstFormatPos = (size_t)-1;
-        for (size_t i = 0; i < HdrFormat_Max; ++i)
-            if (!HDR_Format->second[i].empty())
-            {
-                if (HDR_FirstFormatPos == (size_t)-1)
-                    HDR_FirstFormatPos = i;
-                HDR_Present[i] = true;
-            }
-        bool LegacyStreamDisplay = MediaInfoLib::Config.LegacyStreamDisplay_Get();
-        for (const auto& HDR_Item : HDR)
+    Fill_HDR(HDR);
+    HDR.clear(); //Streams_Finish() may be called again (e.g. by Matroska), values must not be added twice
+    #if defined(MEDIAINFO_T35_YES)
+        if (T35_Parser)
         {
-            size_t i = HDR_FirstFormatPos;
-            size_t HDR_FirstFieldNonEmpty = (size_t)-1;
-            if (HDR_Item.first > Video_HDR_Format_Compatibility)
-            {
-                for (; i < HdrFormat_Max; ++i)
-                {
-                    if (!HDR_Present[i])
-                        continue;
-                    if (HDR_FirstFieldNonEmpty == (size_t)-1 && !HDR_Item.second[i].empty())
-                        HDR_FirstFieldNonEmpty = i;
-                    if (!HDR_Item.second[i].empty() && HDR_FirstFieldNonEmpty < HdrFormat_Max && HDR_Item.second[i] != HDR_Item.second[HDR_FirstFieldNonEmpty])
-                        break;
-                }
-            }
-            if (i == HdrFormat_Max && HDR_FirstFieldNonEmpty != (size_t)-1)
-                Fill(Stream_Video, 0, HDR_Item.first, HDR_Item.second[HDR_FirstFieldNonEmpty]);
-            else
-            {
-                ZtringList Value;
-                Value.Separator_Set(0, __T(" / "));
-                if (i != HdrFormat_Max)
-                    for (i = HDR_FirstFormatPos; i < HdrFormat_Max; ++i)
-                    {
-                        if (!LegacyStreamDisplay && HDR_FirstFormatPos != HdrFormat_SmpteSt2086 && i >= HdrFormat_SmpteSt2086)
-                            break;
-                        if (!HDR_Present[i])
-                            continue;
-                        Value.push_back(HDR_Item.second[i]);
-                    }
-                auto Value_Flat = Value.Read();
-                if (!Value.empty() && Value_Flat.size() > (Value.size() - 1) * 3)
-                    Fill(Stream_Video, 0, HDR_Item.first, Value.Read());
-            }
+            T35_Parser->SmpteSt209450_Fill(this, Stream_Video, 0);
+            T35_Parser->GA94_03_Streams_Finish(this, "ITU-T T.35");
         }
-        HDR.clear(); //Streams_Finish() may be called again (e.g. by Matroska), values must not be added twice
-    }
+    #endif //defined(MEDIAINFO_T35_YES)
 
     if (!maximum_content_light_level.empty())
     {
@@ -259,6 +227,100 @@ void File_Av1::Streams_Finish()
     }
 
     DolbyVision_Streams_Fill(DV_RPU_data, DV_Source_AV1);
+}
+
+//***************************************************************************
+// Buffer - File header
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+//Size (leb128) read before the parsing of the elements: 1 if read, 0 if the data ends before its end, -1 if it is longer than 8 bytes
+static int Av1_leb128(const int8u* Buffer, size_t Buffer_Size, size_t& Offset, int64u& Value)
+{
+    Value=0;
+    for (int8u i=0; i<8; i++)
+    {
+        if (Offset>=Buffer_Size)
+            return 0;
+        int8u leb128_byte=Buffer[Offset++];
+        Value|=(static_cast<int64u>(leb128_byte&0x7f)<<(i*7));
+        if (!(leb128_byte&0x80))
+            return 1;
+    }
+    return -1;
+}
+
+//---------------------------------------------------------------------------
+bool File_Av1::FileHeader_Begin()
+{
+    if (IsSub && !IsFormatCandidate)
+        return true; //Elements given by the container
+
+    //A stream starts with a temporal delimiter (or a sequence header if the temporal delimiters were removed): tested before parsing the
+    //elements, else the parser waits for an element of a size read in the data of a file in another format and keeps this data up to
+    //Buffer_MaximumSize, when all the parsers test the same buffers (data given by buffers, see File__MultipleParsing)
+    size_t Offset=0;
+    int64u Size=(int64u)-1;
+    if (IsAnnexB)
+    {
+        for (int8u i=0; i<3; i++) //temporal_unit_size, frame_unit_size, obu_length
+        {
+            int64u Container_Size=Size;
+            size_t Begin=Offset;
+            int Result=Av1_leb128(Buffer, Buffer_Size, Offset, Size);
+            if (!Result)
+                return false; //Must wait for more data
+            if (Result<0 || !Size || (i && Offset-Begin+Size>Container_Size))
+            {
+                Reject();
+                return false;
+            }
+        }
+    }
+    size_t obu_Begin=Offset;
+    if (Offset>=Buffer_Size)
+        return false; //Must wait for more data
+    int8u obu_header=Buffer[Offset++];
+    int8u obu_type=(obu_header>>3)&0xF;
+    bool obu_extension_flag=(obu_header>>2)&1;
+    bool obu_has_size_field=(obu_header>>1)&1;
+    if ((obu_header&0x81) //forbidden_bit, obu_reserved_1bit
+     || (obu_type!=1 && obu_type!=2) //sequence_header, temporal_delimiter
+     || (!IsAnnexB && !obu_has_size_field)) //obu_size of each OBU in the low overhead format
+    {
+        Reject();
+        return false;
+    }
+    if (obu_extension_flag)
+        Offset++;
+    int64u obu_size;
+    if (obu_has_size_field)
+    {
+        int Result=Av1_leb128(Buffer, Buffer_Size, Offset, obu_size);
+        if (!Result)
+            return false; //Must wait for more data
+        if (Result<0)
+        {
+            Reject();
+            return false;
+        }
+    }
+    else
+    {
+        if (Size<Offset-obu_Begin) //obu_length (Annex B) shorter than the header
+        {
+            Reject();
+            return false;
+        }
+        obu_size=Size-(Offset-obu_Begin);
+    }
+    if ((obu_type==1)!=(obu_size!=0)) //sequence_header has a payload, temporal_delimiter has none
+    {
+        Reject();
+        return false;
+    }
+
+    return true;
 }
 
 //***************************************************************************
@@ -481,12 +543,12 @@ void File_Av1::sequence_header()
     if (!reduced_still_picture_header)
     {
         TEST_SB_SKIP(                                           "frame_id_numbers_present_flag");
-            Skip_S1(4,                                          "delta_frame_id_length_minus2");
-            Skip_S1(3,                                          "frame_id_length_minus1");
+            Skip_S1(4,                                          "delta_frame_id_length_minus_2");
+            Skip_S1(3,                                          "additional_frame_id_length_minus_1");
         TEST_SB_END();
     }
     Skip_SB(                                                    "use_128x128_superblock");
-    Skip_SB(                                                    "enable_dual_filter");
+    Skip_SB(                                                    "enable_filter_intra");
     Skip_SB(                                                    "enable_intra_edge_filter");
     if (!reduced_still_picture_header)
     {
@@ -543,7 +605,7 @@ void File_Av1::sequence_header()
         TESTELSE_SB_END();
         if (mono_chrome)
         {
-            color_range=true;
+            Get_SB(color_range,                                 "color_range"); Param_Info1(Avc_video_full_range[color_range]);
             subsampling_x=true;
             subsampling_y=true;
         }
@@ -584,7 +646,8 @@ void File_Av1::sequence_header()
             if (subsampling_x && subsampling_y)
                 Get_S1 ( 2, chroma_sample_position,             "chroma_sample_position");
         }
-        Skip_SB(                                                "separate_uv_delta_q");
+        if (!mono_chrome)
+            Skip_SB(                                            "separate_uv_delta_q");
     Element_End0();
     Get_SB (film_grain_params_present,                          "film_grain_params_present");
     trailing_bits();
@@ -608,9 +671,9 @@ void File_Av1::sequence_header()
             if (color_description_present_flag)
             {
                 Fill(Stream_Video, 0, Video_colour_description_present, "Yes");
-                Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_primaries(color_primaries));
-                Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_transfer_characteristics(transfer_characteristics));
-                Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_matrix_coefficients(matrix_coefficients));
+                Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_description(Mpegv_colour_primaries(color_primaries), color_primaries).c_str());
+                Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_colour_description(Mpegv_transfer_characteristics(transfer_characteristics), transfer_characteristics).c_str());
+                Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_colour_description(Mpegv_matrix_coefficients(matrix_coefficients), matrix_coefficients).c_str());
             }
             if (mono_chrome ||  !(color_primaries==1 && transfer_characteristics==13 && matrix_coefficients==0))
                 Fill(Stream_Video, 0, Video_colour_range, Avc_video_full_range[color_range]);
@@ -668,7 +731,7 @@ void File_Av1::frame_header()
                 Accept();
             }
         }
-        if (!Status[IsFilled] && Frame_Count >= (Frame_Count_Valid << 2)) {
+        if (!Status[IsFilled] && Frame_Count >= (Frame_Count_Valid << 2) && !(MustExtendParsingDuration && Config->ParseSpeed >= 0.3 && Frame_Count < 512)) { //Caption services may start later, same count of frames as for AVC
             Fill();
             if (Config->ParseSpeed <= 1.0) {
                 Finish();
@@ -688,21 +751,20 @@ void File_Av1::frame_header_uncompressed_header()
         show_existing_frame = false;
     }
     else {
-        int8u frame_type;
-        TEST_SB_GET (show_existing_frame,                       "show_existing_frame");
+        TESTELSE_SB_GET (show_existing_frame,                   "show_existing_frame");
             Skip_BS(Data_BS_Remain(),                           "(Not parsed)");
-            BS_End();
-            return;
-        TEST_SB_END();
-        Get_S1 (2, frame_type,                                  "frame_type"); Param_Info1(Av1_frame_type[frame_type]);
+        TESTELSE_SB_ELSE(                                       "show_existing_frame");
+            int8u frame_type;
+            Get_S1 (2, frame_type,                              "frame_type"); Param_Info1(Av1_frame_type[frame_type]);
 
-        FILLING_BEGIN();
-            GOP.push_back((frame_type&1)?'P':'I');
-        FILLING_ELSE();
-            GOP.push_back(' ');
-        FILLING_END();
-        if (GOP.size()>=512)
-            GOP.erase(0, 128);
+            FILLING_BEGIN();
+                GOP.push_back((frame_type&1)?'P':'I');
+            FILLING_ELSE();
+                GOP.push_back(' ');
+            FILLING_END();
+            if (GOP.size()>=512)
+                GOP.erase(0, 128);
+        TESTELSE_SB_END();
     }
     Element_End0();
     BS_End();
@@ -754,7 +816,7 @@ void File_Av1::metadata_hdr_mdcv()
         HDR_Format = __T("SMPTE ST 2086");
         HDR[Video_HDR_Format_Compatibility][HdrFormat_SmpteSt2086] = "HDR10";
     }
-    Get_MasteringDisplayColorVolume(HDR[Video_MasteringDisplay_ColorPrimaries][HdrFormat_SmpteSt2086], HDR[Video_MasteringDisplay_Luminance][HdrFormat_SmpteSt2086], true);
+    Get_MasteringDisplayColorVolume(HDR[Video_MasteringDisplay_ColorPrimaries][HdrFormat_SmpteSt2086], HDR[Video_MasteringDisplay_Luminance][HdrFormat_SmpteSt2086], MdcvFormat_Av1);
 
     BS_Begin();
     trailing_bits();
@@ -764,327 +826,30 @@ void File_Av1::metadata_hdr_mdcv()
 //---------------------------------------------------------------------------
 void File_Av1::metadata_itu_t_t35()
 {
-    //Parsing
-    int8u itu_t_t35_country_code;
-    Get_B1(itu_t_t35_country_code,                              "itu_t_t35_country_code");
-    if (itu_t_t35_country_code == 0xFF)
-        Skip_B1(                                                "itu_t_t35_country_code_extension_byte");
-
-    switch (itu_t_t35_country_code)
-    {
-    case 0xB5: Param_Info1("United States"); metadata_itu_t_t35_B5(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-void File_Av1::metadata_itu_t_t35_B5()
-{
-    int16u itu_t_t35_terminal_provider_code;
-    Get_B2(itu_t_t35_terminal_provider_code,                    "itu_t_t35_terminal_provider_code");
-
-    switch (itu_t_t35_terminal_provider_code)
-    {
-    case 0x003B: Param_Info1("Dolby Laboratories, Inc."); metadata_itu_t_t35_B5_003B(); break;
-    case 0x003C: Param_Info1("Samsung Electronics America"); metadata_itu_t_t35_B5_003C(); break;
-    case 0x5890: Param_Info1("AOMedia"); metadata_itu_t_t35_B5_5890(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-void File_Av1::metadata_itu_t_t35_B5_003B()
-{
-    int32u itu_t_t35_terminal_provider_oriented_code;
-    Get_B4(itu_t_t35_terminal_provider_oriented_code,           "itu_t_t35_terminal_provider_oriented_code");
-
-    switch (itu_t_t35_terminal_provider_oriented_code)
-    {
-    case 0x00000800: metadata_itu_t_t35_B5_003B_00000800(); break;
-    }
-
-}
-
-//---------------------------------------------------------------------------
-void File_Av1::metadata_itu_t_t35_B5_003B_00000800()
-{
-    Element_Info1("Extensible Metadata Delivery Format (EMDF)");
-
-    auto Get_V4{ [this](int8u Bits, int32u& Info, const char* Name)
-            {
-                Info = 0;
-
-            #if MEDIAINFO_TRACE
-                int8u Count = 0;
-            #endif //MEDIAINFO_TRACE
-                for (;;)
-                {
-                    if (BS->Remain() < Bits + 1u)
-                    {
-                        Trusted_IsNot("Variable length value not valid");
-                        break;
-                    }
-                    Info += BS->Get4(Bits);
-            #if MEDIAINFO_TRACE
-                    Count += Bits;
-            #endif //MEDIAINFO_TRACE
-                    if (!BS->GetB())
-                        break;
-                    Info <<= Bits;
-                    Info += (1 << Bits);
-                }
-            #if MEDIAINFO_TRACE
-                if (Trace_Activated)
-                {
-                    Param(Name, Info, Count);
-                    Param_Info(__T("(") + Ztring::ToZtring(Count) + __T(" bits)"));
-                }
-            #endif //MEDIAINFO_TRACE
-            }
-        };
-
-    auto Skip_V4{ [&](int8u Bits, const char* Name) {
-                int32u Info;
-                Get_V4(Bits, Info, Name);
-            }
-        };
-
-    BS_Begin();
-    size_t Start = Data_BS_Remain();
-    int32u version, key_id;
-    Element_Begin1("emdf_container");
-    Get_S4 (2, version,                                         "emdf_version");
-    if (version == 3)
-    {
-        int32u add;
-        Get_V4(2, add,                                          "emdf_version addition");
-        version += add;
-    }
-    if (version)
-    {
-        Skip_BS(Data_BS_Remain(),                               "(Unparsed emdf_container data)");
-        Element_End0(); 
-        BS_End();
-        return;
-    }
-
-    Get_S4 (3, key_id,                                          "key_id");
-    if (key_id == 7)
-    {
-        int32u add;
-        Get_V4 (3, add,                                         "key_id addition");
-        key_id += add;
-    }
-    Param_Info1C(key_id == 0x6, "Ignore protection bits");
-
-    int32u emdf_payload_id = 0;
-        
-    for(;;)
-    {
-        Element_Begin1("emdf_payload");
-        Get_S4 (5, emdf_payload_id,                             "emdf_payload_id");
-        if (emdf_payload_id==0x1F)
+    #if defined(MEDIAINFO_T35_YES)
+        //Parsing
+        if (!T35_Parser)
         {
-            int32u add;
-            Get_V4 (5, add,                                     "emdf_payload_id addition");
-            emdf_payload_id += add;
+            T35_Parser=new File_T35(this, &HDR, nullptr, &DV_RPU_data);
+            Open_Buffer_Init(T35_Parser);
         }
-
-        Element_Info1C(emdf_payload_id == 256, "Dolby Vision Reference Processing Unit (RPU)");
-        if (emdf_payload_id == 0x00)
+        if (!T35_Parser->AspectRatio)
         {
-            Element_End0();
-            break;
+            const auto Height=Retrieve_Value(Stream_Video, 0, Video_Height).To_float64();
+            if (Height)
+                T35_Parser->AspectRatio=Retrieve_Value(Stream_Video, 0, Video_Width).To_float64()/Height;
         }
-
-        Element_Begin1("emdf_payload_config");
-
-        bool smploffste = false;
-        Get_SB (smploffste,                                     "smploffste");
-        if (smploffste)
+        T35_Parser->FrameInfo.PCR=FrameInfo.PCR;
+        T35_Parser->FrameInfo.PTS=FrameInfo.PTS;
+        T35_Parser->FrameInfo.DTS=FrameInfo.DTS;
+        Open_Buffer_Continue(T35_Parser);
+        Merge_Conformance(*T35_Parser);
+        if (T35_Parser->GA94_03_IsPresent)
         {
-            Skip_S2(11,                                         "smploffst");
-            Skip_SB(                                            "reserved");
+            MustExtendParsingDuration=true;
+            Buffer_TotalBytes_Fill_Max=(int64u)-1; //Disabling this feature for this format, this is done in the parser
         }
-
-        TEST_SB_SKIP(                                           "duratione");
-            Skip_V4(11,                                         "duration");
-        TEST_SB_END();
-        TEST_SB_SKIP(                                           "groupide");
-            Skip_V4(2,                                          "groupid");
-        TEST_SB_END();
-        TEST_SB_SKIP(                                           "codecdatae");
-            Skip_S1(8,                                          "reserved");
-        TEST_SB_END();
-
-        bool discard_unknown_payload = false;
-        Get_SB(discard_unknown_payload,                         "discard_unknown_payload");
-        if (!discard_unknown_payload)
-        {
-            bool payload_frame_aligned = false;
-            if (!smploffste)
-            {
-                Get_SB (payload_frame_aligned,                  "payload_frame_aligned");
-                if (payload_frame_aligned)
-                {
-                    Skip_SB(                                    "create_duplicate");
-                    Skip_SB(                                    "remove_duplicate");
-                }
-            }
-
-            if (smploffste || payload_frame_aligned)
-            {
-                Skip_S1(5,                                      "priority");
-                Skip_S1(2,                                      "proc_allowed");
-            }
-        }
-
-        Element_End0(); // emdf_payload_config
-
-        int32u emdf_payload_size = 0;
-        Get_V4 (8, emdf_payload_size,                           "emdf_payload_size");
-        if (emdf_payload_size > Data_BS_Remain() / 8)
-        {
-            Trusted_IsNot("emdf_payload_size is too large");
-            Skip_BS(Data_BS_Remain(),                           "(Problem)");
-            Element_End0(); // emdf_payload
-            break;
-        }
-        size_t emdf_payload_End = Data_BS_Remain() - static_cast<size_t>(emdf_payload_size) * 8;
-
-        Element_Begin1("emdf_payload_bytes");
-            switch (emdf_payload_id)
-            {
-                case 256: Get_DolbyVision_ReferenceProcessingUnit(DV_RPU_data, emdf_payload_End); break;
-                default : Skip_BS(static_cast<size_t>(emdf_payload_size) * 8, "(Unknown)"); break;
-            }
-            size_t RemainginBits=Data_BS_Remain();
-            if (RemainginBits>=emdf_payload_End)
-            {
-                if (RemainginBits>emdf_payload_End)
-                    Skip_BS(RemainginBits-emdf_payload_End,     "(Unparsed bits)");
-            }
-            else
-            {
-                //There is a problem, too many bits were consumed by the parser. //TODO: prevent the parser to consume more bits than count of bits in this element
-                if (Data_BS_Remain())
-                    Skip_BS(Data_BS_Remain(),                   "(Problem during emdf_payload parsing)");
-                else
-                    Skip_BS(Data_BS_Remain(),                   "(Problem during emdf_payload parsing, going to end directly)");
-                Element_End0();
-                Element_End0();
-                break;
-            }
-        Element_End0(); // emdf_payload_bytes
-
-        Element_End0(); // emdf_payload
-    }
-
-    Element_Begin1("emdf_protection");
-
-    int8u len_primary = 0, len_second = 0;
-    Get_S1(2, len_primary,                                      "protection_length_primary");
-    Get_S1(2, len_second,                                       "protection_length_secondary");
-
-    switch (len_primary)
-    {
-        //case 0: break; //protection_length_primary coherency was already tested in sync layer
-        case 1: len_primary = 8; break;
-        case 2: len_primary = 32; break;
-        case 3: len_primary = 128; break;
-        default:; //Cannot append, read only 2 bits
-    };
-    switch (len_second)
-    {
-        case 0: len_second = 0; break;
-        case 1: len_second = 8; break;
-        case 2: len_second = 32; break;
-        case 3: len_second = 128; break;
-        default:; //Cannot append, read only 2 bits
-    };
-    Skip_BS(len_primary,                                        "protection_bits_primary");
-    if (len_second)
-        Skip_BS(len_second,                                     "protection_bits_secondary");
-
-    Element_End0(); // emdf_protection
-
-    Element_End0(); // emdf_container
-    BS_End();
-}
-
-//---------------------------------------------------------------------------
-void File_Av1::metadata_itu_t_t35_B5_003C()
-{
-    int16u itu_t_t35_terminal_provider_oriented_code;
-    Get_B2(itu_t_t35_terminal_provider_oriented_code,           "itu_t_t35_terminal_provider_oriented_code");
-
-    switch (itu_t_t35_terminal_provider_oriented_code)
-    {
-    case 0x0001: case 0x0003: metadata_itu_t_t35_B5_003C_0001(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-void File_Av1::metadata_itu_t_t35_B5_003C_0001()
-{
-    int8u application_identifier;
-    Get_B1(application_identifier,                              "application_identifier");
-
-    switch (application_identifier)
-    {
-    case 0x04: metadata_itu_t_t35_B5_003C_0001_04(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-void File_Av1::metadata_itu_t_t35_B5_003C_0001_04()
-{
-    Element_Info1("SMPTE ST 2094 App 4");
-
-    int8u application_version{};
-    bool IsHDRplus{ false }, tone_mapping_flag{};
-    Get_SMPTE_ST_2094_40(application_version, IsHDRplus, tone_mapping_flag);
-
-    FILLING_BEGIN();
-        auto& HDR_Format=HDR[Video_HDR_Format][HdrFormat_SmpteSt209440];
-        if (HDR_Format.empty())
-        {
-            HDR_Format=__T("SMPTE ST 2094 App 4");
-            HDR[Video_HDR_Format_Version][HdrFormat_SmpteSt209440].From_Number(application_version);
-            if (IsHDRplus)
-                HDR[Video_HDR_Format_Compatibility][HdrFormat_SmpteSt209440]=tone_mapping_flag?__T("HDR10+ Profile B"):__T("HDR10+ Profile A");
-        }
-    FILLING_END();
-}
-
-//---------------------------------------------------------------------------
-void File_Av1::metadata_itu_t_t35_B5_5890()
-{
-    int8u itu_t_t35_terminal_provider_oriented_code;
-    Get_B1(itu_t_t35_terminal_provider_oriented_code,           "itu_t_t35_terminal_provider_oriented_code");
-
-    switch (itu_t_t35_terminal_provider_oriented_code)
-    {
-    case 0x01: metadata_itu_t_t35_B5_5890_01(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-void File_Av1::metadata_itu_t_t35_B5_5890_01()
-{
-    Element_Info1("AOMedia Film Grain Synthesis 1 (AFGS1)");
-
-    Element_Begin1("av1_film_grain_param_sets");
-    BS_Begin();
-    bool afgs1_enable_flag;
-    Get_SB(afgs1_enable_flag,                                   "afgs1_enable_flag");
-    if (!afgs1_enable_flag) {
-        BS_End();
-        return;
-    }
-    Skip_S1(4,                                                  "reserved_4bits");
-    Skip_S1(3,                                                  "num_film_grain_sets_minus1");
-    BS_End();
-    Skip_XX(Element_Size - Element_Offset, "(Not parsed)");
-    Element_End0();
+    #endif //defined(MEDIAINFO_T35_YES)
 }
 
 //---------------------------------------------------------------------------
@@ -1329,6 +1094,9 @@ std::string File_Av1::GOP_Detect (std::string PictureTypes)
 
 void File_Av1::Get_leb128(int64u& Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info=0;
     for (int8u i=0; i<8; i++)
     {

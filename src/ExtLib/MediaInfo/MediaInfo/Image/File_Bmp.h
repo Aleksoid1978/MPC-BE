@@ -28,6 +28,10 @@ namespace MediaInfoLib
 
 class File_Bmp : public File__Analyze
 {
+public :
+    //In
+    bool FromIco=false; //Image of an ICO or CUR file: DIB without the file header, height of the colour and transparency masks together, format given by the container
+
 protected :
     //Buffer - File header
     bool FileHeader_Begin();

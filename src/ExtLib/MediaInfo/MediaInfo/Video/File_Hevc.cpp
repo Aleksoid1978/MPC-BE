@@ -67,16 +67,9 @@ extern const char* Hevc_profile_idc(int32u profile_idc)
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Video/File_Hevc.h"
-#include "MediaInfo/Video/File_Avc.h"
-#if defined(MEDIAINFO_AFDBARDATA_YES)
-    #include "MediaInfo/Video/File_AfdBarData.h"
-#endif //defined(MEDIAINFO_AFDBARDATA_YES)
-#if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-    #include "MediaInfo/Text/File_DtvccTransport.h"
-#endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
 #include <cmath>
 #include <algorithm>
-#include "MediaInfo/TimeCode.h"
+#include "ThirdParty/TimeCode/TimeCode.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #if MEDIAINFO_EVENTS
     #include "MediaInfo/MediaInfo_Config_PerPackage.h"
@@ -94,48 +87,7 @@ namespace MediaInfoLib
 //***************************************************************************
 
 //---------------------------------------------------------------------------
-static const int8u Hevc_SubWidthC[]=
-{
-    1,
-    2,
-    2,
-    1,
-};
-
-//---------------------------------------------------------------------------
-static const int8u Hevc_SubHeightC[]=
-{
-    1,
-    2,
-    1,
-    1,
-};
-
-//---------------------------------------------------------------------------
-static const char* Hevc_chroma_format_idc(int8u chroma_format_idc)
-{
-    switch (chroma_format_idc)
-    {
-        case 1: return "4:2:0";
-        case 2: return "4:2:2";
-        case 3: return "4:4:4";
-        default: return "";
-    }
-}
-
-//---------------------------------------------------------------------------
-static const char* Hevc_chroma_format_idc_ColorSpace(int8u chroma_format_idc)
-{
-    switch (chroma_format_idc)
-    {
-        case 0: return "Y";
-        case 1: return "YUV";
-        case 2: return "YUV";
-        default: return "";
-    }
-}
-
-//---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Hevc_pic_type[]=
 {
     "I",
@@ -178,12 +130,13 @@ static const char* Hevc_slice_type(int32u slice_type)
 {
     switch (slice_type)
     {
-        case 0 : return "P";
-        case 1 : return "B";
+        case 0 : return "B";
+        case 1 : return "P";
         case 2 : return "I";
         default: return "";
     }
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 extern const char* Mpegv_colour_primaries(int8u colour_primaries);
@@ -208,6 +161,7 @@ extern const char* Avc_video_full_range[];
 
 //---------------------------------------------------------------------------
 File_Hevc::File_Hevc()
+:File__Nalu(NaluHeader_Hevc, "HEVC")
 {
     //Config
     #if MEDIAINFO_EVENTS
@@ -223,37 +177,29 @@ File_Hevc::File_Hevc()
     Frame_Count_NotParsedIncluded=0;
 
     //In
-    Frame_Count_Valid=0;
     FrameIsAlwaysComplete=false;
     MustParse_VPS_SPS_PPS=false;
     MustParse_VPS_SPS_PPS_FromMatroska=false;
     MustParse_VPS_SPS_PPS_FromFlv=false;
     MustParse_VPS_SPS_PPS_FromLhvc=false;
-    SizedBlocks=false;
     SizedBlocks_FileThenStream=0;
 
-    //File specific
-    lengthSizeMinusOne=(int8u)-1;
-
-    //Specific
-    RiskCalculationN=0;
-    RiskCalculationD=0;
-
     //Temporal references
-    TemporalReferences_DelayedElement=NULL;
     TemporalReferences_Min=0;
     TemporalReferences_Max=0;
     TemporalReferences_Reserved=0;
     TemporalReferences_Offset=0;
     TemporalReferences_Offset_pic_order_cnt_lsb_Last=0;
     TemporalReferences_pic_order_cnt_Min=0;
-    pic_order_cnt_DTS_Ref=(int64u)-1;
-
-    //Text
-    #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-        GA94_03_IsPresent=false;
-        GA94_03_Parser=NULL;
-    #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
+    prevPicOrderCntMsb=0;
+    prevPicOrderCntLsb=(int32u)-1;
+    PicOrderCntVal_Ref=0;
+    Pictures_Decoded=0;
+    Pictures_Decoded_PTS=(int64u)-1;
+    Pictures_Decoded_DTS=(int64u)-1;
+    Pictures_Decoded_SameDts=0;
+    Pictures_Output_PTS=(int64u)-1;
+    Pictures_Duration=(int64u)-1;
 }
 
 //---------------------------------------------------------------------------
@@ -261,9 +207,6 @@ File_Hevc::~File_Hevc()
 {
     Clean_Seq_Parameter();
     Clean_Temp_References();
-    #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-        delete GA94_03_Parser; //GA94_03_Parser=NULL;
-    #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
 }
 //---------------------------------------------------------------------------
 void File_Hevc::Clean_Seq_Parameter()
@@ -286,7 +229,6 @@ void File_Hevc::Clean_Temp_References()
     for (size_t Pos = 0; Pos<TemporalReferences.size(); Pos++)
         delete TemporalReferences[Pos]; //TemporalReferences[Pos]=NULL;
     TemporalReferences.clear();
-    pic_order_cnt_DTS_Ref=(int64u)-1;
 }
 
 //***************************************************************************
@@ -299,6 +241,10 @@ void File_Hevc::Streams_Fill()
     if (MustParse_VPS_SPS_PPS_FromFlv)
         return;
 
+    #if defined(MEDIAINFO_T35_YES)
+        T35_Pictures_Fill();
+    #endif //defined(MEDIAINFO_T35_YES)
+
     if (Count_Get(Stream_Video)==0)
         Stream_Prepare(Stream_Video);
     Fill(Stream_Video, 0, Video_Format, "HEVC");
@@ -310,99 +256,35 @@ void File_Hevc::Streams_Fill()
 
     for (std::vector<seq_parameter_set_struct*>::iterator seq_parameter_set_Item=seq_parameter_sets.begin(); seq_parameter_set_Item!=seq_parameter_sets.end(); ++seq_parameter_set_Item)
         if ((*seq_parameter_set_Item))
-            Streams_Fill(seq_parameter_set_Item);
-
-    //Library name
-    Fill(Stream_General, 0, General_Encoded_Library, Encoded_Library);
-    Fill(Stream_General, 0, General_Encoded_Library_Name, Encoded_Library_Name);
-    Fill(Stream_General, 0, General_Encoded_Library_Version, Encoded_Library_Version);
-    Fill(Stream_General, 0, General_Encoded_Library_Settings, Encoded_Library_Settings);
-    Fill(Stream_Video, 0, Video_Encoded_Library, Encoded_Library);
-    Fill(Stream_Video, 0, Video_Encoded_Library_Name, Encoded_Library_Name);
-    Fill(Stream_Video, 0, Video_Encoded_Library_Version, Encoded_Library_Version);
-    Fill(Stream_Video, 0, Video_Encoded_Library_Settings, Encoded_Library_Settings);
-
-    //Merge info about different HDR formats
-    auto HDR_Format=HDR.find(Video_HDR_Format);
-    if (HDR_Format!=HDR.end())
-    {
-        bitset<HdrFormat_Max> HDR_Present;
-        size_t HDR_FirstFormatPos=(size_t)-1;
-        for (size_t i=0; i<HdrFormat_Max; i++)
-            if (!HDR_Format->second[i].empty())
-            {
-                if (HDR_FirstFormatPos==(size_t)-1)
-                    HDR_FirstFormatPos=i;
-                HDR_Present[i]=true;
-            }
-        bool LegacyStreamDisplay=MediaInfoLib::Config.LegacyStreamDisplay_Get();
-        for (const auto& HDR_Item: HDR)
         {
-            size_t i=HDR_FirstFormatPos;
-            size_t HDR_FirstFieldNonEmpty=(size_t)-1;
-            if (HDR_Item.first>Video_HDR_Format_Compatibility)
-            {
-                for (; i<HdrFormat_Max; i++)
-                {
-                    if (!HDR_Present[i])
-                        continue;
-                    if (HDR_FirstFieldNonEmpty==(size_t)-1 && !HDR_Item.second[i].empty())
-                        HDR_FirstFieldNonEmpty=i;
-                    if (!HDR_Item.second[i].empty() && HDR_Item.second[i]!=HDR_Item.second[HDR_FirstFieldNonEmpty])
-                        break;
-                }
-            }
-            if (i==HdrFormat_Max && HDR_FirstFieldNonEmpty!=(size_t)-1)
-                Fill(Stream_Video, 0, HDR_Item.first, HDR_Item.second[HDR_FirstFieldNonEmpty]);
-            else
-            {
-                ZtringList Value;
-                Value.Separator_Set(0, __T(" / "));
-                if (i!=HdrFormat_Max)
-                    for (i=HDR_FirstFormatPos; i<HdrFormat_Max; i++)
-                    {
-                        if (!LegacyStreamDisplay && HDR_FirstFormatPos!=HdrFormat_SmpteSt2086 && i>=HdrFormat_SmpteSt2086)
-                            break;
-                        if (!HDR_Present[i])
-                            continue;
-                        Value.push_back(HDR_Item.second[i]);
-                    }
-                auto Value_Flat = Value.Read();
-                if (!Value.empty() && Value_Flat.size() > (Value.size() - 1) * 3)
-                    Fill(Stream_Video, 0, HDR_Item.first, Value.Read());
-            }
+            //A value of a set only repeating the value of the sets before it (e.g. the same set with another ID) is not added
+            const auto Video_Before=(*Stream)[Stream_Video];
+            const auto Video_More_Before=(*Stream_More)[Stream_Video];
+            Streams_Fill(seq_parameter_set_Item);
+            Streams_RemoveRepetitions(Video_Before, Video_More_Before, (*Stream)[Stream_Video], (*Stream_More)[Stream_Video]);
         }
-    }
+
+    Streams_Fill_Encoded_Library();
+    Streams_Fill_HDR();
     if (!EtsiTS103433.empty())
     {
         Fill(Stream_Video, 0, "EtsiTS103433", EtsiTS103433);
         Fill_SetOptions(Stream_Video, 0, "EtsiTS103433", "N NTN");
     }
-    if (!maximum_content_light_level.empty())
-        Fill(Stream_Video, 0, Video_MaxCLL, maximum_content_light_level);
-    if (!maximum_frame_average_light_level.empty())
-        Fill(Stream_Video, 0, Video_MaxFALL, maximum_frame_average_light_level);
     if (chroma_sample_loc_type_top_field != (int32u)-1)
     {
     Fill(Stream_Video, 0, "ChromaSubsampling_Position", __T("Type ") + Ztring::ToZtring(chroma_sample_loc_type_top_field));
     if (chroma_sample_loc_type_bottom_field != (int32u)-1 && chroma_sample_loc_type_bottom_field != chroma_sample_loc_type_top_field)
         Fill(Stream_Video, 0, "ChromaSubsampling_Position", __T("Type ") + Ztring::ToZtring(chroma_sample_loc_type_bottom_field));
     }
-    if (ambient_viewing_environment_illuminance && !ambient_viewing_environment_illuminance_string.empty()) {
-        Fill(Stream_Video, 0, "AmbientViewingEnvironment_Illuminance", ambient_viewing_environment_illuminance);
-        Fill_SetOptions(Stream_Video, 0, "AmbientViewingEnvironment_Illuminance", "N NF");
-        Fill(Stream_Video, 0, "AmbientViewingEnvironment_Illuminance/String", ambient_viewing_environment_illuminance_string);
-    }
-    if (!ambient_viewing_environment_chromaticity.empty()) {
-        Fill(Stream_Video, 0, "AmbientViewingEnvironment_Chromaticity", ambient_viewing_environment_chromaticity);
-    }
+    Streams_Fill_AmbientViewingEnvironment();
 }
 
 //---------------------------------------------------------------------------
 void File_Hevc::Streams_Fill_Profile(const profile_tier_level_struct& p)
 {
     bool LegacyStreamDisplay=MediaInfoLib::Config.LegacyStreamDisplay_Get();
-    if (!LegacyStreamDisplay && !Retrieve_Const(Stream_Video, 0, Video_Format_Profile).empty())
+    if (!LegacyStreamDisplay && !Retrieve_IsEmpty(Stream_Video, 0, Video_Format_Profile))
         return;
 
     string Profile;
@@ -425,7 +307,7 @@ void File_Hevc::Streams_Fill_Profile(const profile_tier_level_struct& p)
                         ChromaIndex = 3;
                     Profile = Hevc_profile_idc(1);
                     Profile += ' ';
-                    Profile += Hevc_chroma_format_idc(ChromaIndex);
+                    Profile += Nalu_chroma_format_idc(ChromaIndex);
                 }
                 if (p.general_intra_constraint_flag)
                 {
@@ -538,8 +420,8 @@ void File_Hevc::Streams_Fill(std::vector<seq_parameter_set_struct*>::iterator se
     int8u chromaArrayType = seq_parameter_set_Item->ChromaArrayType();
     if (chromaArrayType >= 4)
         chromaArrayType = 0;
-    int32u CropUnitX=Hevc_SubWidthC [chromaArrayType];
-    int32u CropUnitY=Hevc_SubHeightC[chromaArrayType];
+    int32u CropUnitX=Nalu_SubWidthC [chromaArrayType];
+    int32u CropUnitY=Nalu_SubHeightC[chromaArrayType];
     Width -=(seq_parameter_set_Item->conf_win_left_offset+seq_parameter_set_Item->conf_win_right_offset)*CropUnitX;
     Height-=(seq_parameter_set_Item->conf_win_top_offset +seq_parameter_set_Item->conf_win_bottom_offset)*CropUnitY;
 
@@ -635,23 +517,32 @@ void File_Hevc::Streams_Fill(std::vector<seq_parameter_set_struct*>::iterator se
                     }
     }
 
-    Fill(Stream_Video, 0, Video_ColorSpace, Hevc_chroma_format_idc_ColorSpace(seq_parameter_set_Item->chroma_format_idc));
-    Fill(Stream_Video, 0, Video_ChromaSubsampling, Hevc_chroma_format_idc(seq_parameter_set_Item->chroma_format_idc));
+    Fill(Stream_Video, 0, Video_ColorSpace, Nalu_chroma_format_idc_ColorSpace(seq_parameter_set_Item->chroma_format_idc));
+    Fill(Stream_Video, 0, Video_ChromaSubsampling, Nalu_chroma_format_idc(seq_parameter_set_Item->chroma_format_idc));
     if (seq_parameter_set_Item->bit_depth_luma_minus8==seq_parameter_set_Item->bit_depth_chroma_minus8)
         Fill(Stream_Video, 0, Video_BitDepth, seq_parameter_set_Item->bit_depth_luma_minus8+8);
+    if (MaxSlicesCount>1)
+        Fill(Stream_Video, 0, Video_Format_Settings_SliceCount, MaxSlicesCount);
 
-    if (preferred_transfer_characteristics!=2)
-        Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_transfer_characteristics(preferred_transfer_characteristics));
+    Streams_Fill_PreferredTransferCharacteristics();
     const auto vui_parameters = seq_parameter_set_Item->vui_parameters;
+    int32u num_units_in_tick=vui_parameters?vui_parameters->num_units_in_tick:0;
+    int32u time_scale=vui_parameters?vui_parameters->time_scale:0;
+    if ((!num_units_in_tick || !time_scale) && seq_parameter_set_Item->video_parameter_set_id<video_parameter_sets.size() && video_parameter_sets[seq_parameter_set_Item->video_parameter_set_id])
+    {
+        //Timing information of the video parameter set
+        num_units_in_tick=video_parameter_sets[seq_parameter_set_Item->video_parameter_set_id]->num_units_in_tick;
+        time_scale=video_parameter_sets[seq_parameter_set_Item->video_parameter_set_id]->time_scale;
+    }
+    if (num_units_in_tick && time_scale)
+    {
+        float64 FrameRate=(float64)time_scale / num_units_in_tick;
+        if (Interlacement.SeparatedFields)
+            FrameRate/=2; //The tick is per coded picture, so for separated fields it is the field rate; report the frame rate (e.g. 25 fps for 50 fields/s), as for AVC
+        Fill(Stream_Video, StreamPos_Last, Video_FrameRate, FrameRate);
+    }
     if (vui_parameters)
     {
-        if (vui_parameters->time_scale && vui_parameters->num_units_in_tick)
-        {
-            float64 FrameRate=(float64)vui_parameters->time_scale / vui_parameters->num_units_in_tick;
-            if (Interlacement.SeparatedFields)
-                FrameRate/=2; //The tick is per coded picture, so for separated fields it is the field rate; report the frame rate (e.g. 25 fps for 50 fields/s), as for AVC
-            Fill(Stream_Video, StreamPos_Last, Video_FrameRate, FrameRate);
-        }
 
         if (vui_parameters->sar_width && vui_parameters->sar_height)
         {
@@ -667,12 +558,7 @@ void File_Hevc::Streams_Fill(std::vector<seq_parameter_set_struct*>::iterator se
             Fill(Stream_Video, 0, Video_colour_range, Avc_video_full_range[vui_parameters->flags[video_full_range_flag]]);
             if (vui_parameters->flags[colour_description_present_flag])
             {
-                Fill(Stream_Video, 0, Video_colour_description_present, "Yes");
-                Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_primaries(vui_parameters->colour_primaries));
-                Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_transfer_characteristics(vui_parameters->transfer_characteristics));
-                Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_matrix_coefficients(vui_parameters->matrix_coefficients));
-                if (vui_parameters->matrix_coefficients!=2)
-                    Fill(Stream_Video, 0, Video_ColorSpace, Mpegv_matrix_coefficients_ColorSpace(vui_parameters->matrix_coefficients), Unlimited, true, true);
+                Streams_Fill_ColourDescription(vui_parameters->colour_primaries, vui_parameters->transfer_characteristics, vui_parameters->matrix_coefficients);
             }
         }
 
@@ -717,66 +603,27 @@ void File_Hevc::Streams_Fill(std::vector<seq_parameter_set_struct*>::iterator se
                     cbr_flag_IsSet=true;
                 }
             }
-        File_Avc::Fill_BitRate_Mode(this, cbr_flag, cbr_flag_IsSet, cbr_flag_IsValid, bit_rate_value, bit_rate_value_IsValid);
+        Fill_BitRate_Mode(this, cbr_flag, cbr_flag_IsSet, cbr_flag_IsValid, bit_rate_value, bit_rate_value_IsValid);
     }
 }
 
 //---------------------------------------------------------------------------
 void File_Hevc::Streams_Finish()
 {
+    //ITU-T T.35 and Dolby Vision RPU, pictures not output
+    #if defined(MEDIAINFO_T35_YES)
+        T35_Pictures_Fill();
+    #endif //defined(MEDIAINFO_T35_YES)
+
+    if (DV_RPU_data.Count && three_dimensional_reference_displays_info_IsPresent && Retrieve(Stream_Video, 0, Video_Format_Profile).rfind(__T("Multiview Main"), 0)==0)
+        DV_RPU_data.Profile_Forced=20; //Dolby Vision profile 20 is MV-HEVC with 3D reference displays, the RPU has the signature of the single view equivalent
     DolbyVision_Streams_Fill(DV_RPU_data, DV_Source_HEVC);
 
-    //GA94 captions
-    #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-        if (GA94_03_Parser && GA94_03_Parser->Status[IsAccepted])
-        {
-            Clear(Stream_Text);
-
-            Finish(GA94_03_Parser);
-            Merge(*GA94_03_Parser);
-
-            Ztring LawRating=GA94_03_Parser->Retrieve(Stream_General, 0, General_LawRating);
-            if (!LawRating.empty())
-                Fill(Stream_General, 0, General_LawRating, LawRating, true);
-            Ztring Title=GA94_03_Parser->Retrieve(Stream_General, 0, General_Title);
-            if (!Title.empty() && Retrieve(Stream_General, 0, General_Title).empty())
-                Fill(Stream_General, 0, General_Title, Title);
-
-            for (size_t Pos=0; Pos<Count_Get(Stream_Text); Pos++)
-            {
-                Ztring MuxingMode=Retrieve(Stream_Text, Pos, "MuxingMode");
-                Fill(Stream_Text, Pos, "MuxingMode", __T("SCTE 128 / ")+MuxingMode, true);
-            }
-        }
-    #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-}
-
-//***************************************************************************
-// Buffer - Synchro
-//***************************************************************************
-
-//---------------------------------------------------------------------------
-bool File_Hevc::Synched_Test()
-{
-    //Must have enough buffer for having header
-    if (Buffer_Offset+6>Buffer_Size)
-        return false;
-
-    //Quick test of synchro
-    if (Buffer[Buffer_Offset  ]!=0x00
-     || Buffer[Buffer_Offset+1]!=0x00
-     || (Buffer[Buffer_Offset+2]!=0x01 && (Buffer[Buffer_Offset+2]!=0x00 || Buffer[Buffer_Offset+3]!=0x01)))
-    {
-        Synched=false;
-        return true;
-    }
-
-    //Quick search
-    if (!Header_Parser_QuickSearch())
-        return false;
-
-    //We continue
-    return true;
+    //ITU-T T.35, captions
+    #if defined(MEDIAINFO_T35_YES)
+        if (T35_Parser)
+            T35_Parser->GA94_03_Streams_Finish(this, "SCTE 128");
+    #endif //defined(MEDIAINFO_T35_YES)
 }
 
 //***************************************************************************
@@ -932,7 +779,7 @@ bool File_Hevc::Demux_UnpacketizeContainer_Test()
                 TranscodedBuffer_Pos+=(*Data_Item)->AnnexB_Buffer_Size;
             }
         }
-        while (Buffer_Offset<Buffer_Size)
+        while (Buffer_Offset+lengthSizeMinusOne+1+1<=Buffer_Size)
         {
             //Sync layer
             TranscodedBuffer[TranscodedBuffer_Pos]=0x00;
@@ -964,7 +811,7 @@ bool File_Hevc::Demux_UnpacketizeContainer_Test()
             }
 
             //Coherency checking
-            if (Size==0 || Buffer_Offset+Size>Buffer_Size || (Buffer_Offset+Size!=Buffer_Size && Buffer_Offset+Size+lengthSizeMinusOne+1>Buffer_Size))
+            if (Size<2 || Buffer_Offset+Size>Buffer_Size || (Buffer_Offset+Size!=Buffer_Size && Buffer_Offset+Size+lengthSizeMinusOne+1>Buffer_Size))
                 Size=Buffer_Size-Buffer_Offset;
 
             std::memcpy(TranscodedBuffer+TranscodedBuffer_Pos, Buffer+Buffer_Offset, Size);
@@ -976,7 +823,7 @@ bool File_Hevc::Demux_UnpacketizeContainer_Test()
         Buffer_Temp=Buffer;
         Buffer=TranscodedBuffer;
         Buffer_Temp_Size=Buffer_Size;
-        Buffer_Size=TranscodedBuffer_Size;
+        Buffer_Size=TranscodedBuffer_Pos;
         Demux_Offset=Buffer_Size;
     }
     else
@@ -1192,6 +1039,25 @@ void File_Hevc::Synched_Init()
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+bool File_Hevc::NaluFraming_Probe_ConfigurationRecord()
+{
+    if (!MustParse_VPS_SPS_PPS)
+        return true;
+    if (Buffer[Buffer_Offset]==0x01)
+        return false; //configurationVersion of a configuration record, NAL units start with a zero byte of their length or start code
+    MustParse_VPS_SPS_PPS=false; //No configuration record before the frames, or it was not usable
+    MustParse_VPS_SPS_PPS_FromMatroska=false; //No old format detected from the configuration record
+    MustParse_VPS_SPS_PPS_FromFlv=false;
+    return true;
+}
+
+//---------------------------------------------------------------------------
+void File_Hevc::NaluFraming_Probe_AnnexB()
+{
+    SizedBlocks_FileThenStream=0;
+}
+
+//---------------------------------------------------------------------------
 void File_Hevc::Read_Buffer_Unsynched()
 {
     //Impossible to know TimeStamps now
@@ -1200,23 +1066,45 @@ void File_Hevc::Read_Buffer_Unsynched()
 
     //Temp
     pic_struct_Pending=(int8u)-1;
+    Slices_CountInThisFrame=0;
 
     //Temporal references
+    #if defined(MEDIAINFO_T35_YES)
+        T35_Pictures_Fill();
+    #endif //defined(MEDIAINFO_T35_YES)
     Clean_Temp_References();
-    delete TemporalReferences_DelayedElement; TemporalReferences_DelayedElement=NULL;
     TemporalReferences_Min=0;
     TemporalReferences_Max=0;
     TemporalReferences_Reserved=0;
     TemporalReferences_Offset=0;
     TemporalReferences_Offset_pic_order_cnt_lsb_Last=0;
     TemporalReferences_pic_order_cnt_Min=0;
-    pic_order_cnt_DTS_Ref=(int64u)-1;
+    prevPicOrderCntMsb=0;
+    prevPicOrderCntLsb=(int32u)-1;
+    Pictures_Decoded=0;
+    Pictures_Decoded_PTS=(int64u)-1;
+    Pictures_Decoded_DTS=(int64u)-1;
+    Pictures_Decoded_SameDts=0;
+    Pictures_Output_PTS=(int64u)-1;
 
-    //Text
-    #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-        if (GA94_03_Parser)
-            GA94_03_Parser->Open_Buffer_Unsynch();
-    #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
+    //ITU-T T.35
+    #if defined(MEDIAINFO_T35_YES)
+        if (T35_Parser)
+            T35_Parser->Open_Buffer_Unsynch();
+    #endif //defined(MEDIAINFO_T35_YES)
+
+    //parameter_sets
+    //SPS/PPS may be only in container header or at the beginning of the stream, rebuilding TemporalReferences
+    for (const auto seq_parameter_set_Item : seq_parameter_sets)
+        if (seq_parameter_set_Item)
+        {
+            size_t MaxNumber=((size_t)1)<<(seq_parameter_set_Item->log2_max_pic_order_cnt_lsb_minus4+4);
+            if (MaxNumber>TemporalReferences_Reserved)
+            {
+                TemporalReferences.resize(4*MaxNumber);
+                TemporalReferences_Reserved=MaxNumber;
+            }
+        }
 }
 
 //***************************************************************************
@@ -1235,20 +1123,41 @@ void File_Hevc::Header_Parse()
     }
 
     //Parsing
-    int8u nal_unit_type, nuh_temporal_id_plus1;
+    int8u nal_unit_type;
     if (!SizedBlocks || SizedBlocks_FileThenStream)
     {
-        if (Buffer[Buffer_Offset+2]==0x00)
-            Skip_B1(                                            "zero_byte");
-        Skip_B3(                                                "start_code_prefix_one_3bytes");
+        Header_Parse_StartCode();
         BS_Begin();
         Mark_0 ();
         Get_S1 (6, nal_unit_type,                               "nal_unit_type");
         Get_S1 (6, nuh_layer_id,                                "nuh_layer_id");
         Get_S1 (3, nuh_temporal_id_plus1,                       "nuh_temporal_id_plus1");
         BS_End();
+        if (!Trusted_Get() && !Status[IsFilled] && Trusted)
+        {
+            //The data of the NAL unit is not parsed, its error is also counted (as when it was parsed as an empty slice segment), else the search of start codes in the files of other formats goes on far longer
+            Trusted--;
+            if (!Trusted && !Status[IsAccepted])
+                Reject("HEVC");
+        }
 
-        if (!Header_Parser_Fill_Size())
+        //Partial frames, after the first frame if it has one picture and no other parsed NAL unit than slice segments after its first slice segment (e.g. no Dolby Vision RPU)
+        const auto IsSliceSegment=nal_unit_type<=9 || (nal_unit_type>=16 && nal_unit_type<=21);
+        if (FirstFrame_Offset==File_Offset && !IsSliceSegment && (nal_unit_type<36 || nal_unit_type>38)) //Not end of sequence, end of bitstream or filler data
+            FirstFrame_OtherNal=true;
+        PartialFrames_IsRest=false;
+        if (PartialFrames && FrameIsAlwaysComplete && !SizedBlocks && IsSliceSegment && FirstFrame_Offset!=File_Offset && FirstFrame_Pictures==1 && !FirstFrame_OtherNal)
+        {
+            //Only frame pictures, not fields
+            PartialFrames_IsRest=true;
+            for (const auto Item : seq_parameter_sets)
+                if (Item && Item->vui_parameters && Item->vui_parameters->flags[field_seq_flag])
+                    PartialFrames_IsRest=false;
+        }
+
+        if (PartialFrames_IsRest)
+            Header_Fill_Size(Buffer_Size-Buffer_Offset); //The rest of the frame from its first slice segment, without search of the next NAL units
+        else if (!Header_Parser_Fill_Size())
         {
             Element_WaitForMoreData();
             return;
@@ -1268,34 +1177,8 @@ void File_Hevc::Header_Parse()
     else
     {
         int32u Size;
-        switch (lengthSizeMinusOne)
-        {
-            case 0: {
-                        int8u Size_;
-                        Get_B1 (Size_,                          "size");
-                        Size=Size_;
-                    }
-                    break;
-            case 1: {
-                        int16u Size_;
-                        Get_B2 (Size_,                          "size");
-                        Size=Size_;
-                    }
-                    break;
-            case 2: {
-                        int32u Size_;
-                        Get_B3 (Size_,                          "size");
-                        Size=Size_;
-                    }
-                    break;
-            case 3:     Get_B4 (Size,                           "size");
-                    break;
-            default:    Trusted_IsNot("No size of NALU defined");
-                        Header_Fill_Size(Buffer_Size-Buffer_Offset);
-                        return;
-        }
-        if (Element_Size<(int64u)lengthSizeMinusOne+1+2 || Size>Element_Size-Element_Offset)
-            return RanOutOfData("HEVC");
+        if (!Header_Parse_Size(Size))
+            return;
 
         //In case there are more than 1 NAL in the block (in Stream format), trying to find the first NAL being a slice
         size_t Buffer_Offset_Temp=Buffer_Offset+lengthSizeMinusOne+1;
@@ -1341,77 +1224,21 @@ void File_Hevc::Header_Parse()
 }
 
 //---------------------------------------------------------------------------
-bool File_Hevc::Header_Parser_Fill_Size()
+bool File_Hevc::Header_Parser_QuickSearch_IsSearched(const int8u* Header)
 {
-    //Look for next Sync word
-    if (Buffer_Offset_Temp==0) //Buffer_Offset_Temp is not 0 if Header_Parse_Fill_Size() has already parsed first frames
-        Buffer_Offset_Temp=Buffer_Offset+4;
-    while (Buffer_Offset_Temp+5<=Buffer_Size
-        && CC3(Buffer+Buffer_Offset_Temp)!=0x000001)
-    {
-        Buffer_Offset_Temp+=2;
-        while(Buffer_Offset_Temp<Buffer_Size && Buffer[Buffer_Offset_Temp]!=0x00)
-            Buffer_Offset_Temp+=2;
-        if (Buffer_Offset_Temp>=Buffer_Size || Buffer[Buffer_Offset_Temp-1]==0x00)
-            Buffer_Offset_Temp--;
-    }
+    const auto nal_unit_type=(Header[0]&0x7E)>>1;
+    if (Streams[nal_unit_type].Searching_Payload)
+        return true;
 
-    //Must wait more data?
-    if (Buffer_Offset_Temp+5>Buffer_Size)
-    {
-        if (FrameIsAlwaysComplete || Config->IsFinishing)
-            Buffer_Offset_Temp=Buffer_Size; //We are sure that the next bytes are a start
-        else
-            return false;
-    }
-
-    if (Buffer[Buffer_Offset_Temp-1]==0x00)
-        Buffer_Offset_Temp--;
-
-    //OK, we continue
-    Header_Fill_Size(Buffer_Offset_Temp-Buffer_Offset);
-    Buffer_Offset_Temp=0;
-    return true;
-}
-
-//---------------------------------------------------------------------------
-bool File_Hevc::Header_Parser_QuickSearch()
-{
-    while (       Buffer_Offset+6<=Buffer_Size
-      &&   Buffer[Buffer_Offset  ]==0x00
-      &&   Buffer[Buffer_Offset+1]==0x00
-      &&  (Buffer[Buffer_Offset+2]==0x01
-        || (Buffer[Buffer_Offset+2]==0x00 && Buffer[Buffer_Offset+3]==0x01)))
-    {
-        //Getting start_code
-        int8u nal_unit_type;
-        if (Buffer[Buffer_Offset+2]==0x00)
-            nal_unit_type=(CC1(Buffer+Buffer_Offset+4)&0x7E)>>1;
-        else
-            nal_unit_type=(CC1(Buffer+Buffer_Offset+3)&0x7E)>>1;
-
-        //Searching start
-        if (Streams[nal_unit_type].Searching_Payload)
-            return true;
-
-        //Synchronizing
-        Buffer_Offset+=4;
-        if (!Synchronize())
+    #if defined(MEDIAINFO_T35_YES)
+        if (nal_unit_type<32 && T35_Parser && T35_Parser->Picture_Decoded)
         {
-            Synched=false;
-            UnSynched_IsNotJunk=true;
-            return false;
+            //Picture not parsed (e.g. before the first picture parameter set), the content of the messages of its access unit is not for the next picture parsed
+            T35_Parser->Picture_Fill(*T35_Parser->Picture_Decoded);
+            T35_Parser->Picture_Decoded.reset();
         }
-
-        if (Buffer_Offset+6>Buffer_Size)
-        {
-            UnSynched_IsNotJunk=true;
-            return false;
-        }
-    }
-
-    Trusted_IsNot("HEVC, Synchronization lost");
-    return Synchronize();
+    #endif //defined(MEDIAINFO_T35_YES)
+    return false;
 }
 
 //---------------------------------------------------------------------------
@@ -1443,10 +1270,14 @@ void File_Hevc::Data_Parse()
     const int8u* Save_Buffer=Buffer;
     int64u Save_File_Offset=File_Offset;
     size_t Save_Buffer_Offset=Buffer_Offset;
+    size_t Save_Buffer_Size=Buffer_Size;
     int64u Save_Element_Size=Element_Size;
     size_t Element_Offset_3Bytes=(size_t)Element_Offset;
     std::vector<size_t> ThreeByte_List;
-    while (Element_Offset_3Bytes+3<=Element_Size)
+    //They are skipped by the bitstream reader (BS_Begin_EmulationPrevention()), and removed from a copy only for the parts read
+    //as bytes (SEI payloads, see sei_message()) and for the Dolby Vision RPU (its CRC is computed on the RBSP)
+    const bool EmulationPrevention_Copy=Element_Code==62;
+    while (EmulationPrevention_Copy && Element_Offset_3Bytes+3<=Element_Size)
     {
         if (CC3(Buffer+Buffer_Offset+(size_t)Element_Offset_3Bytes)==0x000003)
             ThreeByte_List.push_back(Element_Offset_3Bytes+2);
@@ -1463,6 +1294,7 @@ void File_Hevc::Data_Parse()
         Element_Size=Save_Element_Size-ThreeByte_List.size();
         File_Offset+=Buffer_Offset;
         Buffer_Offset=0;
+        Buffer_Size=(size_t)Element_Size; //The bytes after the end of the copy are not readable
         Buffer_3Bytes=new int8u[(size_t)Element_Size];
         for (size_t Pos=0; Pos<=ThreeByte_List.size(); Pos++)
         {
@@ -1520,6 +1352,7 @@ void File_Hevc::Data_Parse()
         Element_Size=Save_Element_Size;
         File_Offset=Save_File_Offset;
         Buffer_Offset=Save_Buffer_Offset;
+        Buffer_Size=Save_Buffer_Size;
         delete[] Buffer; Buffer=Save_Buffer;
         Buffer_3Bytes=NULL; //Same as Buffer...
         Element_Offset+=ThreeByte_List.size();
@@ -1617,7 +1450,7 @@ void File_Hevc::slice_segment_layer()
 
     //Parsing
     RapPicFlag=Element_Code>=16 && Element_Code<=23;
-    BS_Begin();
+    BS_Begin_EmulationPrevention();
     slice_segment_header();
     BS_End();
     pic_struct_Pending=(int8u)-1; //Belongs to this access unit only
@@ -1626,6 +1459,27 @@ void File_Hevc::slice_segment_layer()
     FILLING_BEGIN();
         if (slice_pic_parameter_set_id==(int32u)-1)
             return;
+
+        //Count of pictures in the first frame with a parsed slice segment, it is parsed with all its NAL units (frames after it may be partially parsed)
+        if (FrameIsAlwaysComplete && first_slice_segment_in_pic_flag)
+        {
+            if (FirstFrame_Offset==(int64u)-1)
+                FirstFrame_Offset=File_Offset;
+            if (FirstFrame_Offset==File_Offset)
+                FirstFrame_Pictures++;
+        }
+
+        //Count of slices, from the independent slice segments of the base layer
+        if (!nuh_layer_id && !dependent_slice_segment_flag)
+        {
+            if (first_slice_segment_in_pic_flag && Slices_CountInThisFrame)
+            {
+                if (MaxSlicesCount<Slices_CountInThisFrame)
+                    MaxSlicesCount=Slices_CountInThisFrame;
+                Slices_CountInThisFrame=0;
+            }
+            Slices_CountInThisFrame++;
+        }
 
         //Count of I-Frames
         if (first_slice_segment_in_pic_flag && (Element_Code==19 || Element_Code==20))
@@ -1636,7 +1490,7 @@ void File_Hevc::slice_segment_layer()
             //Frame_Count
             if (Frame_Count_NotParsedIncluded<16 && TC_Current.IsSet())
             {
-                TimeCode TC_Previous(Retrieve_Const(Stream_Video, 0, Video_TimeCode_FirstFrame).To_UTF8(), TC_Current.GetFramesMax());
+                TimeCode TC_Previous(Retrieve(Stream_Video, 0, Video_TimeCode_FirstFrame).To_UTF8(), TC_Current.GetFramesMax());
                 if (!TC_Previous.IsSet() || TC_Current<TC_Previous)
                     Fill(Stream_Video, 0, Video_TimeCode_FirstFrame, TC_Current.ToString(), true, true);
                 TC_Current=TimeCode();
@@ -1658,6 +1512,9 @@ void File_Hevc::slice_segment_layer()
             }
             if (!Status[IsFilled])
             {
+                #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
+                    if (!GA94_03_IsPresent)
+                #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
                 if (IFrame_Count>=8)
                     Frame_Count_Valid=Frame_Count; //We have enough frames
                 if (Frame_Count>=Frame_Count_Valid)
@@ -1672,7 +1529,7 @@ void File_Hevc::slice_segment_layer()
 }
 
 //---------------------------------------------------------------------------
-void File_Hevc::video_parameter_sets_creating_data(int8u vps_video_parameter_set_id, const vector<profile_tier_level_struct>& profile_tier_level_info_layers, int8u vps_max_sub_layers_minus1, const vector<int16u>& view_id_val)
+void File_Hevc::video_parameter_sets_creating_data(int8u vps_video_parameter_set_id, const vector<profile_tier_level_struct>& profile_tier_level_info_layers, int8u vps_max_sub_layers_minus1, const vector<int16u>& view_id_val, int32u vps_num_units_in_tick, int32u vps_time_scale)
 {
     //Creating Data
     if (vps_video_parameter_set_id >= video_parameter_sets.size())
@@ -1681,7 +1538,9 @@ void File_Hevc::video_parameter_sets_creating_data(int8u vps_video_parameter_set
     delete *Data_Item; *Data_Item = new video_parameter_set_struct(
         profile_tier_level_info_layers,
         vps_max_sub_layers_minus1,
-        view_id_val
+        view_id_val,
+        vps_num_units_in_tick,
+        vps_time_scale
     );
 
     //NextCode
@@ -1705,7 +1564,7 @@ void File_Hevc::video_parameter_set()
     int32u  vps_num_layer_sets_minus1;
     int8u   vps_video_parameter_set_id, vps_max_sub_layers_minus1, vps_max_layers_minus1, vps_max_layer_id;
     bool    vps_base_layer_internal_flag, vps_temporal_id_nesting_flag, vps_sub_layer_ordering_info_present_flag;
-    BS_Begin();
+    BS_Begin_EmulationPrevention();
     Get_S1 (4,  vps_video_parameter_set_id,                     "vps_video_parameter_set_id");
     if (MustParse_VPS_SPS_PPS_FromFlv)
     {
@@ -1769,9 +1628,10 @@ void File_Hevc::video_parameter_set()
     for (int32u LayerSetPos=1; LayerSetPos<=vps_num_layer_sets_minus1; LayerSetPos++)
         for (int8u LayerId=0; LayerId<=vps_max_layer_id; LayerId++)
             Skip_SB(                                            "layer_id_included_flag");
+    int32u vps_num_units_in_tick=0, vps_time_scale=0;
     TEST_SB_SKIP(                                               "vps_timing_info_present_flag");
-        int32u vps_time_scale, vps_num_hrd_parameters;
-        Skip_S4(32,                                             "vps_num_units_in_tick");
+        int32u vps_num_hrd_parameters;
+        Get_S4 (32, vps_num_units_in_tick,                      "vps_num_units_in_tick");
         Get_S4 (32, vps_time_scale,                             "vps_time_scale");
         if (vps_time_scale==0)
         {
@@ -1906,10 +1766,7 @@ void File_Hevc::video_parameter_set()
         {
             view_id_val.resize(64, -1);
             for (int i=0; i<NumViews; i++)
-                if (ViewOrderIdx[i]!=(int8u)-1)
-                    Get_S2 (view_id_len, view_id_val[ViewOrderIdx[i]], "view_id_val");
-                else
-                    Trusted_IsNot("ViewOrderIdx");
+                Get_S2 (view_id_len, view_id_val[i],            "view_id_val"); //Per view, not per layer identifier
         }
         bool direct_dependency_flag[64][64];
         memset(direct_dependency_flag, 0, sizeof(direct_dependency_flag));
@@ -1927,30 +1784,24 @@ void File_Hevc::video_parameter_set()
                     if (direct_dependency_flag[i][k] && DependencyFlag[k][j])
                         DependencyFlag[i][j] = 1;
             }
-        int8u IdDirectRefLayer[64][64];
-        int8u IdRefLayer[64][64];
         int8u IdPredictedLayer[64][64];
         int8u NumDirectRefLayers[64];
-        int8u NumRefLayers[64];
         int8u NumPredictedLayers[64];
         int8u TreePartitionLayerIdList[64][64];
         int8u NumLayersInTreePartition[64];
         for (int i = 0; i <= MaxLayersMinus1; i++)
         {
             auto iNuhLId = layer_id_in_nuh[i];
-            int8u d = 0, r = 0, p = 0;
+            int8u d = 0, p = 0;
             for (int j = 0; j <= MaxLayersMinus1; j++)
             {
                 auto jNuhLid = layer_id_in_nuh[j];
                 if (direct_dependency_flag[i][j])
-                    IdDirectRefLayer[iNuhLId][d++] = jNuhLid;
-                if (DependencyFlag[i][j])
-                    IdRefLayer[iNuhLId][r++] = jNuhLid;
+                    d++;
                 if (DependencyFlag[j][i])
                     IdPredictedLayer[iNuhLId][p++] = jNuhLid;
             }
             NumDirectRefLayers[iNuhLId] = d;
-            NumRefLayers[iNuhLId] = r;
             NumPredictedLayers[iNuhLId] = p;
         }
         for (int i = 0; i <= 63; i++)
@@ -2065,7 +1916,7 @@ void File_Hevc::video_parameter_set()
 
     FILLING_BEGIN_PRECISE();
         //Creating Data
-        video_parameter_sets_creating_data(vps_video_parameter_set_id, ps, vps_max_sub_layers_minus1, view_id_val);
+        video_parameter_sets_creating_data(vps_video_parameter_set_id, ps, vps_max_sub_layers_minus1, view_id_val, vps_num_units_in_tick, vps_time_scale);
     FILLING_END();
 }
 
@@ -2082,7 +1933,7 @@ void File_Hevc::seq_parameter_set()
     int32u  conf_win_left_offset=0, conf_win_right_offset=0, conf_win_top_offset=0, conf_win_bottom_offset=0, sps_max_num_reorder_pics=0;
     int8u   video_parameter_set_id, max_sub_layers_minus1, sps_ext_or_max_sub_layers_minus1;
     bool    separate_colour_plane_flag=false, sps_sub_layer_ordering_info_present_flag;
-    BS_Begin();
+    BS_Begin_EmulationPrevention();
     Get_S1 (4, video_parameter_set_id,                          "sps_video_parameter_set_id");
     std::vector<video_parameter_set_struct*>::iterator video_parameter_set_Item;
     if (video_parameter_set_id >= video_parameter_sets.size() || (*(video_parameter_set_Item = video_parameter_sets.begin() + video_parameter_set_id)) == NULL)
@@ -2121,7 +1972,7 @@ void File_Hevc::seq_parameter_set()
     Get_UE (   sps_seq_parameter_set_id,                        "sps_seq_parameter_set_id");
     if (sps_seq_parameter_set_id>=16)
     {
-        Param_Error("sps_seq_parameter_set_id");
+        Param_Error("sps_seq_parameter_set_id", conformance::Hevc_sps_seq_parameter_set_id_MoreThan15);
         Skip_BS(Data_BS_Remain(),                               "Data");
         BS_End();
         return;
@@ -2165,7 +2016,7 @@ void File_Hevc::seq_parameter_set()
     }
     if (MultiLayerExtSpsFlag) {
         TEST_SB_SKIP(                                               "update_rep_format_flag");
-            Skip_S1(1,                                              "sps_rep_format_idx");
+            Skip_S1(8,                                              "sps_rep_format_idx");
         TEST_SB_END();
         chroma_format_idc=-1;
         pic_width_in_luma_samples=-1;
@@ -2174,7 +2025,7 @@ void File_Hevc::seq_parameter_set()
         bit_depth_chroma_minus8=-1;
     }
     else {
-    Get_UE (   chroma_format_idc,                               "chroma_format_idc"); Param_Info1(Hevc_chroma_format_idc((int8u)chroma_format_idc));
+    Get_UE (   chroma_format_idc,                               "chroma_format_idc"); Param_Info1(Nalu_chroma_format_idc((int8u)chroma_format_idc));
     if (chroma_format_idc>=4)
     {
         Trusted_IsNot("chroma_format_idc not valid");
@@ -2285,8 +2136,8 @@ void File_Hevc::seq_parameter_set()
     TEST_SB_SKIP(                                               "vui_parameters_present_flag");
         vui_parameters(vui_parameters_Item, max_sub_layers_minus1);
     TEST_SB_END();
+    int8u sps_extension_4bits=0;
     TEST_SB_SKIP(                                               "sps_extension_flag");
-        int8u sps_extension_4bits;
         bool sps_range_extension_flag, sps_multilayer_extension_flag, sps_3d_extension_flag, sps_scc_extension_flag;
         Get_SB (sps_range_extension_flag,                       "sps_range_extension_flag");
         Get_SB (sps_multilayer_extension_flag,                  "sps_multilayer_extension_flag");
@@ -2362,7 +2213,8 @@ void File_Hevc::seq_parameter_set()
             RiskCalculationD++;
         }
     TEST_SB_END();
-    rbsp_trailing_bits();
+    if (!sps_extension_4bits) //Else the end of the content is not known, already counted as a risk
+        rbsp_trailing_bits();
     BS_End();
 
     FILLING_BEGIN_PRECISE();
@@ -2435,8 +2287,8 @@ void File_Hevc::pic_parameter_set()
     //Parsing
     int32u  pps_pic_parameter_set_id, pps_seq_parameter_set_id, num_ref_idx_l0_default_active_minus1, num_ref_idx_l1_default_active_minus1;
     int8u   num_extra_slice_header_bits;
-    bool    tiles_enabled_flag, dependent_slice_segments_enabled_flag;
-    BS_Begin();
+    bool    tiles_enabled_flag, dependent_slice_segments_enabled_flag, output_flag_present_flag;
+    BS_Begin_EmulationPrevention();
     Get_UE (    pps_pic_parameter_set_id,                       "pps_pic_parameter_set_id");
     if (pps_pic_parameter_set_id>=64)
     {
@@ -2479,6 +2331,7 @@ void File_Hevc::pic_parameter_set()
                                                                                                     0,
                                                                                                     0,
                                                                                                     0,
+                                                                                                    false,
                                                                                                     false
                                                                                               );
 
@@ -2506,7 +2359,7 @@ void File_Hevc::pic_parameter_set()
         return;
     }
     Get_SB (    dependent_slice_segments_enabled_flag,          "dependent_slice_segments_enabled_flag");
-    Skip_SB(                                                    "output_flag_present_flag");
+    Get_SB (    output_flag_present_flag,                       "output_flag_present_flag");
     Get_S1 (3,  num_extra_slice_header_bits,                    "num_extra_slice_header_bits");
     Skip_SB(                                                    "sign_data_hiding_flag");
     Skip_SB(                                                    "cabac_init_present_flag");
@@ -2583,7 +2436,8 @@ void File_Hevc::pic_parameter_set()
                                                                                                     (int8u)num_ref_idx_l0_default_active_minus1,
                                                                                                     (int8u)num_ref_idx_l1_default_active_minus1,
                                                                                                     num_extra_slice_header_bits,
-                                                                                                    dependent_slice_segments_enabled_flag
+                                                                                                    dependent_slice_segments_enabled_flag,
+                                                                                                    output_flag_present_flag
                                                                                                 );
         }
 
@@ -2628,7 +2482,7 @@ void File_Hevc::access_unit_delimiter()
     Element_Name("access_unit_delimiter");
 
     //Parsing
-    BS_Begin();
+    BS_Begin_EmulationPrevention();
     Info_S1( 3, pic_type,                                   "pic_type"); Param_Info1(Hevc_pic_type[pic_type]);
     Mark_1();
     BS_End();
@@ -2672,14 +2526,17 @@ void File_Hevc::sei()
 
     //Parsing
     int32u seq_parameter_set_id=(int32u)-1;
-    while(Element_Offset+1<Element_Size)
+    for (;;)
     {
+        Skip_EmulationPrevention(); //Not counted in the RBSP bytes, e.g. after the last payload
+        if (Element_Offset+1>=Element_Size)
+            break;
         Element_Begin1("sei message");
             sei_message(seq_parameter_set_id);
         Element_End0();
     }
-    BS_Begin();
-    if (!Data_BS_Remain() || !Peek_SB())
+    BS_Begin_EmulationPrevention();
+    if (!Data_BS_Remain_Exact() || !Peek_SB())
     {
         Fill(Stream_Video, 0, "SEI_rbsp_stop_one_bit", "Missing", Unlimited, true, true);
         RiskCalculationN++;
@@ -2700,49 +2557,35 @@ void File_Hevc::sei()
 void File_Hevc::sei_message(int32u &seq_parameter_set_id)
 {
     //Parsing
-    int32u  payloadType=0, payloadSize=0;
-    int8u   payload_type_byte, payload_size_byte;
-    Element_Begin1("sei message header");
-        do
-        {
-            Get_B1 (payload_type_byte,                          "payload_type_byte");
-            payloadType+=payload_type_byte;
-        }
-        while(payload_type_byte==0xFF);
-        do
-        {
-            Get_B1 (payload_size_byte,                          "payload_size_byte");
-            payloadSize+=payload_size_byte;
-        }
-        while(payload_size_byte==0xFF);
-    Element_End0();
+    int32u  payloadType, payloadSize;
+    sei_message_header(payloadType, payloadSize);
 
-    //Manage buggy files not having final bit stop
-    const int8u* Buffer_Buggy;
-    int64u Buffer_Offset_Buggy, Element_Size_Buggy;
-    if (Element_Offset+payloadSize>Element_Size)
-    {
-        Buffer_Buggy=Buffer;
-        Buffer_Offset_Buggy=Buffer_Offset;
-        Element_Size_Buggy=Element_Size;
-        Element_Size=Element_Offset+payloadSize;
-        Buffer=new int8u[(size_t)Element_Size];
-        Buffer_Offset=0;
-        memcpy((void*)Buffer, Buffer_Buggy+Buffer_Offset, (size_t)Element_Size_Buggy);
-        memset((void*)(Buffer+(size_t)Element_Size_Buggy), 0x00, (size_t)(Element_Size-Element_Size_Buggy)); //Last 0x00 bytes are discarded, we recreate them
-    }
-    else
-        Buffer_Buggy=NULL;
-
-    int64u Element_Offset_Save=Element_Offset+payloadSize;
-    if (Element_Offset_Save>Element_Size)
-    {
-        Trusted_IsNot("Wrong size");
-        Skip_XX(Element_Size-Element_Offset,                    "unknown");
-        return;
-    }
+    //Payload in the raw bytes, emulation_prevention_three_byte included
+    int64u EmulationPrevention_Count=0;
+    int64u RawSize=EmulationPrevention_RawSize(payloadSize, EmulationPrevention_Count);
+    const bool Buggy=RawSize==(int64u)-1;
+    if (Buggy)
+        RawSize=Element_Size-Element_Offset; //Manage buggy files not having final bit stop: last 0x00 bytes are discarded, they are recreated in a copy
+    int64u Element_Offset_Save=Element_Offset+RawSize;
     int64u Element_Size_Save=Element_Size;
     Element_Size=Element_Offset_Save;
+
+    //Payloads read as bytes (and given to other parsers) are parsed from a copy without emulation_prevention_three_byte, if they contain some
+    bool Unescape=Buggy;
+    if (EmulationPrevention_Count)
+        switch (payloadType)
+        {
+            case   4 :
+            case   5 :
+            case 132 :
+            case 137 :
+            case 144 :
+            case 147 :
+            case 148 :   Unescape=true; break;
+            default  :   ; //Read with BS_Begin_EmulationPrevention(), or skipped
+        }
+    if (Unescape)
+        Element_Unescape_Begin(RawSize, payloadSize);
     switch (payloadType)
     {
         case   0 :   sei_message_buffering_period(seq_parameter_set_id, payloadSize); break;
@@ -2761,31 +2604,25 @@ void File_Hevc::sei_message(int32u &seq_parameter_set_id)
         case 176 :   three_dimensional_reference_displays_info(payloadSize); break;
         default :
                     Element_Info1("unknown");
-                    Skip_XX(payloadSize,                        "data");
+                    Skip_XX(Element_Size-Element_Offset,        "data");
     }
-    Element_Offset=Element_Offset_Save; //Positionning in the right place.
+    if (Unescape)
+        Element_Unescape_End(); //Positionning after the payload, beyond the element if 0x00 bytes were recreated
+    else
+        Element_Offset=Element_Offset_Save; //Positionning in the right place.
     Element_Size=Element_Size_Save; //Positionning in the right place.
-
-    //Manage buggy files not having final bit stop
-    if (Buffer_Buggy)
-    {
-        delete[] Buffer;
-        Buffer=Buffer_Buggy;
-        Buffer_Offset=Buffer_Offset_Buggy;
-        Element_Size=Element_Size_Buggy;
-    }
 }
 
 //---------------------------------------------------------------------------
 // SEI - 0
-void File_Hevc::sei_message_buffering_period(int32u &seq_parameter_set_id, int32u payloadSize)
+void File_Hevc::sei_message_buffering_period(int32u &seq_parameter_set_id, int32u /*payloadSize*/)
 {
     Element_Info1("buffering_period");
 
     //Parsing
     if (Element_Offset==Element_Size)
         return; //Nothing to do
-    BS_Begin();
+    BS_Begin_EmulationPrevention();
     Get_UE (seq_parameter_set_id,                               "seq_parameter_set_id");
     std::vector<seq_parameter_set_struct*>::iterator seq_parameter_set_Item;
     if (seq_parameter_set_id>=seq_parameter_sets.size() || (*(seq_parameter_set_Item=seq_parameter_sets.begin()+seq_parameter_set_id))==NULL)
@@ -2841,7 +2678,7 @@ void File_Hevc::sei_message_buffering_period_xxl(seq_parameter_set_struct::vui_p
 
 //---------------------------------------------------------------------------
 // SEI - 1
-void File_Hevc::sei_message_pic_timing(int32u &seq_parameter_set_id, int32u payloadSize)
+void File_Hevc::sei_message_pic_timing(int32u &seq_parameter_set_id, int32u /*payloadSize*/)
 {
     Element_Info1("pic_timing");
 
@@ -2857,7 +2694,7 @@ void File_Hevc::sei_message_pic_timing(int32u &seq_parameter_set_id, int32u payl
     }
 
     //Parsing
-    BS_Begin();
+    BS_Begin_EmulationPrevention();
     if ((*seq_parameter_set_Item)->vui_parameters?(*seq_parameter_set_Item)->vui_parameters->flags[frame_field_info_present_flag]:((*seq_parameter_set_Item)->profile_tier_level_info.general_progressive_source_flag && (*seq_parameter_set_Item)->profile_tier_level_info.general_interlaced_source_flag))
     {
         int8u pic_struct, source_scan_type;
@@ -2893,57 +2730,9 @@ void File_Hevc::sei_message_user_data_registered_itu_t_t35()
 {
     Element_Info1("user_data_registered_itu_t_t35");
 
-    int8u itu_t_t35_country_code;
-    Get_B1(itu_t_t35_country_code,                              "itu_t_t35_country_code");
-
-    switch (itu_t_t35_country_code)
-    {
-        case 0xB5:  sei_message_user_data_registered_itu_t_t35_B5(); break; // USA
-        case 0x26:  sei_message_user_data_registered_itu_t_t35_26(); break; // China
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5()
-{
-    int16u itu_t_t35_terminal_provider_code;
-    Get_B2 (itu_t_t35_terminal_provider_code,                   "itu_t_t35_terminal_provider_code");
-
-    switch (itu_t_t35_terminal_provider_code)
-    {
-        case 0x0031: sei_message_user_data_registered_itu_t_t35_B5_0031(); break;
-        case 0x003A: sei_message_user_data_registered_itu_t_t35_B5_003A(); break;
-        case 0x003C: sei_message_user_data_registered_itu_t_t35_B5_003C(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 0031
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_0031()
-{
-    int32u Identifier;
-    Peek_B4(Identifier);
-    switch (Identifier)
-    {
-        case 0x44544731 :   sei_message_user_data_registered_itu_t_t35_B5_0031_DTG1(); return;
-        case 0x47413934 :   sei_message_user_data_registered_itu_t_t35_B5_0031_GA94(); return;
-        default         :   if (Element_Size-Element_Offset)
-                                Skip_XX(Element_Size-Element_Offset, "Unknown");
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 0031 - DTG1
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_0031_DTG1()
-{
-    Element_Info1("Active Format Description");
-
-    //Parsing
-    Skip_C4(                                                    "afd_identifier");
-    if (Element_Offset<Element_Size)
-    {
-        File_AfdBarData DTG1_Parser;
+    #if defined(MEDIAINFO_T35_YES)
+        //Aspect ratio, for the Active Format Description
+        int8u aspect_ratio_FromContainer=(int8u)-1;
         for (auto seq_parameter_set_Item : seq_parameter_sets)
         {
             if (seq_parameter_set_Item && seq_parameter_set_Item->vui_parameters && seq_parameter_set_Item->vui_parameters->sar_width && seq_parameter_set_Item->vui_parameters->sar_height)
@@ -2954,588 +2743,171 @@ void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_0031_DTG1()
                 int8u chromaArrayType = seq_parameter_set_Item->ChromaArrayType();
                 if (chromaArrayType >= 4)
                     chromaArrayType = 0;
-                int32u CropUnitX=Hevc_SubWidthC [chromaArrayType];
-                int32u CropUnitY=Hevc_SubHeightC[chromaArrayType];
+                int32u CropUnitX=Nalu_SubWidthC [chromaArrayType];
+                int32u CropUnitY=Nalu_SubHeightC[chromaArrayType];
                 Width -=(seq_parameter_set_Item->conf_win_left_offset+seq_parameter_set_Item->conf_win_right_offset)*CropUnitX;
                 Height-=(seq_parameter_set_Item->conf_win_top_offset +seq_parameter_set_Item->conf_win_bottom_offset)*CropUnitY;
                 if (Height)
                 {
                     float32 PixelAspectRatio=((float32)seq_parameter_set_Item->vui_parameters->sar_width) / seq_parameter_set_Item->vui_parameters->sar_height;
                     auto DAR=Width*PixelAspectRatio/Height;
-                    if (DAR>=4.0/3.0*0.95 && DAR<4.0/3.0*1.05) DTG1_Parser.aspect_ratio_FromContainer=0; //4/3
-                    if (DAR>=16.0/9.0*0.95 && DAR<16.0/9.0*1.05) DTG1_Parser.aspect_ratio_FromContainer=1; //16/9
+                    if (DAR>=4.0/3.0*0.95 && DAR<4.0/3.0*1.05) aspect_ratio_FromContainer=0; //4/3
+                    if (DAR>=16.0/9.0*0.95 && DAR<16.0/9.0*1.05) aspect_ratio_FromContainer=1; //16/9
                 }
                 break;
             }
         }
-        Open_Buffer_Init(&DTG1_Parser);
-        DTG1_Parser.Format=File_AfdBarData::Format_A53_4_DTG1;
-        Open_Buffer_Continue(&DTG1_Parser, Buffer+Buffer_Offset+(size_t)Element_Offset, Element_Size-Element_Offset);
-        Merge(DTG1_Parser, Stream_Video, 0, 0);
-        Element_Offset=Element_Size;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 0031 - GA94
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_0031_GA94()
-{
-    //Parsing
-    int8u user_data_type_code;
-    Skip_B4("GA94_identifier");
-    Get_B1(user_data_type_code, "user_data_type_code");
-    switch (user_data_type_code)
-    {
-        case 0x03: sei_message_user_data_registered_itu_t_t35_B5_0031_GA94_03(); break;
-        case 0x09: sei_message_user_data_registered_itu_t_t35_B5_0031_GA94_09(); break;
-        default: Skip_XX(Element_Size - Element_Offset, "GA94_reserved_user_data");
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 0031 - GA94 - 03
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_0031_GA94_03()
-{
-    #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-        GA94_03_IsPresent=true;
-        MustExtendParsingDuration=true;
-        Buffer_TotalBytes_Fill_Max=(int64u)-1; //Disabling this feature for this format, this is done in the parser
-
-        Element_Info1("DTVCC Transport");
-
-        //Coherency
-        delete TemporalReferences_DelayedElement; TemporalReferences_DelayedElement=new temporal_reference();
-
-        TemporalReferences_DelayedElement->GA94_03=new buffer_data(Buffer+Buffer_Offset+(size_t)Element_Offset,(size_t)(Element_Size-Element_Offset));
 
         //Parsing
-        Skip_XX(Element_Size-Element_Offset,                    "CC data");
-    #else //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-        Skip_XX(Element_Size-Element_Offset,                    "DTVCC Transport data");
-    #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
+        T35_Parser_Init();
+        T35_Parser->aspect_ratio_FromContainer=aspect_ratio_FromContainer;
+        Open_Buffer_Continue(T35_Parser);
+        Merge_Conformance(*T35_Parser);
+        #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
+            if (T35_Parser->GA94_03_IsPresent)
+            {
+                GA94_03_IsPresent=true;
+                MustExtendParsingDuration=true;
+                Buffer_TotalBytes_Fill_Max=(int64u)-1; //Disabling this feature for this format, this is done in the parser
+                if (Config->ParseSpeed>=0.3 && Frame_Count_Valid<512)
+                    Frame_Count_Valid=512; //Captions may start later, same count of frames as for AVC
+            }
+        #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
+    #endif //defined(MEDIAINFO_T35_YES)
 }
 
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_0031_GA94_03_Delayed(int32u seq_parameter_set_id)
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_T35_YES)
+void File_Hevc::T35_Parser_Init()
 {
-    // Skipping missing frames
-    if (TemporalReferences_Max-TemporalReferences_Min>(size_t)(4*(seq_parameter_sets[seq_parameter_set_id]->sps_max_num_reorder_pics+3))) // max_num_ref_frames ref frame maximum
+    if (T35_Parser)
+        return;
+    T35_Parser=new File_T35(this, &HDR, &EtsiTS103433, &DV_RPU_data);
+    T35_Parser->Pictures_Reordered=true;
+    Open_Buffer_Init(T35_Parser);
+}
+#endif //defined(MEDIAINFO_T35_YES)
+
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_T35_YES)
+void File_Hevc::T35_Pictures_Output(int32u seq_parameter_set_id)
+{
+    // Picture order count from the slice header may have gaps, the lowest one is output when more pictures than sps_max_num_reorder_pics are waiting, as in a decoder
+    size_t Pictures_Waiting=0;
+    for (size_t Pos=TemporalReferences_Min; Pos<=TemporalReferences_Max; Pos++)
+        if (TemporalReferences[Pos])
+            Pictures_Waiting++;
+
+    // Pictures in display order
+    while (Pictures_Waiting>seq_parameter_sets[seq_parameter_set_id]->sps_max_num_reorder_pics)
     {
-        size_t TemporalReferences_Min_New=TemporalReferences_Max-4*(seq_parameter_sets[seq_parameter_set_id]->sps_max_num_reorder_pics+3);
-        while (TemporalReferences_Min_New>TemporalReferences_Min && TemporalReferences[TemporalReferences_Min_New-1])
-            TemporalReferences_Min_New--;
-        TemporalReferences_Min=TemporalReferences_Min_New;
-        while (TemporalReferences[TemporalReferences_Min]==NULL)
-        {
+        while (!TemporalReferences[TemporalReferences_Min])
             TemporalReferences_Min++;
-            if (TemporalReferences_Min>=TemporalReferences.size())
-                return;
-        }
-    }
 
-    // Parsing captions
-    while (TemporalReferences[TemporalReferences_Min] && TemporalReferences_Min+2*seq_parameter_sets[seq_parameter_set_id]->sps_max_num_reorder_pics<TemporalReferences_Max)
-    {
         #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
-            Element_Begin1("Reordered DTVCC Transport");
-
-            //Parsing
-            #if MEDIAINFO_DEMUX
-                int64u Element_Code_Old=Element_Code;
-                Element_Code=0x4741393400000003LL;
-            #endif //MEDIAINFO_DEMUX
-            if (GA94_03_Parser==NULL)
+            if (GA94_03_IsPresent)
             {
-                GA94_03_Parser=new File_DtvccTransport;
-                Open_Buffer_Init(GA94_03_Parser);
-                ((File_DtvccTransport*)GA94_03_Parser)->Format=File_DtvccTransport::Format_A53_4_GA94_03;
-            }
-            if (((File_DtvccTransport*)GA94_03_Parser)->AspectRatio==0)
-            {
-                std::vector<seq_parameter_set_struct*>::iterator seq_parameter_set_Item_=seq_parameter_sets.begin();
-                for (; seq_parameter_set_Item_!=seq_parameter_sets.end(); ++seq_parameter_set_Item_)
-                    if ((*seq_parameter_set_Item_))
-                        break;
-                if (seq_parameter_set_Item_!=seq_parameter_sets.end())
+                if (T35_Parser->AspectRatio==0)
                 {
-                    const auto seq_parameter_set_Item=*seq_parameter_set_Item_;
-                    const auto vui_parameters=seq_parameter_set_Item->vui_parameters;
-                    if (vui_parameters && vui_parameters->sar_width && vui_parameters->sar_height)
+                    std::vector<seq_parameter_set_struct*>::iterator seq_parameter_set_Item_=seq_parameter_sets.begin();
+                    for (; seq_parameter_set_Item_!=seq_parameter_sets.end(); ++seq_parameter_set_Item_)
+                        if ((*seq_parameter_set_Item_))
+                            break;
+                    if (seq_parameter_set_Item_!=seq_parameter_sets.end())
                     {
-                        const int32u Width =seq_parameter_set_Item->pic_width_in_luma_samples;
-                        const int32u Height=seq_parameter_set_Item->pic_height_in_luma_samples;
-                        if (Height)
+                        const auto seq_parameter_set_Item=*seq_parameter_set_Item_;
+                        const auto vui_parameters=seq_parameter_set_Item->vui_parameters;
+                        if (vui_parameters && vui_parameters->sar_width && vui_parameters->sar_height)
                         {
-                            auto PixelAspectRatio=((float32)seq_parameter_set_Item->vui_parameters->sar_width)/seq_parameter_set_Item->vui_parameters->sar_height;
-                            //Height above is the coded picture height, which for separated fields is the height of a single field, so the ratio is computed on a frame twice as high.
-                            //Interleaved fields (pic_struct 3 to 6) code a full frame, so an interlaced source is not enough, the picture has to be a field.
-                            if (Interlacement_Detect(seq_parameter_set_Item).SeparatedFields)
-                                PixelAspectRatio/=2;
-                            ((File_DtvccTransport*)GA94_03_Parser)->AspectRatio=Width*PixelAspectRatio/Height;
+                            const int32u Width =seq_parameter_set_Item->pic_width_in_luma_samples;
+                            const int32u Height=seq_parameter_set_Item->pic_height_in_luma_samples;
+                            if (Height)
+                            {
+                                auto PixelAspectRatio=((float32)seq_parameter_set_Item->vui_parameters->sar_width)/seq_parameter_set_Item->vui_parameters->sar_height;
+                                //Height above is the coded picture height, which for separated fields is the height of a single field, so the ratio is computed on a frame twice as high.
+                                //Interleaved fields (pic_struct 3 to 6) code a full frame, so an interlaced source is not enough, the picture has to be a field.
+                                if (Interlacement_Detect(seq_parameter_set_Item).SeparatedFields)
+                                    PixelAspectRatio/=2;
+                                T35_Parser->AspectRatio=Width*PixelAspectRatio/Height;
+                            }
                         }
                     }
                 }
-            }
-            if (GA94_03_Parser->PTS_DTS_Needed)
-            {
-                GA94_03_Parser->FrameInfo.PCR=FrameInfo.PCR;
-                GA94_03_Parser->FrameInfo.PTS=FrameInfo.PTS;
-                GA94_03_Parser->FrameInfo.DTS=FrameInfo.DTS;
-            }
-            #if MEDIAINFO_DEMUX
-                if (TemporalReferences[TemporalReferences_Min]->GA94_03)
-                {
-                    int8u Demux_Level_Save=Demux_Level;
-                    Demux_Level=8; //Ancillary
-                    Demux(TemporalReferences[TemporalReferences_Min]->GA94_03->Data, TemporalReferences[TemporalReferences_Min]->GA94_03->Size, ContentType_MainStream);
-                    Demux_Level=Demux_Level_Save;
-                }
-                Element_Code=Element_Code_Old;
-            #endif //MEDIAINFO_DEMUX
-            if (TemporalReferences[TemporalReferences_Min]->GA94_03)
-            {
-                #if defined(MEDIAINFO_EIA608_YES) || defined(MEDIAINFO_EIA708_YES)
-                    GA94_03_Parser->ServiceDescriptors=ServiceDescriptors;
-                #endif
-                Open_Buffer_Continue(GA94_03_Parser, TemporalReferences[TemporalReferences_Min]->GA94_03->Data, TemporalReferences[TemporalReferences_Min]->GA94_03->Size);
-            }
 
-            Element_End0();
+                //Time of the picture carrying the captions, if the container does not provide it pictures are output at the pace they are decoded, so it is before the picture being decoded by the pictures waiting
+                auto PTS=TemporalReferences[TemporalReferences_Min]->PTS;
+                if (PTS==(int64u)-1)
+                {
+                    if (FrameInfo.DTS!=(int64u)-1 && FrameInfo.DUR!=(int64u)-1)
+                    {
+                        const auto Waiting_Duration=(Pictures_Waiting-1)*FrameInfo.DUR;
+                        PTS=FrameInfo.DTS+FrameInfo.DTS_Delay+Pictures_Decoded_SameDts*FrameInfo.DUR/(Interlacement_Detect(seq_parameter_sets[seq_parameter_set_id]).SeparatedFields?2:1);
+                        PTS=PTS>Waiting_Duration?(PTS-Waiting_Duration):0;
+                    }
+                    else if (Pictures_Output_PTS!=(int64u)-1)
+                        PTS=Pictures_Output_PTS+(Pictures_Duration!=(int64u)-1?Pictures_Duration:0); //Only some pictures have a PTS (e.g. MPEG-TS), this picture comes after the previous picture output
+                }
+                Pictures_Output_PTS=PTS;
+                T35_Parser->FrameInfo.PCR=FrameInfo.PCR;
+                T35_Parser->FrameInfo.PTS=PTS;
+                T35_Parser->FrameInfo.DTS=PTS;
+            }
         #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
 
-        //TemporalReferences_Min+=((seq_parameter_sets[seq_parameter_set_id]->frame_mbs_only_flag | !TemporalReferences[TemporalReferences_Min]->IsField)?2:1);
+        if (TemporalReferences[TemporalReferences_Min]->T35)
+        {
+            #if defined(MEDIAINFO_DTVCCTRANSPORT_YES)
+                #if MEDIAINFO_DEMUX
+                    const auto& GA94_03=TemporalReferences[TemporalReferences_Min]->T35->GA94_03;
+                    if (!GA94_03.empty())
+                    {
+                        int64u Element_Code_Old=Element_Code;
+                        Element_Code=0x4741393400000003LL;
+                        int8u Demux_Level_Save=Demux_Level;
+                        Demux_Level=8; //Ancillary
+                        for (const auto& Message : GA94_03)
+                            Demux(Message.data(), Message.size(), ContentType_MainStream);
+                        Demux_Level=Demux_Level_Save;
+                        Element_Code=Element_Code_Old;
+                    }
+                #endif //MEDIAINFO_DEMUX
+                #if defined(MEDIAINFO_EIA608_YES) || defined(MEDIAINFO_EIA708_YES)
+                    T35_Parser->ServiceDescriptors=ServiceDescriptors;
+                #endif
+            #endif //defined(MEDIAINFO_DTVCCTRANSPORT_YES)
+
+            //Frame number of the picture, all pictures decoded except the pictures waiting are before it, the parent knows the jumps and this parser the pictures before an IDR picture
+            const auto Frame_Count_NotParsedIncluded_Save=Frame_Count_NotParsedIncluded;
+            if (Frame_Count_NotParsedIncluded!=(int64u)-1)
+            {
+                const auto Pictures_Count=max(Frame_Count_NotParsedIncluded+1, Pictures_Decoded);
+                Frame_Count_NotParsedIncluded=Pictures_Count>Pictures_Waiting?(Pictures_Count-Pictures_Waiting):0;
+            }
+            T35_Parser->Picture_Output=std::move(TemporalReferences[TemporalReferences_Min]->T35);
+            Open_Buffer_Continue(T35_Parser, Buffer, 0);
+            Frame_Count_NotParsedIncluded=Frame_Count_NotParsedIncluded_Save;
+        }
+
+        delete TemporalReferences[TemporalReferences_Min]; TemporalReferences[TemporalReferences_Min]=NULL; //Output only once, even if a lower picture order count comes after it in a stream with a wrong sps_max_num_reorder_pics
+        Pictures_Waiting--;
         TemporalReferences_Min++;
     }
 }
+#endif //defined(MEDIAINFO_T35_YES)
 
 //---------------------------------------------------------------------------
-// SEI - 4 - USA - 0031 - GA94 - 09 - SMPTE ST 2094-10
-static const char* Smpte209410_BlockNames[]=
+#if defined(MEDIAINFO_T35_YES)
+void File_Hevc::T35_Pictures_Fill()
 {
-    nullptr,
-    "Content Range",
-    "Trim Pass",
-    nullptr,
-    nullptr,
-    "Active Area",
-};
-static const auto Smpte209410_BlockNames_Size=sizeof(Smpte209410_BlockNames)/sizeof(decltype(*Smpte209410_BlockNames));
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_0031_GA94_09()
-{
-    Element_Info1("SMPTE ST 2094-10");
-    int32u app_identifier, app_version;
-    bool metadata_refresh_flag;
-    vector<int32u> ext_block_level_List;
-    BS_Begin();
-    Get_UE(app_identifier, "app_identifier");
-    if (app_identifier!=1)
-    {
-        BS_End();
+    if (!T35_Parser)
         return;
-    }
-    Get_UE (app_version,                                        "app_version");
-    if (!app_version)
-    {
-        Get_SB(metadata_refresh_flag,                           "metadata_refresh_flag");
-        if (metadata_refresh_flag)
-        {
-            int32u num_ext_blocks;
-            Get_UE (num_ext_blocks,                             "num_ext_blocks");
-            if (num_ext_blocks)
-            {
-                auto Align=Data_BS_Remain()%8;
-                if (Align)
-                    Skip_BS(Align,                              "dm_alignment_zero_bits");
-                for (int32u i=0; i<num_ext_blocks; i++)
-                {
-                    Element_Begin1("block");
-                    Element_Begin1("Header");
-                    int32u ext_block_length;
-                    int8u ext_block_level;
-                    Get_UE (ext_block_length,                   "ext_block_length");
-                    Get_S1 (8, ext_block_level,                 "ext_block_level");
-                    Element_End0();
-                    Element_Info1((ext_block_level<Smpte209410_BlockNames_Size && Smpte209410_BlockNames[ext_block_level])?Smpte209410_BlockNames[ext_block_level]:to_string(ext_block_level).c_str());
-                    if (ext_block_length>Data_BS_Remain())
-                    {
-                        Element_End0();
-                        Trusted_IsNot("Coherency");
-                        break;
-                    }
-                    ext_block_length*=8;
-                    if (ext_block_length>Data_BS_Remain())
-                    {
-                        Element_End0();
-                        Trusted_IsNot("Coherency");
-                        break;
-                    }
-                    auto End=Data_BS_Remain()-ext_block_length;
-                    ext_block_level_List.push_back(ext_block_level);
-                    switch (ext_block_level)
-                    {
-                        case 1:
-                            Skip_S2(12,                         "min_PQ");
-                            Skip_S2(12,                         "max_PQ");
-                            Skip_S2(12,                         "avg_PQ");
-                            break;
-                        case 2:
-                            Skip_S2(12,                         "target_max_PQ");
-                            Skip_S2(12,                         "trim_slope");
-                            Skip_S2(12,                         "trim_offset");
-                            Skip_S2(12,                         "trim_power");
-                            Skip_S2(12,                         "trim_chroma_weight");
-                            Skip_S2(12,                         "trim_saturation_gain");
-                            Skip_S1( 3,                         "ms_weight");
-                            break;
-                        case 3:
-                            Skip_S2(12,                         "min_PQ_offset");
-                            Skip_S2(12,                         "max_PQ_offset");
-                            Skip_S2(12,                         "avg_PQ_offset");
-                            break;
-                        case 4:
-                            Skip_S2(12,                         "TF_PQ_mean");
-                            Skip_S2(12,                         "TF_PQ_stdev");
-                            break;
-                        case 5:
-                            Skip_S2(13,                         "active_area_left_offset");
-                            Skip_S2(13,                         "active_area_right_offset");
-                            Skip_S2(13,                         "active_area_top_offset");
-                            Skip_S2(13,                         "active_area_bottom_offset");
-                            break;
-                    }
-                    if (Data_BS_Remain()>End)
-                    {
-                        auto Align=Data_BS_Remain()-End;
-                        if (Align)
-                            Skip_BS(Align,                      Align>=8?"(Unknown)":"dm_alignment_zero_bits");
-                    }
-                    Element_End0();
-                }
-            }
-        }
-        auto Align=Data_BS_Remain()%8;
-        if (Align)
-            Skip_BS(Align,                                      Align>=8?"(Unknown)":"dm_alignment_zero_bits");
-        BS_End();
-    }
-
-    auto& HDR_Format=HDR[Video_HDR_Format][HdrFormat_SmpteSt209410];
-    if (HDR_Format.empty())
-    {
-        HDR_Format=__T("SMPTE ST 2094-10");
-        FILLING_BEGIN();
-            HDR[Video_HDR_Format_Version][HdrFormat_SmpteSt209410].From_Number(app_version);
-        FILLING_END();
-    }
-    if (!Trusted_Get())
-    {
-        Fill(Stream_Video, 0, "ConformanceErrors", 1, 10, true);
-        Fill(Stream_Video, 0, "ConformanceErrors SMPTE_ST_2049_CVT", 1, 10, true);
-        Fill(Stream_Video, 0, "ConformanceErrors SMPTE_ST_2049_CVT Coherency", "Bitstream parsing ran out of data to read before the end of the syntax was reached, most probably the bitstream is malformed", Unlimited, true, true);
-    }
+    for (auto TemporalReference : TemporalReferences)
+        if (TemporalReference && TemporalReference->T35)
+            T35_Parser->Picture_Fill(*TemporalReference->T35);
+    if (T35_Parser->Picture_Decoded)
+        T35_Parser->Picture_Fill(*T35_Parser->Picture_Decoded);
 }
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 003A
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_003A()
-{
-    int8u itu_t_t35_terminal_provider_oriented_code;
-    Get_B1 (itu_t_t35_terminal_provider_oriented_code,          "itu_t_t35_terminal_provider_oriented_code");
-
-    switch (itu_t_t35_terminal_provider_oriented_code)
-    {
-        case 0x00: sei_message_user_data_registered_itu_t_t35_B5_003A_00(); break;
-        case 0x02: sei_message_user_data_registered_itu_t_t35_B5_003A_02(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 003A - ETSI 103-433-1
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_003A_00()
-{
-    Element_Info1("SL-HDR message");
-    BS_Begin();
-    int8u sl_hdr_mode_value_minus1, sl_hdr_spec_major_version_idc, sl_hdr_spec_minor_version_idc;
-    bool sl_hdr_cancel_flag;
-    Get_S1 (4, sl_hdr_mode_value_minus1,                        "sl_hdr_mode_value_minus1");
-    Get_S1 (4, sl_hdr_spec_major_version_idc,                   "sl_hdr_spec_major_version_idc");
-    Get_S1 (7, sl_hdr_spec_minor_version_idc,                   "sl_hdr_spec_minor_version_idc");
-    Get_SB (sl_hdr_cancel_flag,                                 "sl_hdr_cancel_flag");
-    int8u sl_hdr_payload_mode;
-    int8u k_coefficient_value[3];
-    if (!sl_hdr_cancel_flag)
-    {
-        mastering_metadata_2086 Meta;
-        bool coded_picture_info_present_flag, target_picture_info_present_flag, src_mdcv_info_present_flag;
-        Skip_SB(                                                "sl_hdr_persistence_flag");
-        Get_SB (coded_picture_info_present_flag,                "coded_picture_info_present_flag");
-        Get_SB (target_picture_info_present_flag,               "target_picture_info_present_flag");
-        Get_SB (src_mdcv_info_present_flag,                     "src_mdcv_info_present_flag");
-        Skip_SB(                                                "sl_hdr_extension_present_flag");
-        Get_S1 (3, sl_hdr_payload_mode,                         "sl_hdr_payload_mode");
-        BS_End();
-        if (coded_picture_info_present_flag)
-        {
-            Skip_B1(                                            "coded_picture_primaries");
-            Skip_B2(                                            "coded_picture_max_luminance");
-            Skip_B2(                                            "coded_picture_min_luminance");
-        }
-        if (target_picture_info_present_flag)
-        {
-            Skip_B1(                                            "target_picture_primaries");
-            Skip_B2(                                            "target_picture_max_luminance");
-            Skip_B2(                                            "target_picture_min_luminance");
-        }
-        if (src_mdcv_info_present_flag)
-        {
-            int16u max, min;
-            for (int8u i = 0; i < 3; i++)
-            {
-                Get_B2 (Meta.Primaries[i*2  ],                  "src_mdcv_primaries_x");
-                Get_B2 (Meta.Primaries[i*2+1],                  "src_mdcv_primaries_y");
-            }
-            Get_B2 (Meta.Primaries[3*2  ],                      "src_mdcv_ref_white_x");
-            Get_B2 (Meta.Primaries[3*2+1],                      "src_mdcv_ref_white_y");
-            Get_B2 (max,                                        "src_mdcv_max_mastering_luminance");
-            Get_B2 (min,                                        "src_mdcv_min_mastering_luminance");
-            Meta.Luminance[0]=min;
-            Meta.Luminance[1]=((int32u)max)*10000;
-        }
-        for (int8u i = 0; i < 4; i++)
-            Skip_B2(                                            "matrix_coefficient_value");
-        for (int8u i = 0; i < 2; i++)
-            Skip_B2(                                            "chroma_to_luma_injection");
-        for (int8u i = 0; i < 3; i++)
-            Get_B1 (k_coefficient_value[i],                     "k_coefficient_value");
-
-        FILLING_BEGIN()
-            auto& HDR_Format=HDR[Video_HDR_Format][HdrFormat_EtsiTs103433];
-            if (HDR_Format.empty())
-            {
-                HDR_Format=__T("SL-HDR")+Ztring().From_Number(sl_hdr_mode_value_minus1+1);
-                HDR[Video_HDR_Format_Version][HdrFormat_EtsiTs103433]=Ztring().From_Number(sl_hdr_spec_major_version_idc)+__T('.')+Ztring().From_Number(sl_hdr_spec_minor_version_idc);
-                Get_MasteringDisplayColorVolume(HDR[Video_MasteringDisplay_ColorPrimaries][HdrFormat_EtsiTs103433], HDR[Video_MasteringDisplay_Luminance][HdrFormat_EtsiTs103433], Meta);
-                auto& HDR_Format_Settings=HDR[Video_HDR_Format_Settings][HdrFormat_EtsiTs103433];
-                if (sl_hdr_payload_mode<2)
-                    HDR_Format_Settings=sl_hdr_payload_mode?__T("Table-based"):__T("Parameter-based");
-                else
-                    HDR_Format_Settings=__T("Payload Mode ") + Ztring().From_Number(sl_hdr_payload_mode);
-                if (!sl_hdr_mode_value_minus1)
-                    HDR_Format_Settings+=k_coefficient_value[0]==0 && k_coefficient_value[1]==0 && k_coefficient_value[2]==0?__T(", non-constant"):__T(", constant");
-
-                EtsiTS103433 = __T("SL-HDR") + Ztring().From_Number(sl_hdr_mode_value_minus1 + 1);
-                if (!sl_hdr_mode_value_minus1)
-                    EtsiTS103433 += k_coefficient_value[0] == 0 && k_coefficient_value[1] == 0 && k_coefficient_value[2] == 0 ? __T(" NCL") : __T(" CL");
-                EtsiTS103433 += __T(" specVersion=") + Ztring().From_Number(sl_hdr_spec_major_version_idc) + __T(".") + Ztring().From_Number(sl_hdr_spec_minor_version_idc);
-                EtsiTS103433 += __T(" payloadMode=") + Ztring().From_Number(sl_hdr_payload_mode);
-            }
-        FILLING_END();
-    }
-    else
-        BS_End();
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 003A - ETSI 103-433
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_003A_02()
-{
-    Element_Info1("SL-HDR information");
-    int8u ts_103_433_spec_version;
-    BS_Begin();
-    Get_S1 (4, ts_103_433_spec_version,                         "ts_103_433_spec_version");
-    if (ts_103_433_spec_version==0)
-    {
-        Skip_S1 (4,                                             "ts_103_433_payload_mode");
-    }
-    else if (ts_103_433_spec_version==1)
-    {
-        Skip_S1 (3,                                             "sl_hdr_mode_support");
-    }
-    else
-        Skip_BS (Data_BS_Remain(),                              "Unknown");
-    BS_End();
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 003C
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_003C()
-{
-    int16u itu_t_t35_terminal_provider_oriented_code;
-    Get_B2 (itu_t_t35_terminal_provider_oriented_code,          "itu_t_t35_terminal_provider_oriented_code");
-
-    switch (itu_t_t35_terminal_provider_oriented_code)
-    {
-        case 0x0001: case 0x0003: sei_message_user_data_registered_itu_t_t35_B5_003C_0001(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 003C - 0001
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_003C_0001()
-{
-    int8u application_identifier;
-    Get_B1 (application_identifier,                             "application_identifier");
-
-    switch (application_identifier)
-    {
-        case 0x04: sei_message_user_data_registered_itu_t_t35_B5_003C_0001_04(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 003C - 0001 - SMPTE ST 2094-40 (HDR10+)
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_B5_003C_0001_04()
-{
-    Element_Info1("SMPTE ST 2094 App 4");
-
-    int8u application_version{};
-    bool IsHDRplus{ false }, tone_mapping_flag{};
-    Get_SMPTE_ST_2094_40(application_version, IsHDRplus, tone_mapping_flag);
-
-    FILLING_BEGIN();
-        auto& HDR_Format=HDR[Video_HDR_Format][HdrFormat_SmpteSt209440];
-        if (HDR_Format.empty())
-        {
-            HDR_Format=__T("SMPTE ST 2094 App 4");
-            HDR[Video_HDR_Format_Version][HdrFormat_SmpteSt209440].From_Number(application_version);
-            if (IsHDRplus)
-                HDR[Video_HDR_Format_Compatibility][HdrFormat_SmpteSt209440]=tone_mapping_flag?__T("HDR10+ Profile B"):__T("HDR10+ Profile A");
-        }
-    FILLING_END();
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - China
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_26()
-{
-    int16u itu_t_t35_terminal_provider_code;
-    Get_B2 (itu_t_t35_terminal_provider_code,                   "itu_t_t35_terminal_provider_code");
-
-    //HDR Vivid terminal provide code 0x0004, terminal provide oriented code 0x0005 , 0x0005 indicates HDR Vivid version 1
-    switch (itu_t_t35_terminal_provider_code)
-    {
-        case 0x0004: sei_message_user_data_registered_itu_t_t35_26_0004(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - China    similar to sei_message_user_data_registered_itu_t_t35_B5_003C()
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_26_0004()
-{
-    int16u itu_t_t35_terminal_provider_oriented_code;
-    Get_B2 (itu_t_t35_terminal_provider_oriented_code,                   "itu_t_t35_terminal_provider_oriented_code");
-    //HDR Vivid terminal provide code 0x0004, terminal provide oriented code 0x0005
-    switch (itu_t_t35_terminal_provider_oriented_code)
-    {
-        case 0x0005: sei_message_user_data_registered_itu_t_t35_26_0004_0005(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - China - 0004
-void File_Hevc::sei_message_user_data_registered_itu_t_t35_26_0004_0005()
-{
-    //Parsing
-    Element_Info1("T/UWA 005 (HDR Vivid)");
-    int16u targeted_system_display_maximum_luminance_Max=0;
-    int8u system_start_code;
-    bool color_saturation_mapping_enable_flag;
-    Get_B1(system_start_code,                                   "system_start_code");
-    if (system_start_code!=0x01)
-    {
-        Skip_XX(Element_Size,                                   "Unknown");
-        return;
-    }
-    BS_Begin();
-    //int8u num_windows=1;
-    //for (int8u w=0; w<num_windows; w++)
-    {
-        Skip_S2(12,                                             "minimum_maxrgb_pq");
-        Skip_S2(12,                                             "average_maxrgb_pq");
-        Skip_S2(12,                                             "variance_maxrgb_pq");
-        Skip_S2(12,                                             "maximum_maxrgb_pq");
-    }
-
-    //for (int8u w=0; w<num_windows; w++)
-    {
-        bool tone_mapping_enable_mode_flag;
-        Get_SB(tone_mapping_enable_mode_flag,                   "tone_mapping_enable_mode_flag");
-        if (tone_mapping_enable_mode_flag)
-        {
-            int8u tone_mapping_param_enable_num;
-            Get_S1(1, tone_mapping_param_enable_num,            "tone_mapping_param_enable_num");
-            for (int i=0; i<(tone_mapping_param_enable_num+1); i++)
-            {
-                Element_Begin1("tone_mapping_param");
-                int16u targeted_system_display_maximum_luminance_pq;
-                bool base_enable_flag, ThreeSpline_enable_flag;
-                Get_S2(12, targeted_system_display_maximum_luminance_pq, 
-                                                                "targeted_system_display_maximum_luminance_pq");
-                if (targeted_system_display_maximum_luminance_Max<targeted_system_display_maximum_luminance_pq)
-                    targeted_system_display_maximum_luminance_Max=targeted_system_display_maximum_luminance_pq;
-                Get_SB(    base_enable_flag,                    "base_enable_flag");
-                if (base_enable_flag)
-                {
-                    Skip_S2(14,                                 "base_param_m_p");
-                    Skip_S1( 6,                                 "base_param_m_m");
-                    Skip_S2(10,                                 "base_param_m_a");
-                    Skip_S2(10,                                 "base_param_m_b");
-                    Skip_S1( 6,                                 "base_param_m_n");
-                    Skip_S1( 2,                                 "base_param_K1");
-                    Skip_S1( 2,                                 "base_param_K2");
-                    Skip_S1( 4,                                 "base_param_K3");
-                    Skip_S1( 3,                                 "base_param_Delta_enable_mode");
-                    Skip_S1( 7,                                 "base_param_enable_Delta");
-                }
-                Get_SB(ThreeSpline_enable_flag,                 "3Spline_enable_flag");
-                if (ThreeSpline_enable_flag)
-                {
-                    int8u ThreeSpline_enable_num;
-                    Get_S1(1, ThreeSpline_enable_num,           "3Spline_enable_num");
-                    for (int j=0; j<(ThreeSpline_enable_num+1); j++)
-                    {
-                        Element_Begin1("3Spline");
-                        int8u ThreeSpline_TH_enable_mode;
-                        Get_S1(2, ThreeSpline_TH_enable_mode,   "3Spline_TH_enable_mode");
-                        switch (ThreeSpline_TH_enable_mode)
-                        {
-                            case 0:
-                            case 2:
-                                Skip_S1(8,                      "3Spline_TH_enable_MB");
-                                break;
-                            default:;
-                        }
-                        Skip_S2(12,                             "3Spline_TH_enable");
-                        Skip_S2(10,                             "3Spline_TH_enable_Delta1");
-                        Skip_S2(10,                             "3Spline_TH_enable_Delta2");
-                        Skip_S1( 8,                             "3Spline_enable_Strength");
-                        Element_End0();
-                    }
-                }
-                Element_End0();
-            }
-        }
-        Get_SB(color_saturation_mapping_enable_flag,            "color_saturation_mapping_enable_flag");
-        if (color_saturation_mapping_enable_flag)
-        {
-            int8u color_saturation_enable_num;
-            Get_S1(3, color_saturation_enable_num,              "color_saturation_enable_num");
-            for (int i=0; i<color_saturation_enable_num; i++)
-            {
-                Skip_S1(8,                                      "color_saturation_enable_gain");
-            }
-        }
-    }
-    BS_End();
-
-    FILLING_BEGIN();
-        auto& HDR_Format=HDR[Video_HDR_Format][HdrFormat_HdrVivid];
-        if (HDR_Format.empty())
-        {
-            HDR_Format=__T("HDR Vivid");
-            HDR[Video_HDR_Format_Version][HdrFormat_HdrVivid]=Ztring::ToZtring(system_start_code);
-        }
-    FILLING_END();
-}
+#endif //defined(MEDIAINFO_T35_YES)
 
 //---------------------------------------------------------------------------
 // SEI - 5
@@ -3570,7 +2942,7 @@ void File_Hevc::sei_message_user_data_unregistered_Ateme(int32u payloadSize)
     if (Encoded_Library.find(__T("ATEME "))==0)
     {
         size_t Pos=Encoded_Library.find_first_of(__T("0123456789"));
-        if (Pos && Encoded_Library[Pos-1]==__T(' '))
+        if (Pos!=std::string::npos && Encoded_Library[Pos-1]==__T(' '))
         {
             Encoded_Library_Name=Encoded_Library.substr(0, Pos-1);
             Encoded_Library_Version=Encoded_Library.substr(Pos);
@@ -3632,6 +3004,7 @@ void File_Hevc::sei_message_user_data_unregistered_x265(int32u payloadSize)
                 }
             }
             Element_End0();
+            Data_Pos=Options_Pos_Before; //Options are the last part, a " - " inside them is not a separator of parts
         }
         else
         {
@@ -3689,7 +3062,7 @@ void File_Hevc::sei_message_recovery_point()
     Element_Info1("recovery_point");
 
     //Parsing
-    BS_Begin();
+    BS_Begin_EmulationPrevention();
     Skip_SE(                                                    "recovery_poc_cnt");
     Skip_SB(                                                    "exact_match_flag");
     Skip_SB(                                                    "broken_link_flag");
@@ -3703,7 +3076,7 @@ void File_Hevc::sei_message_active_parameter_sets()
 
     //Parsing
     int32u num_sps_ids_minus1;
-    BS_Begin();
+    BS_Begin_EmulationPrevention();
     Skip_S1(4,                                                  "active_video_parameter_set_id");
     Skip_SB(                                                    "self_contained_cvs_flag");
     Skip_SB(                                                    "no_parameter_set_update_flag");
@@ -3723,7 +3096,7 @@ void File_Hevc::sei_time_code()
 
     //Parsing
     int8u num_clock_ts;
-    BS_Begin();
+    BS_Begin_EmulationPrevention();
     Get_S1 (2, num_clock_ts,                                    "num_clock_ts");
     for (int32u i=0; i<num_clock_ts; i++)
     {
@@ -3791,6 +3164,12 @@ void File_Hevc::sei_message_decoded_picture_hash(int32u payloadSize)
     //Parsing
     int8u hash_type;
     Get_B1 (hash_type,                                          "hash_type");
+    if (hash_type>2)
+    {
+        if (payloadSize>1)
+            Skip_XX(payloadSize-1,                              "unknown"); //The size per component is not known
+        return;
+    }
     for (int8u cIdx=0; cIdx<(chroma_format_idc?3:1); cIdx++)
         switch (hash_type)
         {
@@ -3803,63 +3182,21 @@ void File_Hevc::sei_message_decoded_picture_hash(int32u payloadSize)
             case 2 :    // checksum
                         Skip_XX( 4,                             "checksum");
                         break;
-            default :   //
-                        Skip_XX((Element_Size-1)/(chroma_format_idc?1:3), "unknown");
-                        break;
+            default :   ;
         }
-}
-
-//---------------------------------------------------------------------------
-void File_Hevc::sei_message_mastering_display_colour_volume()
-{
-    Element_Info1("mastering_display_colour_volume");
-
-    auto& HDR_Format=HDR[Video_HDR_Format][HdrFormat_SmpteSt2086];
-    if (HDR_Format.empty())
-    {
-        HDR_Format=__T("SMPTE ST 2086");
-        HDR[Video_HDR_Format_Compatibility][HdrFormat_SmpteSt2086]="HDR10";
-    }
-    Get_MasteringDisplayColorVolume(HDR[Video_MasteringDisplay_ColorPrimaries][HdrFormat_SmpteSt2086], HDR[Video_MasteringDisplay_Luminance][HdrFormat_SmpteSt2086]);
-}
-
-//---------------------------------------------------------------------------
-void File_Hevc::sei_message_light_level()
-{
-    Element_Info1("light_level");
-
-    //Parsing
-    Get_LightLevel(maximum_content_light_level, maximum_frame_average_light_level);
-}
-
-//---------------------------------------------------------------------------
-void File_Hevc::sei_alternative_transfer_characteristics()
-{
-    Element_Info1("alternative_transfer_characteristics");
-
-    //Parsing
-    Get_B1(preferred_transfer_characteristics,                  "preferred_transfer_characteristics"); Param_Info1(Mpegv_transfer_characteristics(preferred_transfer_characteristics));
-}
-
-//---------------------------------------------------------------------------
-void File_Hevc::sei_ambient_viewing_environment()
-{
-    Element_Info1("ambient_viewing_environment");
-
-    //Parsing
-    Get_AmbientViewingEnvironment(ambient_viewing_environment_illuminance, ambient_viewing_environment_illuminance_string, ambient_viewing_environment_chromaticity);
 }
 
 //---------------------------------------------------------------------------
 void File_Hevc::three_dimensional_reference_displays_info(int32u payloadSize)
 {
     Element_Info1("three_dimensional_reference_displays_info");
+    three_dimensional_reference_displays_info_IsPresent=true;
 
     //Parsing
-    BS_Begin();
-    auto End=Data_BS_Remain()-payloadSize*8;
-    int32u prec_ref_display_width, num_ref_displays_minus1;
-    int32u left_view_id0, right_view_id0;
+    BS_Begin_EmulationPrevention();
+    auto End=Data_BS_Remain_Exact()-payloadSize*8;
+    int32u prec_ref_display_width, prec_ref_viewing_dist=0, num_ref_displays_minus1;
+    //int32u left_view_id0, right_view_id0;
     bool ref_viewing_distance_flag;
     Get_UE (prec_ref_display_width,                             "prec_ref_display_width");
     if (prec_ref_display_width>=32)
@@ -3869,7 +3206,13 @@ void File_Hevc::three_dimensional_reference_displays_info(int32u payloadSize)
         return;
     }
     TEST_SB_GET (ref_viewing_distance_flag,                     "ref_viewing_distance_flag");
-        Skip_UE(                                                "prec_ref_viewing_dist");
+        Get_UE (prec_ref_viewing_dist,                          "prec_ref_viewing_dist");
+        if (prec_ref_viewing_dist>=32)
+        {
+            Trusted_IsNot("prec_ref_viewing_dist out of range");
+            BS_End();
+            return;
+        }
     TEST_SB_END();
     Get_UE (num_ref_displays_minus1,                            "num_ref_displays_minus1");
     if (num_ref_displays_minus1>=32)
@@ -3885,11 +3228,11 @@ void File_Hevc::three_dimensional_reference_displays_info(int32u payloadSize)
         int8u exponent_ref_display_width;
         Get_UE (left_view_id,                                   "left_view_id");
         Get_UE (right_view_id,                                  "right_view_id");
-        if (!i)
-        {
-            left_view_id0=left_view_id;
-            right_view_id0=right_view_id;
-        }
+        //if (!i)
+        //{
+        //    left_view_id0=left_view_id;
+        //    right_view_id0=right_view_id;
+        //}
         Get_S1 (6, exponent_ref_display_width,                  "exponent_ref_display_width");
         if (exponent_ref_display_width>=63)
         {
@@ -3929,14 +3272,14 @@ void File_Hevc::three_dimensional_reference_displays_info(int32u payloadSize)
             int8u refViewDistBits;
             if (exponent_ref_viewing_distance)
             {
-                auto temp=exponent_ref_viewing_distance+prec_ref_display_width;
+                auto temp=exponent_ref_viewing_distance+prec_ref_viewing_dist;
                 if (temp>31)
                     refViewDistBits=(int8u)(temp-31);
                 else
                     refViewDistBits=0;
             }
             else
-                refViewDistBits=(exponent_ref_viewing_distance==31);
+                refViewDistBits=(prec_ref_viewing_dist==31);
             if (refViewDistBits)
                 Skip_BS(refViewDistBits,                        "mantissa_ref_viewing_distance");
         }
@@ -3946,7 +3289,7 @@ void File_Hevc::three_dimensional_reference_displays_info(int32u payloadSize)
         Element_End0();
     }
     TEST_SB_SKIP(                                               "three_dimensional_reference_displays_extension_flag");
-        Skip_BS(Data_BS_Remain()-End,                           "(Not parsed)");
+        Skip_BS(Data_BS_Remain_Exact()-End,                     "(Not parsed)");
     TEST_SB_END();
     BS_End();
     FILLING_BEGIN_PRECISE();
@@ -3977,10 +3320,23 @@ void File_Hevc::Dolby_Vision_reference_processing_unit()
 
     Element_Name("Dolby Vision Reference Processing Unit (RPU)");
 
+    //The RPU is after the slices of its picture, it is used when the picture is output, so now if it is already output
+    auto RPU=&DV_RPU_data;
+    #if defined(MEDIAINFO_T35_YES)
+        const auto Picture=TemporalReferences_Offset_pic_order_cnt_lsb_Last<TemporalReferences.size()?TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]:nullptr;
+        if (Picture)
+        {
+            T35_Parser_Init();
+            if (!Picture->T35)
+                Picture->T35.reset(new File_T35::picture);
+            RPU=&Picture->T35->DV_RPU_data;
+        }
+    #endif //defined(MEDIAINFO_T35_YES)
+
     //Parsing
     Skip_B1(                                                    "nal_prefix");
     BS_Begin();
-    Get_DolbyVision_ReferenceProcessingUnit(DV_RPU_data);
+    Get_DolbyVision_ReferenceProcessingUnit(*RPU);
     BS_End();
 }
 
@@ -3989,8 +3345,6 @@ void File_Hevc::Dolby_Vision_reference_processing_unit()
 void File_Hevc::Dolby_Vision_enhancement_layer()
 {
     DV_RPU_data.Count_EL++;
-
-#if MEDIAINFO_TRACE
 
     Element_Name("Dolby Vision Enhancement Layer (EL)");
 
@@ -4070,8 +3424,6 @@ void File_Hevc::Dolby_Vision_enhancement_layer()
     }
     Skip_XX(Element_Size - Element_Offset,                      "Data");
     Element_End0();
-
-#endif // MEDIAINFO_TRACE
 }
 
 //***************************************************************************
@@ -4084,7 +3436,8 @@ void File_Hevc::slice_segment_header()
     Element_Begin1("slice_segment_header");
 
     //Parsing
-    bool    dependent_slice_segment_flag=false;
+    dependent_slice_segment_flag=false;
+    int32u  slice_pic_order_cnt_lsb=0;
     Get_SB (   first_slice_segment_in_pic_flag,                 "first_slice_segment_in_pic_flag");
     if (RapPicFlag)
         Skip_SB(                                                "no_output_of_prior_pics_flag");
@@ -4116,6 +3469,16 @@ void File_Hevc::slice_segment_header()
         if (!MustParse_VPS_SPS_PPS_FromFlv)
             Skip_S1((*pic_parameter_set_Item)->num_extra_slice_header_bits, "slice_reserved_flags");
         Get_UE (slice_type,                                     "slice_type"); Param_Info1(Hevc_slice_type(slice_type));
+        if (!MustParse_VPS_SPS_PPS_FromFlv && !nuh_layer_id && (*pic_parameter_set_Item)->seq_parameter_set_id<seq_parameter_sets.size() && seq_parameter_sets[(*pic_parameter_set_Item)->seq_parameter_set_id])
+        {
+            const auto seq_parameter_set=seq_parameter_sets[(*pic_parameter_set_Item)->seq_parameter_set_id];
+            if ((*pic_parameter_set_Item)->output_flag_present_flag)
+                Skip_SB(                                        "pic_output_flag");
+            if (seq_parameter_set->separate_colour_plane_flag)
+                Skip_S1(2,                                      "colour_plane_id");
+            if (Element_Code!=19 && Element_Code!=20) //Not IDR
+                Get_S4 (seq_parameter_set->log2_max_pic_order_cnt_lsb_minus4+4, slice_pic_order_cnt_lsb, "slice_pic_order_cnt_lsb");
+        }
     }
 
     //TODO...
@@ -4124,7 +3487,7 @@ void File_Hevc::slice_segment_header()
     Element_End0();
 
     #if MEDIAINFO_EVENTS
-        if (first_slice_segment_in_pic_flag)
+        if (first_slice_segment_in_pic_flag && !nuh_layer_id)
         {
             switch(Element_Code)
             {
@@ -4133,8 +3496,6 @@ void File_Hevc::slice_segment_header()
                 case 21 :
                 case 22 :
                 case 23 :
-                            TemporalReferences_Offset=TemporalReferences_Max+1;
-                            pic_order_cnt_DTS_Ref=FrameInfo.DTS;
                             if (Config->Config_PerPackage && Element_Code==0x05) // First slice of an IDR frame
                             {
                                 // IDR
@@ -4154,23 +3515,57 @@ void File_Hevc::slice_segment_header()
     if (RapPicFlag && (*seq_parameter_set_Item)->pic_struct_FirstIrap==(int8u)-1 && (pic_struct_Pending==1 || pic_struct_Pending==2))
         (*seq_parameter_set_Item)->pic_struct_FirstIrap=pic_struct_Pending;
 
-    if ((*seq_parameter_set_Item)->vui_parameters==NULL)
-        return;
-    float FrameRate=0;
-    if ((*seq_parameter_set_Item)->vui_parameters->time_scale && (*seq_parameter_set_Item)->vui_parameters->num_units_in_tick)
-        FrameRate=(float)((float64)(*seq_parameter_set_Item)->vui_parameters->time_scale/(*seq_parameter_set_Item)->vui_parameters->num_units_in_tick);
-    else
-        FrameRate=0;
-    if (first_slice_segment_in_pic_flag && pic_order_cnt_DTS_Ref!=(int64u)-1 && FrameInfo.PTS!=(int64u)-1 && FrameRate && TemporalReferences_Reserved)
+    //Frame order from the slice header, whatever the container provides as timestamps
+    if (first_slice_segment_in_pic_flag && !MustParse_VPS_SPS_PPS_FromFlv && !nuh_layer_id && TemporalReferences_Reserved)
     {
-        int64s pic_order_cnt=float64_int64s(int64s(FrameInfo.PTS-pic_order_cnt_DTS_Ref)*FrameRate/1000000000);
-        if (pic_order_cnt>=((int64s)TemporalReferences.size()/4) || pic_order_cnt<=-((int64s)TemporalReferences.size()/4))
-            pic_order_cnt_DTS_Ref=(int64u)-1; // Incoherency in DTS? Disabling compute by DTS, TODO: more generic test (all formats)
-    }
-    if (first_slice_segment_in_pic_flag && pic_order_cnt_DTS_Ref!=(int64u)-1 && FrameInfo.PTS!=(int64u)-1 && FrameRate && TemporalReferences_Reserved)
-    {
+        Pictures_Decoded++;
+
+        //Duration of a picture from the frame rate if present, it is also the only source of time in a raw stream
+        const auto vui_parameters=(*seq_parameter_set_Item)->vui_parameters;
+        float64 Frame_Duration=0;
+        if (vui_parameters && vui_parameters->time_scale && vui_parameters->num_units_in_tick)
+        {
+            Frame_Duration=((float64)vui_parameters->num_units_in_tick)*1000000000/vui_parameters->time_scale;
+            Pictures_Duration=float64_int64s(Frame_Duration);
+            if (!IsSub)
+            {
+                FrameInfo.DUR=Pictures_Duration;
+                if (FrameInfo.DTS!=(int64u)-1) //Not known after a seek
+                    FrameInfo.DTS=float64_int64s(Frame_Duration*(Pictures_Decoded-1));
+            }
+        }
+
+        //The container keeps the last PTS if a picture has none, e.g. in a PES without PTS or after the first picture of a PES
+        const auto PTS=FrameInfo.PTS!=Pictures_Decoded_PTS?FrameInfo.PTS:(int64u)-1;
+        Pictures_Decoded_PTS=FrameInfo.PTS;
+
+        //The container may give a DTS only at the start of several pictures (e.g. clip wrapped MXF, or 2 fields in a frame wrapped element), a block which is a frame has its own DTS even if it has the same value (e.g. MP4 DTS before the start of the edit list)
+        Pictures_Decoded_SameDts=(FrameInfo.DTS==Pictures_Decoded_DTS && (Frame_Count_InThisBlock || !FrameIsAlwaysComplete))?(Pictures_Decoded_SameDts+1):0;
+        Pictures_Decoded_DTS=FrameInfo.DTS;
+
+        const auto MaxPicOrderCntLsb=(int32s)1<<((*seq_parameter_set_Item)->log2_max_pic_order_cnt_lsb_minus4+4);
+        auto PicOrderCntMsb=prevPicOrderCntMsb;
+        if (RapPicFlag || prevPicOrderCntLsb==(int32u)-1)
+        {
+            //Only the order inside the sequence is needed, the next sequence is put after this one
+            PicOrderCntMsb=0;
+            PicOrderCntVal_Ref=slice_pic_order_cnt_lsb;
+            TemporalReferences_Offset=TemporalReferences_Max+1;
+            TemporalReferences_pic_order_cnt_Min=0;
+        }
+        else if (slice_pic_order_cnt_lsb<prevPicOrderCntLsb && prevPicOrderCntLsb-slice_pic_order_cnt_lsb>=(int32u)MaxPicOrderCntLsb/2)
+            PicOrderCntMsb+=MaxPicOrderCntLsb;
+        else if (slice_pic_order_cnt_lsb>prevPicOrderCntLsb && slice_pic_order_cnt_lsb-prevPicOrderCntLsb>(int32u)MaxPicOrderCntLsb/2)
+            PicOrderCntMsb-=MaxPicOrderCntLsb;
+        const int32s PicOrderCntVal=PicOrderCntMsb+slice_pic_order_cnt_lsb;
+        if (RapPicFlag || (nuh_temporal_id_plus1<=1 && (Element_Code>14 || (Element_Code&1)) && (Element_Code<6 || Element_Code>9))) //Not RADL, RASL or sub-layer non-reference picture, and the order always restarts from a random access picture
+        {
+            prevPicOrderCntMsb=PicOrderCntMsb;
+            prevPicOrderCntLsb=slice_pic_order_cnt_lsb;
+        }
+
         //Frame order detection
-        int64s pic_order_cnt=float64_int64s(int64s(FrameInfo.PTS-pic_order_cnt_DTS_Ref)*FrameRate/1000000000);
+        int64s pic_order_cnt=PicOrderCntVal-PicOrderCntVal_Ref;
         if (pic_order_cnt<TemporalReferences_pic_order_cnt_Min)
         {
             if (pic_order_cnt<0)
@@ -4179,7 +3574,7 @@ void File_Hevc::slice_segment_header()
                 size_t ToInsert=(size_t)(TemporalReferences_pic_order_cnt_Min-pic_order_cnt);
                 if (Base+ToInsert>=4*TemporalReferences_Reserved || Base>=4*TemporalReferences_Reserved || ToInsert+TemporalReferences_Max>=4*TemporalReferences_Reserved || TemporalReferences_Max>=4*TemporalReferences_Reserved || TemporalReferences_Max-Base>=4*TemporalReferences_Reserved)
                 {
-                    Trusted_IsNot("Problem in temporal references");
+                    prevPicOrderCntLsb=(int32u)-1; //Incoherency, restarting from the next picture, the stream itself may be fine
                     return;
                 }
                 Element_Info1(__T("Offset of ")+Ztring::ToZtring(ToInsert));
@@ -4195,7 +3590,7 @@ void File_Hevc::slice_segment_header()
 
         if (pic_order_cnt<0 && TemporalReferences_Offset<(size_t)(-pic_order_cnt)) //Found in playreadyEncryptedBlowUp.ts without encryption test
         {
-            Trusted_IsNot("Problem in temporal references");
+            prevPicOrderCntLsb=(int32u)-1; //Incoherency, restarting from the next picture, the stream itself may be fine
             return;
         }
 
@@ -4208,7 +3603,13 @@ void File_Hevc::slice_segment_header()
             {
                 TemporalReferences_Offset+=TemporalReferences_Reserved;
                 pic_order_cnt-=TemporalReferences_Reserved;
+                PicOrderCntVal_Ref+=(int32s)TemporalReferences_Reserved;
                 TemporalReferences_pic_order_cnt_Min-=TemporalReferences_Reserved/2;
+            }
+            if (pic_order_cnt>=3*(int64s)TemporalReferences_Reserved)
+            {
+                prevPicOrderCntLsb=(int32u)-1; //Incoherency, restarting from the next picture, the stream itself may be fine
+                return;
             }
             while (TemporalReferences_Offset+pic_order_cnt>=3*TemporalReferences_Reserved)
             {
@@ -4220,6 +3621,10 @@ void File_Hevc::slice_segment_header()
                         if ((Pos % 2) == 0)
                             PictureTypes_PreviousFrames+=Avc_slice_type[TemporalReferences[Pos]->slice_type];
                         */
+                        #if defined(MEDIAINFO_T35_YES)
+                            if (TemporalReferences[Pos]->T35)
+                                T35_Parser->Picture_Fill(*TemporalReferences[Pos]->T35); //Not output
+                        #endif //defined(MEDIAINFO_T35_YES)
                         delete TemporalReferences[Pos];
                         TemporalReferences[Pos]=NULL;
                     }
@@ -4266,23 +3671,32 @@ void File_Hevc::slice_segment_header()
             TemporalReferences_Max=TemporalReferences_Offset_pic_order_cnt_lsb_Last;//+((*seq_parameter_set_Item)->frame_mbs_only_flag?2:1);
         if (TemporalReferences_Min>TemporalReferences_Offset_pic_order_cnt_lsb_Last)
             TemporalReferences_Min=TemporalReferences_Offset_pic_order_cnt_lsb_Last;
-        if (TemporalReferences_DelayedElement)
-        {
-            delete TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]; TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]=TemporalReferences_DelayedElement;
-        }
+        #if defined(MEDIAINFO_T35_YES)
+            if (T35_Parser && T35_Parser->Picture_Decoded)
+            {
+                if (TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last] && TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]->T35)
+                    T35_Parser->Picture_Fill(*TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]->T35); //Not output
+                delete TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]; TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]=new temporal_reference();
+                TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]->T35=std::move(T35_Parser->Picture_Decoded);
+            }
+        #endif //defined(MEDIAINFO_T35_YES)
         if (TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]==NULL)
             TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]=new temporal_reference();
+        TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]->PTS=PTS;
         /*
         TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]->frame_num=frame_num;
         TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]->slice_type=(int8u)slice_type;
         TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]->IsTop=!bottom_field_flag;
         TemporalReferences[TemporalReferences_Offset_pic_order_cnt_lsb_Last]->IsField=field_pic_flag;
         */
-        if (TemporalReferences_DelayedElement)
-        {
-            TemporalReferences_DelayedElement=NULL;
-            sei_message_user_data_registered_itu_t_t35_B5_0031_GA94_03_Delayed((*pic_parameter_set_Item)->seq_parameter_set_id);
-        }
+        #if defined(MEDIAINFO_T35_YES)
+            if (T35_Parser)
+                T35_Pictures_Output((*pic_parameter_set_Item)->seq_parameter_set_id); //For each picture as a picture waiting must be read before the list of pictures is shifted
+        #endif //defined(MEDIAINFO_T35_YES)
+
+        //The demux event of a picture is sent before its slices are parsed, so the time is now the one of the next picture
+        if (!IsSub && Frame_Duration && FrameInfo.DTS!=(int64u)-1)
+            FrameInfo.DTS=float64_int64s(Frame_Duration*Pictures_Decoded);
     }
 }
 
@@ -4594,7 +4008,7 @@ void File_Hevc::hrd_parameters(bool commonInfPresentFlag, int8u maxNumSubLayersM
                 return;
             }
         }
-        if (nal_hrd_parameters_present_flag || vcl_hrd_parameters_present_flag)
+        if ((nal_hrd_parameters_present_flag || vcl_hrd_parameters_present_flag) && !xxL_Common) //Same content for all the sub-layers
             xxL_Common=new seq_parameter_set_struct::vui_parameters_struct::xxl_common(
                                                                                         sub_pic_hrd_params_present_flag,
                                                                                         du_cpb_removal_delay_increment_length_minus1,
@@ -4650,6 +4064,7 @@ void File_Hevc::sub_layer_hrd_parameters(seq_parameter_set_struct::vui_parameter
     }
 
     //Filling
+    delete hrd_parameters_Item_; //From the previous sub-layer
     hrd_parameters_Item_=new seq_parameter_set_struct::vui_parameters_struct::xxl(
                                                                                     SchedSel
                                                                                  );
@@ -4796,6 +4211,7 @@ void File_Hevc::VPS_SPS_PPS()
             if (nalUnitLength<2 || Element_Offset+nalUnitLength>Element_Size)
             {
                 Trusted_IsNot("Size is wrong");
+                Element_End0();
                 break; //There is an error
             }
 
@@ -4811,6 +4227,11 @@ void File_Hevc::VPS_SPS_PPS()
             BS_End();
 
             //Data
+            if (!Trusted_Get())
+            {
+                Element_End0();
+                break; //Header is invalid
+            }
             int64u Element_Offset_Save=Element_Offset;
             int64u Element_Size_Save=Element_Size;
             Buffer_Offset+=(size_t)Element_Offset_Save;
@@ -4829,11 +4250,19 @@ void File_Hevc::VPS_SPS_PPS()
 
     MustParse_VPS_SPS_PPS=false;
     FILLING_BEGIN_PRECISE();
+        SizedBlocks_Probe=false; //The framing is the one of the configuration record
         Accept("HEVC");
     FILLING_ELSE();
-        Frame_Count_NotParsedIncluded--;
+        //The configuration record is not a frame
+        const auto Frame_Count_Save=Frame_Count;
+        const auto Frame_Count_InThisBlock_Save=Frame_Count_InThisBlock;
+        const auto Frame_Count_NotParsedIncluded_Save=Frame_Count_NotParsedIncluded;
         RanOutOfData("HEVC");
-        Frame_Count_NotParsedIncluded++;
+        Merge_Conformance(true);
+        Frame_Count=Frame_Count_Save;
+        Frame_Count_InThisBlock=Frame_Count_InThisBlock_Save;
+        Frame_Count_NotParsedIncluded=Frame_Count_NotParsedIncluded_Save;
+        SizedBlocks_Probe=true; //The size of the NAL unit length and the framing are not reliable
     FILLING_END();
 }
 
@@ -4861,6 +4290,7 @@ void File_Hevc::VPS_SPS_PPS_FromMatroska()
         if (nalUnitLength<2 || Element_Offset+nalUnitLength>Element_Size)
         {
             Trusted_IsNot("Size is wrong");
+            Element_End0();
             break; //There is an error
         }
 
@@ -4876,6 +4306,11 @@ void File_Hevc::VPS_SPS_PPS_FromMatroska()
         BS_End();
 
         //Data
+        if (!Trusted_Get())
+        {
+            Element_End0();
+            break; //Header is invalid
+        }
         int64u Element_Offset_Save=Element_Offset;
         int64u Element_Size_Save=Element_Size;
         Buffer_Offset+=(size_t)Element_Offset_Save;
@@ -4906,6 +4341,7 @@ void File_Hevc::VPS_SPS_PPS_FromMatroska()
         if (nalUnitLength<2 || Element_Offset+nalUnitLength>Element_Size)
         {
             Trusted_IsNot("Size is wrong");
+            Element_End0();
             break; //There is an error
         }
 
@@ -4921,6 +4357,11 @@ void File_Hevc::VPS_SPS_PPS_FromMatroska()
         BS_End();
 
         //Data
+        if (!Trusted_Get())
+        {
+            Element_End0();
+            break; //Header is invalid
+        }
         int64u Element_Offset_Save=Element_Offset;
         int64u Element_Size_Save=Element_Size;
         Buffer_Offset+=(size_t)Element_Offset_Save;
@@ -4943,6 +4384,7 @@ void File_Hevc::VPS_SPS_PPS_FromMatroska()
         if (nalUnitLength<2 || Element_Offset+nalUnitLength>Element_Size)
         {
             Trusted_IsNot("Size is wrong");
+            Element_End0();
             break; //There is an error
         }
 
@@ -4958,6 +4400,11 @@ void File_Hevc::VPS_SPS_PPS_FromMatroska()
         BS_End();
 
         //Data
+        if (!Trusted_Get())
+        {
+            Element_End0();
+            break; //Header is invalid
+        }
         int64u Element_Offset_Save=Element_Offset;
         int64u Element_Size_Save=Element_Size;
         Buffer_Offset+=(size_t)Element_Offset_Save;
@@ -4977,13 +4424,20 @@ void File_Hevc::VPS_SPS_PPS_FromMatroska()
     //Filling
     MustParse_VPS_SPS_PPS=false;
     FILLING_BEGIN_PRECISE();
+        SizedBlocks_Probe=false; //The framing is the one of the configuration record
         Accept("HEVC");
+    FILLING_ELSE();
+        SizedBlocks_Probe=true; //The size of the NAL unit length and the framing are not reliable
     FILLING_END();
 }
 
 //---------------------------------------------------------------------------
 void File_Hevc::EndOfxPS(const char* FlagName, const char* DataName)
 {
+    #if !MEDIAINFO_TRACE
+        (void)FlagName;
+        (void)DataName;
+    #endif //MEDIAINFO_TRACE
     TESTELSE_SB_SKIP(                                           FlagName);
         Skip_BS(Data_BS_Remain(),                               DataName);
         RiskCalculationN++; //xxx_extension_flag is set, we can not check the end of the content, so a bit risky
@@ -4991,41 +4445,6 @@ void File_Hevc::EndOfxPS(const char* FlagName, const char* DataName)
     TESTELSE_SB_ELSE(                                           FlagName);
         rbsp_trailing_bits();
     TESTELSE_SB_END();
-}
-
-//---------------------------------------------------------------------------
-void File_Hevc::rbsp_trailing_bits()
-{
-    size_t IsRisky;
-    size_t Remain=Data_BS_Remain();
-    if (!Remain)
-        IsRisky=1; //rbsp_stop_one_bit is missing 
-    else if (Remain>8)
-        IsRisky=1+Remain/80; //there is lot of unexpected content, not normal, so highly risky (risk weight based on remaining content size)
-    else
-    {
-        int8u RealValue;
-        const int8u ExpectedValue=1<<(Remain-1);
-        Peek_S1((int8u)Remain, RealValue);
-        if (RealValue==ExpectedValue)
-        {
-            // Conform to specs
-            IsRisky=0;
-            Mark_1();
-            while (Data_BS_Remain())
-                Mark_0();
-        }
-        else
-            IsRisky=1; //there is some unexpected content, not normal, so highly risky
-    }
-    if (IsRisky)
-    {
-        Skip_BS(Remain,                                     "Unknown");
-        RiskCalculationN+=IsRisky;
-        RiskCalculationD+=IsRisky;
-    }
-    else
-        RiskCalculationD++;
 }
 
 } //NameSpace

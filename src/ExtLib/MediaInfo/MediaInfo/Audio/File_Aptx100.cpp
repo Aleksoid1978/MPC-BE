@@ -26,7 +26,7 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Audio/File_Aptx100.h"
-#include "MediaInfo/TimeCode.h"
+#include "ThirdParty/TimeCode/TimeCode.h"
 #include <algorithm>
 using namespace std;
 //---------------------------------------------------------------------------
@@ -46,14 +46,6 @@ static unsigned BCD_to_Decimal(unsigned Value)
     if (Tens>=10 || Units>=10)
         return (unsigned)-1;
     return Tens*10+Units;
-}
-
-//---------------------------------------------------------------------------
-static char ascii_to_lower(char v)
-{
-    if (v >= 'A' && v <= 'Z')
-        v += ('z' - 'Z');
-    return v;
 }
 
 //***************************************************************************

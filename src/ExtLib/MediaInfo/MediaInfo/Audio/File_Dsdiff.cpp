@@ -226,12 +226,12 @@ void File_Dsdiff::Streams_Accept()
 //---------------------------------------------------------------------------
 void File_Dsdiff::Streams_Finish()
 {
-    int32u sampleRate=Retrieve(Stream_Audio, 0, Audio_SamplingRate).To_int32u();
+    int32u sampleRate=Retrieve_Value(Stream_Audio, 0, Audio_SamplingRate);
 
     if (Retrieve(Stream_Audio, 0, Audio_Format)==__T("DSD"))
     {
-        int64u DSDsoundData_Size=Retrieve(Stream_Audio, 0, Audio_StreamSize).To_int64u();
-        int16u numChannels=Retrieve(Stream_Audio, 0, Audio_Channel_s_).To_int16u();
+        int64u DSDsoundData_Size=Retrieve_Value(Stream_Audio, 0, Audio_StreamSize);
+        int16u numChannels=Retrieve_Value(Stream_Audio, 0, Audio_Channel_s_);
         if (DSDsoundData_Size && sampleRate && numChannels)
             Fill(Stream_Audio, 0, Audio_Duration, ((float64)DSDsoundData_Size)*8*1000/numChannels/sampleRate, 3);
     }
@@ -294,7 +294,10 @@ void File_Dsdiff::Header_Parse()
 
     //Top level chunks
     if (Name==Elements::FRM8)
+    {
         Get_C4 (Name,                                           "Real Name");
+        Size-=Size<4?Size:4; //The form type is part of the chunk
+    }
 
     //Padding
     if (Size%2)
@@ -606,7 +609,7 @@ void File_Dsdiff::DSD__ID3_()
         Open_Buffer_Init(&MI);
         Open_Buffer_Continue(&MI);
         Finish(&MI);
-        Merge(MI, Stream_General, 0, 0);
+        Merge_Tags(MI, Tags_Id3v2);
     #else //defined(MEDIAINFO_ID3V2_YES)
         Skip_XX(Element_Size,                                   "Id3v2 data");
     #endif
@@ -704,15 +707,15 @@ void File_Dsdiff::DSD__PROP_CHNL()
             ChannelLayout.push_back(DSDIFF_CHNL_chID(chIDs[i]));
         }
         Ztring ChannelPositions_New=DSDIFF_CHNL_chID_ChannelPositions(ChannelPositions);
-        const Ztring& ChannelPositions_Old=Retrieve_Const(Stream_Audio, 0, Audio_ChannelPositions);
+        const Ztring& ChannelPositions_Old=Retrieve(Stream_Audio, 0, Audio_ChannelPositions);
         if (ChannelPositions_New!=ChannelPositions_Old)
             Fill(Stream_Audio, 0, Audio_ChannelPositions, ChannelPositions_New);
         Ztring ChannelPositions2_New=DSDIFF_CHNL_chID_ChannelPositions2(ChannelPositions2);
-        const Ztring& ChannelPositions2_Old=Retrieve_Const(Stream_Audio, 0, Audio_ChannelPositions_String2);
+        const Ztring& ChannelPositions2_Old=Retrieve(Stream_Audio, 0, Audio_ChannelPositions_String2);
         if (ChannelPositions2_New!=ChannelPositions2_Old)
             Fill(Stream_Audio, 0, Audio_ChannelPositions_String2, ChannelPositions2_New);
         const Ztring& ChannelLayout_New=ChannelLayout.Read();
-        const Ztring& ChannelLayout_Old=Retrieve_Const(Stream_Audio, 0, Audio_ChannelLayout);
+        const Ztring& ChannelLayout_Old=Retrieve(Stream_Audio, 0, Audio_ChannelLayout);
         if (ChannelLayout_New!=ChannelLayout_Old)
             Fill(Stream_Audio, 0, Audio_ChannelLayout, ChannelLayout_New);
     FILLING_END();
@@ -766,16 +769,16 @@ void File_Dsdiff::DSD__PROP_LSCO()
     FILLING_BEGIN();
         if (lsConfig<DSDIFF_lsConfig_Size)
         {
-            const Ztring& ChannelPositions_Old=Retrieve_Const(Stream_Audio, 0, Audio_ChannelPositions);
+            const Ztring& ChannelPositions_Old=Retrieve(Stream_Audio, 0, Audio_ChannelPositions);
             Ztring ChannelPositions_New=Ztring().From_UTF8(DSDIFF_lsConfig[lsConfig]);
             if (ChannelPositions_New!=ChannelPositions_Old)
                 Fill(Stream_Audio, 0, Audio_ChannelPositions, ChannelPositions_New);
-            const Ztring& ChannelPositions2_Old=Retrieve_Const(Stream_Audio, 0, Audio_ChannelPositions_String2);
+            const Ztring& ChannelPositions2_Old=Retrieve(Stream_Audio, 0, Audio_ChannelPositions_String2);
             Ztring ChannelPositions2_New=Ztring().From_UTF8(DSDIFF_lsConfig_ChannelPositions2[lsConfig]);
             if (ChannelPositions2_New!=ChannelPositions2_Old)
                 Fill(Stream_Audio, 0, Audio_ChannelPositions_String2, ChannelPositions2_New);
             Ztring ChannelLayout_New; ChannelLayout_New.From_UTF8(DSDIFF_lsConfig_ChannelLayout[lsConfig]);
-            const Ztring& ChannelLayout_Old=Retrieve_Const(Stream_Audio, 0, Audio_ChannelLayout);
+            const Ztring& ChannelLayout_Old=Retrieve(Stream_Audio, 0, Audio_ChannelLayout);
             if (ChannelLayout_New!=ChannelLayout_Old)
                 Fill(Stream_Audio, 0, Audio_ChannelLayout, ChannelLayout_New);
         }

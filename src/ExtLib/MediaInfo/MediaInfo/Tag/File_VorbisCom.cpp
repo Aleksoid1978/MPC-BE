@@ -70,6 +70,7 @@ File_VorbisCom::File_VorbisCom()
     StreamKind_Specific=Stream_General;
     StreamKind_Multiple=Stream_General;
     StreamKind_Common  =Stream_General;
+    SamplingRate=0;
 }
 
 //***************************************************************************
@@ -101,6 +102,16 @@ void File_VorbisCom::Streams_Fill()
     {
         AlbumArtists.Separator_Set(0, __T(" / "));
         Fill(StreamKind_Common,   0, (Performers==Artists || Performers.empty())?"Album/Performer":"Album/Composer", AlbumArtists.Read());
+    }
+
+    if (!Encoded_Date.empty() && !Encoded_Time.empty())
+        Fill(StreamKind_Common, 0, "Encoded_Date", Encoded_Date+__T(' ')+Encoded_Time);
+
+    if (SamplingRate && !TimeReference_High.empty() && !TimeReference_Low.empty())
+    {
+        int64u TimeReference=TimeReference_High.To_int64u()*0x100000000LL+TimeReference_Low.To_int64u();
+        Fill(StreamKind_Specific, 0, "Delay", (float64)TimeReference*1000/SamplingRate, 6);
+        Fill(StreamKind_Specific, 0, "Delay_Source", "Container (bext)");
     }
 }
 
@@ -231,13 +242,12 @@ void File_VorbisCom::Data_Parse()
         Ztring Key=comment.SubString(__T(""), __T("="));
         Key.MakeUpperCase();
         Ztring Value=comment.SubString(__T("="), __T(""));
-        Ztring Encoded_Date, Encoded_Time, TimeReference_High, TimeReference_Low;
 
              if (Key==__T("ADDED_TIMESTAMP"))        Fill(StreamKind_Common,   0, "Added_Date", Ztring().Date_From_Milliseconds_1601(Value.To_int64u()/1000));
-        else if (Key==__T("ALBUM ARTIST"))           AlbumArtists.push_back(Value);
+        else if (Key==__T("ALBUM ARTIST"))           { if (AlbumArtists.Find(Value)==Error) AlbumArtists.push_back(Value); } //Same value may be in both ALBUM ARTIST and ALBUMARTIST
         else if (Key==__T("ALBUM"))                  Fill(StreamKind_Common,   0, "Album", Value);
         else if (Key==__T("ALBUM_COMMENT"))          Fill(StreamKind_Common,   0, "Comment", Value);
-        else if (Key==__T("ALBUMARTIST"))            AlbumArtists.push_back(Value);
+        else if (Key==__T("ALBUMARTIST"))            { if (AlbumArtists.Find(Value)==Error) AlbumArtists.push_back(Value); } //Same value may be in both ALBUM ARTIST and ALBUMARTIST
         else if (Key==__T("ARRANGER"))               Fill(StreamKind_Common,   0, "Arranger", Value);
         else if (Key==__T("ARTIST"))                 Artists.push_back(Value);
         else if (Key==__T("AUTHOR"))                 Fill(StreamKind_Common,   0, "WrittenBy", Value);
@@ -257,13 +267,7 @@ void File_VorbisCom::Data_Parse()
         else if (Key==__T("CONTACT"))                Fill(StreamKind_Common,   0, "Publisher", Value);
         else if (Key==__T("COPYRIGHT"))              Fill(StreamKind_Common,   0, "Copyright", Value);
         else if (Key==__T("DATE"))                   Fill(StreamKind_Common,   0, "Recorded_Date", Value, true);
-        else if (Key==__T("DATE-EXT"))               // bext
-        {
-            if (Encoded_Time.empty())
-                Encoded_Date=Value;
-            else
-                Fill(StreamKind_Common, 0, "Encoded_Date", Encoded_Date+__T(' ')+Encoded_Time);
-        }
+        else if (Key==__T("DATE-EXT"))               Encoded_Date=Value; // bext
         else if (Key==__T("DESCRIPTION"))            Fill(StreamKind_Common,   0, "Description", Value);
         else if (Key==__T("DISC"))
         {
@@ -306,40 +310,26 @@ void File_VorbisCom::Data_Parse()
         else if (Key==__T("PERFORMER"))              Performers.push_back(Value);
         else if (Key==__T("PLAY_COUNT"))             Fill(StreamKind_Multiple, 0, "Played_Count", Value.To_int64u());
         else if (Key==__T("PUBLISHER"))              Fill(StreamKind_Common,   0, "Publisher", Value);
-        else if (Key==__T("RATING"))                 Fill(StreamKind_Multiple, 0, "Rating", Value);
+        else if (Key==__T("RATING"))
+        {
+            //No scale in the specification: 1 to 5 (e.g. foobar2000) or 1 to 100 (e.g. MediaMonkey, MusicBee)
+            const auto Rating=Value.To_float64();
+            if (Value.find_first_not_of(__T("0123456789."))!=string::npos || Rating<=0 || Rating>100)
+                Fill(StreamKind_Multiple, 0, "Rating", Value);
+            else if (Rating<=5)
+                Fill_Rating(StreamKind_Multiple, 0, Rating, Value, 5);
+            else
+                Fill_Rating(StreamKind_Multiple, 0, Rating/20, Value, 100);
+        }
         else if (Key==__T("REPLAYGAIN_ALBUM_GAIN"))  Fill(StreamKind_Common,   0, "Album_ReplayGain_Gain", Value.To_float64(), 2);
         else if (Key==__T("REPLAYGAIN_ALBUM_PEAK"))  Fill(StreamKind_Common,   0, "Album_ReplayGain_Peak", Value.To_float64(), 6);
         else if (Key==__T("REPLAYGAIN_TRACK_GAIN"))  Fill(StreamKind_Specific, 0, "ReplayGain_Gain",       Value.To_float64(), 2);
         else if (Key==__T("REPLAYGAIN_TRACK_PEAK"))  Fill(StreamKind_Specific, 0, "ReplayGain_Peak",       Value.To_float64(), 6);
         else if (Key==__T("REFERENCE"))              Fill(StreamKind_Common,   0, "Producer_Reference", Value);
         else if (Key==__T("TITLE"))                  Fill(StreamKind_Common,   0, "Title", Value);
-        else if (Key==__T("TIME"))                   // bext
-        {
-            if (Encoded_Date.empty())
-                Encoded_Time=Value;
-            else
-                Fill(StreamKind_Common, 0, "Encoded_Date", Encoded_Date+__T(' ')+Encoded_Time);
-        }
-        else if (Key==__T("TIMEREFHIGH"))            // bext
-        {
-            if (TimeReference_Low.empty())
-                TimeReference_High=Value;
-            else
-            {
-                Fill(StreamKind_Specific, 0, "Delay", TimeReference_High.To_int64u()*0x100000000LL+TimeReference_High.To_int64u());
-                Fill(StreamKind_Specific, 0, "Delay_Source", "Container (bext)");
-            }
-        }
-        else if (Key==__T("TIMEREFLOW"))             // bext
-        {
-            if (TimeReference_High.empty())
-                TimeReference_Low=Value;
-            else
-            {
-                Fill(StreamKind_Specific, 0, "Delay", TimeReference_High.To_int64u()*0x100000000LL+TimeReference_High.To_int64u());
-                Fill(StreamKind_Specific, 0, "Delay_Source", "Container (bext)");
-            }
-        }
+        else if (Key==__T("TIME"))                   Encoded_Time=Value; // bext
+        else if (Key==__T("TIMEREFHIGH"))            TimeReference_High=Value; // bext
+        else if (Key==__T("TIMEREFLOW"))             TimeReference_Low=Value; // bext
         else if (Key==__T("TOTALTRACKS"))            {if (Value!=Retrieve(StreamKind_Common, 0, "Track/Position_Total")) Fill(StreamKind_Common,   0, "Track/Position_Total", Value);}
         else if (Key==__T("TOTALDISCS"))             {if (Value!=Retrieve(StreamKind_Common, 0, General_Part_Position_Total)) Fill(StreamKind_Common,   0, General_Part_Position_Total, Value);}
         else if (Key==__T("TRACK_COMMENT"))          Fill(StreamKind_Multiple, 0, "Comment", Value);
@@ -354,7 +344,7 @@ void File_VorbisCom::Data_Parse()
             {
                 Value.clear();
                 for (const auto& V : UMID)
-                    Value+=Ztring().From_CC2(V.To_int64s());
+                    Value+=Ztring().From_CC1((int8u)V.To_int64u());
                 if (Value.find_first_not_of(__T('0'))!=string::npos)
                     Fill(StreamKind_Common, 0, "UMID", __T("0x")+Value);
             }
@@ -432,18 +422,18 @@ void File_VorbisCom::Data_Parse()
                 Stream_Prepare(Stream_Menu);
                 Fill(Stream_Menu, StreamPos_Last, Menu_Chapters_Pos_Begin, Count_Get(Stream_Menu, StreamPos_Last), 10, true);
             }
-            if (Key.find(__T("NAME"))==Error)
+            const bool IsName=Key.find(__T("NAME"))!=Error;
+            chapter& Chapter=Chapters[Key.SubString(__T("CHAPTER"), IsName?__T("NAME"):__T(""))]; //The name is not always right after the time of its chapter
+            if (IsName)
             {
-                Chapter_Pos=Key.SubString(__T("CHAPTER"), __T(""));
-                Chapter_Time=Value;
+                while (!Value.empty() && (Value.back()==__T('\n') || Value.back()==__T('\r') || Value.back()==__T(' '))) //Some chapters names have extra characters, not needed
+                    Value.pop_back();
+                Chapter.Name=Value;
             }
             else
-            {
-                Value.FindAndReplace(__T("\n"), __T(""), Count_Get(Stream_Text)-1); //Some chapters names have extra characters, not needed
-                Value.FindAndReplace(__T("\r"), __T(""), Count_Get(Stream_Text)-1); //Some chapters names have extra characters, not needed
-                Value.FindAndReplace(__T(" "),  __T(""), Count_Get(Stream_Text)-1); //Some chapters names have extra characters, not needed
-                Fill(Stream_Menu, 0, Chapter_Time.To_UTF8().c_str(), Value);
-            }
+                Chapter.Time=Value;
+            if (!Chapter.Time.empty() && !Chapter.Name.empty())
+                Fill(Stream_Menu, 0, Chapter.Time.To_UTF8().c_str(), Chapter.Name);
             Fill(Stream_Menu, StreamPos_Last, Menu_Chapters_Pos_End, Count_Get(Stream_Menu, StreamPos_Last), 10, true);
         }
         else if (VorbisCom_CheckToIgnore(Key.To_UTF8()))

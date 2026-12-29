@@ -22,7 +22,7 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Text/File_TimedText.h"
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 using namespace tinyxml2;
 //---------------------------------------------------------------------------
 
@@ -105,7 +105,8 @@ void File_TimedText::Data_Parse()
         #ifdef MEDIAINFO_MPEG4_YES
             if (IsChapter && FrameInfo.DTS!=(int64u)-1 && Buffer_Offset==2)
             {
-                Fill(Stream_Menu, StreamPos_Last, Ztring().Duration_From_Milliseconds(FrameInfo.DTS/1000000).To_UTF8().c_str(), Value);
+                Ztring Start=Ztring().Duration_From_Milliseconds(FrameInfo.DTS/1000000);
+                Fill(Stream_Menu, StreamPos_Last, Start.To_UTF8().c_str(), Value.empty()?Start:Value);
                 Fill(Stream_Menu, StreamPos_Last, Menu_Chapters_Pos_End, Count_Get(Stream_Menu, StreamPos_Last), 10, true);
             }
         #endif //MEDIAINFO_MPEG4_YES

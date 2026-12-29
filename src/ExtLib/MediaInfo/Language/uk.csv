@@ -1,4 +1,11 @@
   Language_ISO639;uk
+  Config_Text_PluralRules;1
+  Config_Text_PluralRule.zero;
+  Config_Text_PluralRule.one;v == 0 && i % 10 == 1 && i % 100 != 11
+  Config_Text_PluralRule.two;
+  Config_Text_PluralRule.few;v == 0 && i % 10 >= 2 && i % 10 <= 4 && (i % 100 < 12 || i % 100 > 14)
+  Config_Text_PluralRule.many;v == 0
+  Config_Text_PluralLegacy;one=1,few=2,many=3,other=4
   Author_Email;arestarh@ukr.net
   Author_Name;arestarh
   Author_OldNames;фоноскопія
@@ -11,42 +18,53 @@
  audio stream1; аудіопотік
  audio stream2; аудіопотоки
  audio stream3; аудіопотоків
+ audio stream4; аудіопотоку
  bit1; біт
  bit2; біти
  bit3; бітів
+ bit4; біта
  Bps; байт/сек
  bps; біт/сек
  Byte1; байт
  Byte2; байти
  Byte3; байтів
+ Byte4; байта
  channel1; канал
  channel2; канали
  channel3; каналів
+ channel4; каналу
  chapter1; розділ
  chapter2; розділи
  chapter3; розділів
+ chapter4; розділу
  chapters stream1; потік розділів
  chapters stream2; потоки розділів
  chapters stream3; потоків розділів
- character1; герой
- character2; герої
- character3; героїв
+ chapters stream4; потоку розділів
+ character1; символ
+ character2; символи
+ character3; символів
+ character4; символа
  day1; дн.
  day2; дн.
  day3; дн.
+ day4;
  dB0;0 дБ
  dB1; дБ
  dB2; дБ
  dB3; дБ
  file1; файл
- file2; файла
- file3; файли
+ file2; файли
+ file3; файлів
+ file4; файлу
  fps1; кадр/сек
  fps2; кадри/сек
  fps3; кадрів/сек
+ fps4; кадру/сек
  frame1; кадр
  frame2; кадри
  frame3; кадрів
+ frame4; кадру
  GB; ГБ
  Gb; Гбіт
  GBps; ГБ/сек
@@ -56,20 +74,25 @@
  GibiByte1; Гібібайт
  GibiByte2; Гібібайти
  GibiByte3; Гібібайтів
+ GibiByte4; Гібібайта
  GiBps; ГіБ/сек
  GigaBit1; Гігабіт
  GigaBit2; Гігабіти
  GigaBit3; Гігабітів
+ GigaBit4; Гігабіта
  GigaByte1; Гігабайт
  GigaByte2; Гігабайти
  GigaByte3; Гігабайтів
+ GigaByte4; Гігабайта
  hour1; година
  hour2; години
  hour3; годин
+ hour4; години
  Hz; Гц
  image stream1; потік зображень
  image stream2; потоки зображень
  image stream3; потоків зображень
+ image stream4; потоку зображень
  KB; КБ
  Kb; Кбіт
  KBps; Кбайт/сек
@@ -79,32 +102,40 @@
  KibiBit1; Кібібіт
  KibiBit2; Кібібіти
  KibiBit3; Кібібітів
+ KibiBit4; Кібібіта
  KibiByte1; Кібібайт
  KibiByte2; Кібібайти
  KibiByte3; Кібібайтів
+ KibiByte4; Кібібайта
  KiBps; КіБ/сек
  KiloBit1; Кілобіт
  KiloBit2; Кілобіти
  KiloBit3; Кілобітів
+ KiloBit4; Кілобіта
  KiloByte1; Кілобайт
  KiloByte2; Кілобайти
  KiloByte3; Кілобайтів
+ KiloByte4; Кілобайта
  MB; МБ
  Mb; Мбіт
- MBps; МіБ/сек
+ MBps; МБ/сек
  Mbps; Мбіт/сек
- MebiBit1; Мебіт
- MebiBit2; Мебіти
- MebiBit3; Мебітів
+ MebiBit1; Мебібіт
+ MebiBit2; Мебібіти
+ MebiBit3; Мебібітів
+ MebiBit4; Мебібіта
  MebiByte1; Мебібайт
  MebiByte2; Мебібайти
  MebiByte3; Мебібайтів
+ MebiByte4; Мебібайта
  MegaBit1; Мегабіт
  MegaBit2; Мегабіти
  MegaBit3; Мегабітів
+ MegaBit4; Мегабіта
  MegaByte1; Мегабайт
  MegaByte2; Мегабайти
  MegaByte3; Мегабайтів
+ MegaByte4; Мегабайта
  MHz; МГц
  MiB; МіБ
  Mib; Мібіт
@@ -112,43 +143,56 @@
  millisecond1; мілісекунда
  millisecond2; мілісекунди
  millisecond3; мілісекунд
+ millisecond4; мілісекунди
  minute1; хвилина
  minute2; хвилини
  minute3; хвилин
+ minute4; хвилини
  month1; місяць
  month2; місяці
  month3; місяців
+ month4; місяця
  object1; об'єкт
  object2; об'єкти
  object3; об'єктів
+ object4; об'єкта
  pixel1; піксель
  pixel2; пікселі
  pixel3; пікселів
+ pixel4; пікселя
  second1; секунда
  second2; секунди
  second3; секунд
+ second4; секунди
  slice per frame1; фрагмент на кадр
  slice per frame2; фрагменти на кадр
  slice per frame3; фрагментів на кадр
+ slice per frame4; фрагмента на кадр
  text stream1; Текстовий потік
  text stream2; Текстові потоки
  text stream3; Текстових потоків
+ text stream4; Текстового потоку
  video frames1; Відеокадр
  video frames2; Відеокадри
  video frames3; Відеокадрів
+ video frames4; Відеокадру
  video stream1; Відеопотік
  video stream2; Відеопотоки
  video stream3; Відеопотоків
+ video stream4; Відеопотоку
  warppoint0; Без точок переходу
  warppoint1; Точка переходу
  warppoint2; Точки переходу
  warppoint3; Точок переходу
+ warppoint4; Точки переходу
  week1; тиждень
- week2; тижня
+ week2; тижні
  week3; тижнів
+ week4; тижня
  year1; рік
  year2; роки
  year3; років
+ year4; року
 , ;, 
 : ;: 
 3D;3D
@@ -161,11 +205,11 @@
 7.1ch;7.1
 About;Про програму
 About_Hint;Контакти та пошук нової версії
-AC3_Metadata;
+AC3_Metadata;Метадані AC-3
 Accompaniment;Супровід
-acmod;
+acmod;Режим AC-3 (acmod)
 Active_DisplayAspectRatio;Актуальне співвідношення сторін дисплея
-Active_Height;Актальна висота
+Active_Height;Актуальна висота
 Active_Width;Актуальна ширина
 ActiveFormatDescription;Опис актуального формату
 ActiveFormatDescription_MuxingMode;Опис актуального формату, режим мультиплексування
@@ -179,42 +223,42 @@ AdID;Вказівник рекламного ідентифікатора
 ADM: Show ChannelFormats;ADM: показувати елементи ChannelFormat
 ADM: Show TrackUIDs;ADM: показувати елементи TrackUID
 AdmProfile;Профіль ADM
-Advanced mode -->;
+Advanced mode -->;Розширений режим -->
 Advanced mode;Розширений режим
 Advanced;Додатково
 Album;Альбом
 Album_ReplayGain_Gain;Вирівнювання гучності альбому
 Album_ReplayGain_Peak;Пік вирівнювання гучності альбому
 Alignment;Вирівнювання
-Alignment_Aligned;Вирівнювання по проміжкам
-Alignment_Split;Розділення по проміжкам
+Alignment_Aligned;Вирівнювання по проміжках
+Alignment_Split;Розділення по проміжках
 All;Все
-AllFields;
-AlternateGroup;
-AnalyzeServicesMenu;
+AllFields;Усі поля
+AlternateGroup;Альтернативна група
+AnalyzeServicesMenu;Аналізувати за допомогою MediaInfo
 App_About;Про MediaInfo
 App_Hide;Сховати MediaInfo
 App_Quit;Завершити MediaInfo
 Archival_Location;Розміщення архіву
-Arranger;Розміщено
-ArtDirector;Режисер
+Arranger;Аранжувальник
+ArtDirector;Художній керівник
 AspectRatio;Співвідношення сторін
 AssistantDirector;Помічник режисера
 AssociatedVideo_FrameRate;Відповідна частота кадрів відео
 At least one file;Як мінімум один файл
 at;@
-Attachments;
+Attachments;Вкладення
 Audio stream(s);Аудіопотік(-оки)
 Audio;Аудіо
-Audio_Channels_Total;
+Audio_Channels_Total;Загальна кількість аудіоканалів
 Audio_Codec_List;Аудіокодеки
-Audio_Format_List;
-Audio_Format_WithHint_List;
-Audio_Language_List;
+Audio_Format_List;Аудіоформати
+Audio_Format_WithHint_List;Аудіоформати (з підказками)
+Audio_Language_List;Мови аудіо
 Audio_No;Аудіопотоки відсутні
 Audio1;Перший аудіопотік
 Audio2;Другий аудіопотік
-Audio3;
+Audio3;Третій аудіопотік
 AudioComments;Голосовий коментар
 AudioCount;Кількість аудіопотоків
 AudioDescription;Аудіо опис
@@ -246,30 +290,30 @@ BitRate_Mode_CBR;Постійний (CBR)
 BitRate_Mode_VBR;Змінний (VBR)
 BitRate_Nominal;Номінальний бітрейт
 Bits-(Pixel*Frame);Біт/(Пікселі*Кадри)
-BitstreamLevel;
+BitstreamLevel;Рівень бітового потоку
 Bring All to Front;Всі наперед
-bsid;
+bsid;Ідентифікатор бітового потоку (bsid)
 BufferSize;Розмір буфера
 Cancel;Відміна
-CaptionServiceName;Підпис з ім'ям служби
+CaptionServiceName;Назва служби субтитрів
 CatalogNumber;Номер за каталогом
 Channel(s);Канал(-и)
-Channel(s)_Original;
+Channel(s)_Original;Канал(-и) оригіналу
 ChannelCoded;Канальне кодування
 ChannelConfiguration;Конфігурація каналів
 ChannelFormat;Формат каналів
 ChannelLayout;Розташування каналів
-ChannelLayout_Original;
+ChannelLayout_Original;Розташування каналів оригіналу
 ChannelMode;Режим каналів
 ChannelPositions;Позиції каналів
-ChannelPositions_Original;
+ChannelPositions_Original;Позиції каналів оригіналу
 Chapter(s);Розділ(-и)
-Chapters stream(s);Поток(-и) розділів
+Chapters stream(s);Потік(-оки) розділів
 Chapters;Розділи
 Chapters_Codec_List;Кодеки розділів
 Chapters_No;Немає розділів
-Chapters_Pos_Begin;
-Chapters_Pos_End;
+Chapters_Pos_Begin;Початок
+Chapters_Pos_End;Кінець
 ChaptersCount;Кількість розділів
 CharacterSet;Набір символів
 CheckNewVersion;Перевірити наявність нової версії
@@ -287,13 +331,13 @@ Classifier;Класифікатор вмісту
 ClearList;Очистити список
 Close all before open;Закривати все перед відкриттям
 Close;Закрити
-CloseAll;
+CloseAll;Закрити всі файли
 ClosedCaptionsLanguage;Мова субтитрів
 ClosedCaptionsPresent;Наявність субтитрів
 ClosedCaptionsType;Тип субтитрів
-CloseFile;
+CloseFile;Закрити файл
 CloseWindow;Закрити вікно
-cmixlev;
+cmixlev;Рівень мікшування центрального каналу (cmixlev)
 Codec;Кодек
 Codec_Description;Опис кодеку
 Codec_Info;Докладно про кодек
@@ -315,24 +359,24 @@ Codec_Url;Інтернет-адреса кодеку
 CodecConfigurationBox;Поле конфігурації кодеку
 CodecID;Ідентифікатор кодеку
 CodecID_Description;Опис кодеку
-CoDirector;Содиректор
+CoDirector;Співрежисер
 Collection;Колекція
 Colorimetry;Колориметрія
 ColorSpace;Простір кольору
-ColorTheme;
-ColorTheme_Dark;
-ColorTheme_Light;
-ColorTheme_System;
-colour_description_present;
-colour_description_present_Source;
+ColorTheme;Тема
+ColorTheme_Dark;Темна
+ColorTheme_Light;Світла
+ColorTheme_System;Використовувати системне налаштування
+colour_description_present;Наявність опису кольору
+colour_description_present_Source;Наявність опису кольору (джерело)
 colour_primaries;Основні кольори
-colour_primaries_Source;
+colour_primaries_Source;Основні кольори (джерело)
 colour_range;Діапазон кольору
-colour_range_Source;
+colour_range_Source;Діапазон кольору (джерело)
 Comment;Примітка
-CommissionedBy;Поручитель
-Compare;
-CompareView;
+CommissionedBy;Замовник
+Compare;Порівняти
+CompareView;Вигляд порівняння (преміум-функція)
 Compilation;Компіляція
 ComplementaryObject;Додатковий об'єкт
 CompleteName;Повна назва
@@ -343,10 +387,11 @@ Compression_Mode;Тип стиснення
 Compression_Mode_Lossless;Без втрат
 Compression_Mode_Lossy;Із втратами
 Compression_Ratio;Ступінь стиснення
-comprprof;
+comprprof;Профіль RF (compr)
 Conductor;Диригент
+Conformance_EbuQcCards;HTML: показувати картку EBU QC для кожного повідомлення про відповідність
 ConformanceCheck;Перевірка відповідності
-ConformanceErrors;Ошибки відповідності
+ConformanceErrors;Помилки відповідності
 ConformanceInfos;Інформація про відповідність
 ConformanceWarnings;Попередження про відповідність
 ContactEmail;Контактна поштова адреса
@@ -366,8 +411,8 @@ Cover_Datas;Дані обкладинки
 Cover_Description;Опис обкладинки
 Cover_Mime;MIME-тип обкладинки
 Cover_Type;Тип обкладинки
-CoverData;
-CreatedOn;
+CoverData;Включати зображення обкладинок у HTML, XML та JSON
+CreatedOn;Створено
 Cropped;Розміри обрізки
 Custom;Користувацький
 CustomDownmixTargets;Настроювані формати понижуючого мікшування
@@ -376,11 +421,11 @@ DarkMode;Темний режим
 Date;Дата
 Debug;Відлагодження
 Decimal point;Десятковий роздільник
-Default translation;
+Default translation;Переклад за замовчуванням
 Default;За замовчуванням
 Default_Setting;Системне значення за замовчуванням
 DefaultTargetDeviceConfig;Конфігурація цільового пристрою за замовчуванням
-DefaultView;
+DefaultView;Вигляд за замовчуванням:
 Delay;Затримка
 Delay_Source;Затримка, початкова
 Delay_Source_Container;Контейнер
@@ -389,10 +434,10 @@ Delete;Видалити
 Description;Опис
 Details;
 dialnorm;Нормалізація мовлення
-dialnorm_Average;
-dialnorm_Count;
-dialnorm_Maximum;
-dialnorm_Minimum;
+dialnorm_Average;Нормалізація мовлення, середня
+dialnorm_Count;Кількість значень нормалізації мовлення
+dialnorm_Maximum;Нормалізація мовлення, максимальна
+dialnorm_Minimum;Нормалізація мовлення, мінімальна
 DialogueCorrected;Корекція звуку мови
 DialogueEnhancement;Покращення звуку мови
 DialogueNormalization;Нормалізація звуку мови
@@ -404,19 +449,19 @@ Disabled;Відключено
 DisplayAspectRatio;Співвідношення сторін дисплея
 DisplayAspectRatio_CleanAperture;Співвідношення сторін дисплея чистої апертури
 DisplayAspectRatio_Original;Співвідношення сторін дисплея оригіналу
-DisplayCaptions;
-DisplayCaptions_Command;
-DisplayCaptions_Content;
-DisplayCaptions_Stream;
+DisplayCaptions;Обробка потоків 608/708:
+DisplayCaptions_Command;Якщо виявлено вміст або команду
+DisplayCaptions_Content;Якщо виявлено вміст
+DisplayCaptions_Stream;Навіть якщо не виявлено ні вмісту, ні команди
 DistributedBy;Розповсюджувач
 Distributor;Розповсюджувач
-Documents;
+Documents;Документи
 Dolby_Atmos_Metadata;Метадані Dolby Atmos
 DolbyAtmos;Dolby Atmos
 Donate;Пожертвування
 DotsPerInch;Точок на дюйм
-DownloadFile;
-DownloadFileError;
+DownloadFile;Завантаження файлу(-ів) %INDEX% з %COUNT% ...
+DownloadFileError;Не вдалося завантажити %FILE%
 Downmix;Понижуюче мікшування
 Downmix_5.1.x;Зведення 5.1 та 5.1.x
 Downmix_5to2;Зведення 5.1 у 2.0
@@ -425,39 +470,40 @@ DrcSets_Effects;Тип(и) ефектів КДД
 Duration;Тривалість
 Duration_End;Кінець
 Duration_End_Command;Кінець (команди)
-Duration_Source;
+Duration_Source;Джерело тривалості
 Duration_Start;Початок
 Duration_Start_Command;Початок (команди)
 Duration_Start2End;Тривалість відтворення відео
 DynamicObject;Динамічний об'єкт
 DynamicRangeControl;Контроль динамічного діапазону
-dynrngprof;
+dynrngprof;Профіль Line (dynrng)
 Eac3DrcProfile;Профіль КДД E-AC3
+EbuQcCards;Картки EBU QC
 Edit;Редагувати
 EditedBy;Змінено
 EditorialClassification;Рубрикація
 ElementaryStream;Елементарний потік
 ElementCount;Кількість елементів
-EMail;Е-mail
-Enable FFmpeg plugin;
+EMail;E-mail
+Enable FFmpeg plugin;Увімкнути плагін FFmpeg
 Encoded_Application;Програма кодування
-Encoded_Application_Name;
-Encoded_Application_Version;
+Encoded_Application_Name;Назва програми кодування
+Encoded_Application_Version;Версія програми кодування
 Encoded_Date;Дата кодування
-Encoded_Hardware;
+Encoded_Hardware;Обладнання кодування
 Encoded_Library;Бібліотека кодування
-Encoded_Library_Name;
+Encoded_Library_Name;Назва бібліотеки кодування
 Encoded_Library_Settings;Налаштування бібліот. кодування
-Encoded_Library_Version;
+Encoded_Library_Version;Версія бібліотеки кодування
 Encoded_Original;Оригінальне кодування
 EncodedBy;Закодовано
 EPG_Positions;EPG положення (внутрішні)
 EpisodeTitleNumber;Номер заголовку епізоду
-Error;
+Error;Помилка
 Error_File;Помилка читання файлу
 Error_File_Write;Помилка запису файлу
-Error_Open;
-Error_Save;
+Error_Open;Не вдалося відкрити файл(-и)
+Error_Save;Не вдалося зберегти файл
 Events_MinDuration;Мінімальна тривалість кожної події
 Events_PaintOn;Кількість подій PaintOn
 Events_PopOn;Кількість подій PopOn
@@ -472,11 +518,11 @@ Extensions;Розширення, що використ.
 External_Media_NotMounted;Зовнішній носій недоступний
 Family;Родина
 Fax;Факс
-Feature_AdvancedMode;
-Feature_FilesCompare;
-Feature_More;
-Feature_SelectView;
-Field;
+Feature_AdvancedMode;Розширений режим
+Feature_FilesCompare;Порівняння файлів
+Feature_More;Далі буде більше
+Feature_SelectView;Вибір вигляду за замовчуванням
+Field;Поле
 File size;Розмір файлу
 File;Файл
 File_Append;Додати до існуючого файлу (Попередження: переконайтеся у відповідності параметрів)
@@ -489,8 +535,8 @@ FileExtension;Розширення файлу
 FileName;Ім'я файлу
 FileNameExtension;Розширення імені файлу
 FileSize;Розмір файлу
-Fill with a Dummy movie;
-Fill with a realistic movie;
+Fill with a Dummy movie;Заповнити даними умовного фільму
+Fill with a realistic movie;Заповнити даними реалістичного фільму
 FirstDisplay_Delay_Frames;Кількість кадрів до першої події
 FirstDisplay_Type;Тип першої події
 FirstFrameOfAction;Перший кадр дії
@@ -504,7 +550,7 @@ Folder_Hint;Вибір папки
 FolderName;Назва папки
 Forced;Примусово
 Format;Формат
-Format_AdditionalFeatures;
+Format_AdditionalFeatures;Додаткові можливості
 Format_Commercial;Комерційна назва
 Format_Commercial_IfAny;Комерційна назва
 Format_Compression;Стиснення
@@ -525,10 +571,10 @@ Format_Settings_GOP;Налаштування формату, GOP
 Format_Settings_ITU;Налаштування формату, ITU
 Format_Settings_Law;Налаштування формату, Law
 Format_Settings_Matrix;Налаштування формату, Matrix
-Format_Settings_Matrix_Custom;За замовчуванням
+Format_Settings_Matrix_Custom;Користувацька
 Format_Settings_Matrix_Default;За замовчуванням
 Format_Settings_Mode;Режим
-Format_Settings_ModeExtension;Профіль
+Format_Settings_ModeExtension;Розширення режиму
 Format_Settings_PacketBitStream;Налаштування формату, Packet bitstream
 Format_Settings_PictureStructure;Параметр структури зображення формату
 Format_Settings_PS;Налаштування формату, PS
@@ -547,21 +593,21 @@ FpaManufacturer;Виробник FPA
 FpaPass;Пароль FPA
 FpaVersion;Версія FPA
 FrameCount;Кількість кадрів
-FrameCount_Source;
+FrameCount_Source;Кількість кадрів оригіналу
 FrameRate;Частота кадрів
-FrameRate_Den;
+FrameRate_Den;Знаменник частоти кадрів
 FrameRate_Maximum;Максимальна частота кадрів
 FrameRate_Minimum;Мінімальна частота кадрів
 FrameRate_Mode;Режим частоти кадрів
 FrameRate_Mode_CFR;Постійний
 FrameRate_Mode_VFR;Змінний
 FrameRate_Nominal;Номінальна частота кадрів
-FrameRate_Num;
+FrameRate_Num;Чисельник частоти кадрів
 FrameRate_Original;Частота кадрів в оригіналі
 FrameRate_Real;Дійсна частота кадрів
 FullParsing;Повний аналіз
-FullParsingTips;
-Gallery;
+FullParsingTips;Повніший вивід (повільніше)
+Gallery;Галерея
 General;Загальна інформація
 GeneralCompliance;Загальна відповідність
 Genre;Жанр
@@ -671,7 +717,7 @@ Genre_102;Шансон
 Genre_103;Опера
 Genre_104;Камерна музика
 Genre_105;Соната
-Genre_106;Cімфонічна
+Genre_106;Симфонічна
 Genre_107;Буті бас
 Genre_108;Примус
 Genre_109;Порн-грув
@@ -699,7 +745,7 @@ Genre_130;Агресивна
 Genre_131;Інді
 Genre_132;Брит-поп
 Genre_133;Афро-панк
-Genre_134;Полськ-панк
+Genre_134;Польський панк
 Genre_135;Біт
 Genre_136;Християнський гангста-реп
 Genre_137;Хеві метал
@@ -757,10 +803,13 @@ Genre_188;Джі-Фанк
 Genre_189;Дабстеп
 Genre_190;Гаражний рок
 Genre_191;Псибіент
+Geolocation_Permission_Title;Доступ до даних геолокації
+Geolocation_Permission_Summary;Для читання метаданих геолокації з медіафайлів потрібен дозвіл на доступ до фото та відео.
+Geolocation_Permission_Help;Щоб увімкнути читання метаданих геолокації, виконайте на наступному екрані такі дії:\n\n1. Відкрийте «Дозволи»\n2. Виберіть «Фото та відео»\n3. Виберіть «Дозволити».
 Go to WebSite;Перейти до сайту
 Gop_OpenClosed;GOP, відкрито/закрито
 Gop_OpenClosed_Closed;Закрито
-Gop_OpenClosed_FirstFrame;GOP, відкрито/закрито на першому кадрі
+Gop_OpenClosed_FirstFrame;GOP, відкрито/закрито для першого кадру
 Gop_OpenClosed_Open;Відкрито
 Graph;Графік
 Group;Група
@@ -803,13 +852,13 @@ Interlaced_TFF;Непарні - перші
 Interlacement;Черезрядковість
 Interleave_Duration;Чергування, тривалість
 Interleave_Preload;Чергування, тривалість перед.завантаження
-Interleave_VideoFrames;Чергування, тривалість
+Interleave_VideoFrames;Чергування, відеокадри
 Interleaved;З чергуванням
 InternetMediaType;MIME-тип
 IRCA;IRCA
 ISBN;ISBN
 ISRC;ISRC
-IsStreamable;
+IsStreamable;Придатність для потокового відтворення
 Keywords;Ключові слова
 Known codecs;Відомі кодеки
 Known formats;Відомі формати
@@ -834,10 +883,10 @@ Language_bg;Болгарська
 Language_bh;Біхарі
 Language_bi;Біслама
 Language_bm;Бамбара
-Language_bn;Бенгальска
+Language_bn;Бенгальська
 Language_bo;Тибетська
 Language_br;Бретонська
-Language_bs;Боснийська
+Language_bs;Боснійська
 Language_ca;Каталанська
 Language_ce;Чеченська
 Language_ch;Чаморро
@@ -845,7 +894,7 @@ Language_cmn;Мандаринська
 Language_co;Корсиканська
 Language_cr;Крі
 Language_cs;Чеська
-Language_cu;Праслов'янська
+Language_cu;Церковнослов'янська
 Language_cv;Чуваська
 Language_cy;Валлійська
 Language_da;Данська
@@ -926,7 +975,7 @@ Language_lv;Латиська
 Language_mg;Малагасійська
 Language_mh;Маршальська
 Language_mi;Маорі
-Language_mis;
+Language_mis;Некодовані мови
 Language_mk;Македонська
 Language_ml;Малаялам
 Language_mn;Монгольська
@@ -946,12 +995,12 @@ Language_ne;Непальська
 Language_ng;Ндонга
 Language_nl;Нідерландська
 Language_nl-be;Фламандська
-Language_nn;Норвезька (ню́ношк)
+Language_nn;Норвезька (нюношк)
 Language_no;Норвезька
 Language_nr;Ндебеле
 Language_nv;Навахо
 Language_ny;Ньянджа
-Language_oc;Оксита́нська
+Language_oc;Окситанська
 Language_oj;Оджибве
 Language_om;Оромо
 Language_or;Орія
@@ -961,9 +1010,9 @@ Language_pi;Палі
 Language_pl;Польська
 Language_ps;Пушту
 Language_pt;Португальська
-Language_pt-br;Португальська (Бразілія)
-Language_qu;Кічуа
-Language_rm;Романський
+Language_pt-br;Португальська (Бразилія)
+Language_qu;Кечуа
+Language_rm;Ретороманська
 Language_rn;Рунді
 Language_ro;Румунська
 Language_ru;Російська
@@ -1003,7 +1052,7 @@ Language_tw;Чві
 Language_ty;Таїтянська
 Language_ug;Уйгурська
 Language_uk;Українська
-Language_und;
+Language_und;Невизначена
 Language_ur;Урду
 Language_uz;Узбецька
 Language_ve;Вендійська
@@ -1026,15 +1075,15 @@ Language_zh-TW;Китайська (Тайвань)
 Language_zh-tw;Китайська (Тайвань)
 Language_zh-yue;Кантонська
 Language_zu;Зулу
-Language_zxx;
-LanguageChanges;
-Languages;
+Language_zxx;Немає мовного вмісту або не застосовується
+LanguageChanges;Зміни набудуть чинності після перезапуску програми
+Languages;Мови
 LawRating;Обмеження за віком
 LCCN;LCCN
-LegacyStreamDisplay;
+LegacyStreamDisplay;Відображати інформацію зворотної сумісності для аудіопотоків HD/HE та відеопотоків 3D/HDR
 LfeAttenuationKnown;Ослаблення низькочастотних ефектів (LFE)
 LfeMixGain;Загальне посилення міксу низькочастотних ефектів (LFE)
-lfeon;
+lfeon;Канал LFE увімкнено
 Library;Бібліотека мультиплексування
 Lifetime_Subscribe_Button;Довічна передплата за %PRICE%
 Lightness;Яскравість
@@ -1079,7 +1128,7 @@ LtRtCenterMixGain;Загальне посилення міксу централ�
 LtRtSurroundMixGain;Загальне посилення міксу об'ємного каналу методом LtRt
 Lyricist;Автор тексту
 Lyrics;Текст
-MacCreatedBy;
+MacCreatedBy;Графічний інтерфейс створив Max Pozdeev
 Mastered_Date;Дата мастерингу
 MasteredBy;Мастеринг
 MasteringDisplay_ColorPrimaries;Мастеринг основних кольорів дисплея
@@ -1087,7 +1136,7 @@ MasteringDisplay_Luminance;Мастеринг яскравості диспле�
 Matrix_Channel(s);Канал(и) кодування матриці
 Matrix_ChannelPositions;Позиції каналів кодування матриці
 matrix_coefficients;Коефіцієнти матриці
-matrix_coefficients_Source;
+matrix_coefficients_Source;Коефіцієнти матриці (джерело)
 Matrix_Format;Формат кодування матриці
 MaxCLL;Максимальний рівень яскравості вмісту
 MaxFALL;Максимальний рівень середньої яскравості кадру
@@ -1096,30 +1145,30 @@ MaximumMomentaryLoudness;Максимальна моментальна гучн�
 MaxTruePeak;Максимальне справжнє пікове значення
 MD5;MD5
 MD5_Unencoded;MD5 незакодованого вмісту
-MediaInfo_About;Відображає докладну інформацію \r\nпро медіафайли:\r\nMatroska, OGG (включаючи OGM)\r\nMPEG1 (включаючи VCD)\r\nMPEG2 (включаючи DVD and SVCD)\r\nMPEG4 (включаючи Itunes M4A)\r\nQuicktime\r\nRealMedia\r\nWindowsMedia (включаючи WMV, WMA)\r\nMicrosoft RIFF (включаючи AVI, WAV)\r\nАудіоформати (AC3, DTS, AAC, AU, AIFF...)
+MediaInfo_About;MediaInfo надає зручний доступ до технічної інформації та тегів відео- й аудіофайлів.\r\nЗа винятком графічного інтерфейсу для Mac App Store, це програмне забезпечення з відкритим кодом: воно безкоштовне для кінцевого користувача, а розробники можуть вільно вивчати, вдосконалювати та розповсюджувати програму (ліцензія BSD)
 MediaInfo_About_About;MediaInfo v%MI_VERSION% використовує MediaInfoLib v%MIL_VERSION%
-MediaInfo_WebSite;
-Menu stream(s);Меню потоків
+MediaInfo_WebSite;Сайт MediaInfo
+Menu stream(s);Потоки меню
 Menu;Меню
-Menu_Codec_List;Меню кодеків
+Menu_Codec_List;Кодеки меню
 Menu_Hint;Більше можливостей
 Menu_No;Меню відсутнє
-MenuCount;Підрахунок меню потоків
+MenuCount;Кількість потоків меню
 MenuID;Ідентифікатор меню
-Metadata_Format;Формат медіаданих
-Metadata_Format_Type;Тип кадру медіаданих
+Metadata_Format;Формат метаданих
+Metadata_Format_Type;Тип кадру метаданих
 Metadata_MuxingMode;Режим мультиплексування метаданих
 Minimize;Згорнути
 MixType;Тип міксу
 mn; хв.
-Mood;Тональність
+Mood;Настрій
 More;Більше
 Movie;Назва фільму
 ms; мс
 MSDI;MSDI
 MultipleStream;Декілька потоків
-MultiView_Count;Кількість переглядів
-MusicBy;Створено
+MultiView_Count;Кількість ракурсів
+MusicBy;Музика
 MuxingMode;Режим мультиплексування
 MuxingMode_MoreInfo;Режим мультиплексування, додаткова інформація
 MuxingMode_PackedBitstream;Стиснутий бітовий потік
@@ -1150,27 +1199,27 @@ Object;Об'єкт
 ObjectCount;Число об'єктів
 OK;OK
 One output file per input file;Один вихідний на кожний вхідний файл
-OnlyDiffer;
-OnlyIdentical;
+OnlyDiffer;Лише поля з відмінностями
+OnlyIdentical;Лише однакові поля
 Open;Відкрити
 OpenCaptionsLanguage;Мова титрів
 OpenCaptionsPresent;Наявність титрів
 OpenCaptionsType;Тип титрів
-OpenFile;
-OpenFileError;
-OpenRecent;
+OpenFile;Відкриття файлу(-ів) %INDEX% з %COUNT% ...
+OpenFileError;Не вдалося відкрити %FILE%
+OpenRecent;Відкрити нещодавні
 Options;Опції
 Options_Hint;Налаштування програми
 Original;Оригінал
 OriginalNetworkName;Оригінальна назва мережі
 OriginalSourceForm;Формат оригіналу
 OriginalSourceMedium;Носій оригіналу
-OriginalSourceMedium_ID;
+OriginalSourceMedium_ID;Ідентифікатор на носії оригіналу
 Originator;Творець
 Other;Інше
 OtherIdentifier;Інший ідентифікатор
 OtherIdentifierType;Тип іншого ідентифікатора
-OtherViews;
+OtherViews;Інші вигляди
 Output format;Формат виводу
 Output;Вивід
 OverallBitRate;Загальний бітрейт
@@ -1178,13 +1227,13 @@ OverallBitRate_Maximum;Максимальний загальний бітрей�
 OverallBitRate_Minimum;Мінімальний загальний бітрейт
 OverallBitRate_Mode;Режим загального бітрейту
 OverallBitRate_Nominal;Номінальний загальний бітрейт
-OverallBitRate_Precision_Max;
-OverallBitRate_Precision_Min;
+OverallBitRate_Precision_Max;Максимальна точність загального бітрейту
+OverallBitRate_Precision_Min;Мінімальна точність загального бітрейту
 PackageName;Ім'я пакету
 PackFormat;Формат групи каналів
 Part;Частина
 Part_Count;Кількість частин
-PartialParsing;
+PartialParsing;Частковий аналіз
 PartNumber;Номер частини
 PartTotal;Всього частин
 Performer;Виконавець
@@ -1211,14 +1260,14 @@ Position_Total;Всього
 Preferences;Налаштування
 PreferredDownmix;Переважне понижуюче мікшування
 Premium;Преміум
-Premium_Feature;
+Premium_Feature;Преміум-функція MediaInfo
 Premium_Summary;Функції для преміум-підписки
 PreselectionLabel;Підпис попереднього вибору
 Presentation;Презентація
 PresentationConfig;Конфігурація презентації
 PresentationConfig_ContentClassifier;Конфігурація презентації від класифікаторів вмісту
 PresentationID;Ідентифікатор презентації
-PresentationLevel;
+PresentationLevel;Рівень презентації
 PreviousDownmixType5ch;Попередній тип 5-канального понижуючого мікшування
 PreviousMixType2ch;Попередній тип 2-канального понижуючого мікшування
 PrimaryAudioLanguage;Основна мова аудіо
@@ -1226,15 +1275,15 @@ Producer;Продюсер
 ProductionDesigner;Художник-постановник
 ProductionNumber;Номер постановки
 ProductionStudio;Студія
-ProductPlacement;Розміщення постановки
-Program name;
+ProductPlacement;Продакт-плейсмент
+Program name;Назва програми
 Programme;Програма
 ProgrammeHasText;Текст у програмі
 ProgrammeTextLanguage;Мова тексту у програмі
 ProgrammeTitle;Заголовок програми
 Publisher;Видавець
 Purchased_Date;Дата придбання
-PurchaseInformation;
+PurchaseInformation;Інформація про покупку в програмі
 Quote character;Символ лапок
 RadioStation;Радіостанція
 Rating;Рейтинг
@@ -1249,18 +1298,26 @@ Renew;Оновити
 ReplayGain_Gain;Вирівнювання гучності
 ReplayGain_Peak;Пік вирівнювання гучності
 Report;Повідомлення
-ReportBy;
+ReportBy;Повідомив
+ReportFontSize;Розмір шрифту звітів:
+ReportFontSize_ExtraLarge;Надзвичайно великий
+ReportFontSize_ExtraSmall;Надзвичайно малий
+ReportFontSize_Large;Великий
+ReportFontSize_Normal;Звичайний
+ReportFontSize_Small;Малий
+ReportFontSize_VeryLarge;Дуже великий
+ReportFont_VerySmall;Дуже малий
 Resolution;Роздільна здатність
 RestoreLifetimeSubscription;Відновити довічну передплату
-Retry;
+Retry;Повторити
 s; сек.
-Sampled_Height;
-Sampled_Width;
+Sampled_Height;Висота дискретизації
+Sampled_Width;Ширина дискретизації
 SamplePeakLevel;Піковий рівень семплу
 SamplePeakLevel_Album;Піковий рівень семплу (альбом)
 SamplesPerFrame;Семплів на кадр
 SamplingCount;Кількість семплів
-SamplingCount_Source;
+SamplingCount_Source;Кількість семплів оригіналу
 SamplingRate;Частота дискретизації
 Save;Зберегти
 ScanOrder;Порядок сканування
@@ -1277,7 +1334,7 @@ ScreenToFront;Екранний канал у передній канал
 Season;Сезон
 SecondaryAudioLanguage;Друга мова аудіо
 see below;див. нижче
-Select your directory;
+Select your directory;Оберіть папку
 SelectAll;Виділити все
 Send HeaderFile;Надішліть мені заголовок цього файлу на http://sourceforge.net/projects/mediainfo/ (Розділ помилок)
 Separator_Columns;Роздільник стовпців
@@ -1296,19 +1353,19 @@ Sharpness;Чіткість
 Sheet (Complete);Таблиця (повна)
 Sheet;Таблиця
 Shell extension, folder;Розширення у провіднику для папок
-Shell extension, separate instance;
+Shell extension, separate instance;Відкривати кожен елемент в окремому екземплярі
 Shell extension;Розширення у провіднику (пункт у контекстному меню провідника Windows при клацанні правою кнопкою миші)
 Shell InfoTip;Підказка провідника (відображення інформації при розміщенні вказівника миші над файлом у провіднику Windows)
 ShimName;Назва прокладки
 ShimVersion;Версія прокладки
 Show menu;Відображати меню
 Show toolbar;Відображати панель
-Show;
+Show;Показувати:
 ShowAll;Показати всі
-ShowMore;
+ShowMore;Показувати у виводі більше даних, зокрема різні формати часу або тривалості
 SignalGroup;Група сигналів
-SigningPresent;Наявність підпису
-SignLanguage;Мова підпису
+SigningPresent;Наявність жестової мови
+SignLanguage;Жестова мова
 Sort;Сортування
 SoundCategory;Категорія звуку
 SoundEngineer;Звукорежисер
@@ -1318,9 +1375,9 @@ Source_FrameCount;Кількість кадрів оригіналу
 Source_SamplingCount;Кількість семплів оригіналу
 Source_StreamSize;Розмір потоку оригіналу
 Source_StreamSize_Encoded;Розмір кодованого потоку оригіналу
-SpokenSubtitles;Голосові субтититри
+SpokenSubtitles;Голосові субтитри
 Standard;Стандарт
-Stored_Height;
+Stored_Height;Збережена висота
 StoreMethod_InterleavedFields;Поля з чергуванням
 StoreMethod_SeparatedFields;Роздільні поля
 StoreMethod_SeparatedFields_1;Роздільні поля (1 поле на блок)
@@ -1334,8 +1391,8 @@ streamIdentifier;Ідентифікатор потоку
 StreamKind;Вид потоку
 StreamKindID;Ідентифікатор потоку
 StreamKindPos;Ідентифікатор потоку
-StreamOrder;
-Streams;
+StreamOrder;Порядок потоків
+Streams;Потоки
 StreamSize;Розмір потоку
 StreamSize_Demuxed;Розмір потоку після демультиплексування
 StreamSize_Encoded;Розмір кодованого потоку
@@ -1345,7 +1402,7 @@ Subscribe;Оформити передплату
 Subscribe_Button;Оформити передплату (%PRICE% за один рік)
 Subscribe_Failed;Збій або скасування передплати
 Subscribe_Manage;Керування передплатою
-Subscribe_Premium;
+Subscribe_Premium;Оформити передплату на преміум-функції
 Subscribe_Renew;Оновити передплату?
 Subscribe_Renew_Price;Оновити передплату (%PRICE% за один рік)
 Subscribe_Unaviable;Не вдалося отримати дані про передплату.
@@ -1357,14 +1414,14 @@ Subscription_Expired;Термін дії передплати закінчивс
 Subscription_Lifetime;Виявлено довічну передплату
 Subscription_Thanks;Виявлено передплату. Дякуємо за підтримку!
 Substream;Підпотік
-SubTrack;Піддорожка
+SubTrack;Піддоріжка
 SubtstreamIdChannel;Ідентифікатор початку та індекс каналу підпотоку
 Summary;Підсумок
 Supported formats;Формати, що підтримуються
 Supported?;Підтримується?
 SupportUs;Підтримайте наш проект. Планується розробка темної теми інтерфейсу та безлічі інших цікавих функцій.
-SupportUs2;
-surmixlev;
+SupportUs2;Підтримайте нас, оформивши передплату, та отримайте ексклюзивні функції.
+surmixlev;Рівень мікшування об'ємного каналу (surmixlev)
 SurroundAttenuationKnown;Ослаблення об'ємного каналу
 SwitchGroup;Група перемикання
 Synopsis;Короткий огляд
@@ -1375,16 +1432,16 @@ TargetDeviceConfig;Конфігурація цільового пристрою
 Technician;Технік
 TermsOfUse;Умови використання
 TertiaryAudioLanguage;Третя мова аудіо
-TestContinuousFileNames;
-Text - Custom;Текст - звичайний
+TestContinuousFileNames;Виявляти послідовні імена файлів
+Text - Custom;Текст - користувацький
 Text (HTML);Текст (HTML)
 Text stream(s);Текстовий(-і) потік(-оки)
 Text streams;Текстові потоки
 Text;Текст
-Text_Codec_List;Текстовий кодек
-Text_Format_List;
-Text_Format_WithHint_List;
-Text_Language_List;
+Text_Codec_List;Текстові кодеки
+Text_Format_List;Текстові формати
+Text_Format_WithHint_List;Текстові формати (з підказками)
+Text_Language_List;Мови тексту
 Text_No;Текст відсутній
 Text1;Перший текстовий потік
 Text2;Другий текстовий потік
@@ -1405,7 +1462,7 @@ TimeStamp;Мітка часу
 TimeZone;Часовий пояс
 Title;Заголовок
 Title_More;Більше інформації про заголовок
-Top4ToTop2;Чотири передні канали в два передні канали
+Top4ToTop2;Чотири верхні канали у два верхні канали
 TopBackToFront;Верхні задні канали у передній канал
 TopBackToSide;Верхні задні канали в бічний канал
 TopFrontToBack;Верхні передні канали у задній канал
@@ -1414,18 +1471,18 @@ TopFrontToSide;Верхні передні канали в бічний кана
 Total;Всього
 TotalNumberOfParts;Загальна кількість частин
 TotalProgrammeDuration;Загальна тривалість програми
-TraceLevel0;
-TraceLevel5;
-TraceLevel9;
-TraceLevel10;
+TraceLevel0;Рівень трасування - 0
+TraceLevel5;Рівень трасування - 5
+TraceLevel9;Рівень трасування - 9
+TraceLevel10;Рівень трасування - 10
 Track;Назва доріжки
 Track_Count;Кількість доріжок
 TrackFormat;Формат доріжки
 TrackIndex;Індекс доріжки
 TrackUID;UID доріжки
 transfer_characteristics;Характеристики трансферу
-transfer_characteristics_Source;
-Translate_Reports;Переклад повідомленнь
+transfer_characteristics_Source;Характеристики трансферу (джерело)
+Translate_Reports;Переклад повідомлень
 Translator;Перекладач
 Transport;Транспорт
 Tree & Text;Дерево і текст
@@ -1446,46 +1503,46 @@ TrimMode8i;Режим обрізки для 7.1.4
 TruePeakLevel;Справжній піковий рівень
 TruePeakLevel_Album;Справжній піковий рівень (альбом)
 Type;Тип
-Type_Composer;
-Type_Conductor;
-Type_Cover;
-Type_Cover_Back;
-Type_Cover_Media;
-Type_DuringPerformance;
-Type_DuringRecording;
-Type_FileIcon;
-Type_FileIcon_32x32;
-Type_Illustration;
-Type_LeafletPage;
-Type_Lyricist;
-Type_Performer;
-Type_Performer_Lead;
-Type_PerformerLogo;
-Type_Picture;
-Type_PublisherLogo;
-Type_RecordingLocation;
-Type_ScreenCapture;
-Type_Thumbnail;
+Type_Composer;Композитор
+Type_Conductor;Диригент
+Type_Cover;Обкладинка
+Type_Cover_Back;Обкладинка (зворотний бік)
+Type_Cover_Media;Обкладинка (носій)
+Type_DuringPerformance;Під час виступу
+Type_DuringRecording;Під час запису
+Type_FileIcon;Значок файлу
+Type_FileIcon_32x32;Значок файлу (32x32)
+Type_Illustration;Ілюстрація
+Type_LeafletPage;Сторінка буклета
+Type_Lyricist;Автор тексту
+Type_Performer;Виконавець
+Type_Performer_Lead;Виконавець (соліст)
+Type_PerformerLogo;Логотип виконавця
+Type_Picture;Зображення
+Type_PublisherLogo;Логотип видавця
+Type_RecordingLocation;Місце запису
+Type_ScreenCapture;Знімок екрана
+Type_Thumbnail;Мініатюра
 TypeDefinition;Визначення типу
 UniqueID;Унікальний ID
-UniversalAdID;Универсальный рекламный идентификатор
+UniversalAdID;Універсальний рекламний ідентифікатор
 UniversalAdID_Registry;Реєстр універсального рекламного ідентифікатора
 UniversalAdID_Value;Значення універсального рекламного ідентифікатора
 Unknown;Невідомо
 Url;Посилання
-Value;
+Value;Значення
 Video stream(s);Відеопотік(-оки)
 Video;Відео
 Video_Codec_List;Відеокодеки
 Video_Delay;Затримка відносно відео
-Video_Format_List;
-Video_Format_WithHint_List;
-Video_Language_List;
+Video_Format_List;Відеоформати
+Video_Format_WithHint_List;Відеоформати (з підказками)
+Video_Language_List;Мови відео
 Video_No;Відео відсутнє
 Video0_Delay;Затримка відносно відео 0
 Video1;Перший відеопотік
-Video2;
-Video3;
+Video2;Другий відеопотік
+Video3;Третій відеопотік
 VideoComments;Відео коментарі
 VideoCount;Кількість відеопотоків
 View;Вигляд
@@ -1497,7 +1554,7 @@ WebSite;Веб-сторінка
 WebSite_Audio;Перейти на сайт цього аудіокодеку
 WebSite_Audio_More;Перейти на сайт (%Url%) цього аудіокодеку
 WebSite_General;Перейти на сайт плеєра для цього файлу
-WebSite_General_More;Перейти на сайт плеєра для цього файлу
+WebSite_General_More;Перейти на сайт (%Url%) плеєра для цього файлу
 WebSite_Text;Перейти на сайт цього текстового кодеку
 WebSite_Text_More;Перейти на сайт (%Url%) цього текстового кодеку
 WebSite_Url;http://MediaArea.net/MediaInfo
@@ -1514,7 +1571,7 @@ Written_Location;Місце запису
 WrittenBy;Записано
 Yes;Так
 Your system;Ваша система
-Your translation;
-Zoom;Оптимізувати
+Your translation;Ваш переклад
+Zoom;Масштаб
 ZZ_Automatic_Percent;90
 ZZ_AutomaticLanguage_Percent;90

@@ -28,12 +28,29 @@
 #include "ZenLib/Dir.h"
 #endif //defined(MEDIAINFO_REFERENCES_YES) && defined(MEDIAINFO_FILE_YES) && defined(MEDIAINFO_DIRECTORY_YES)
 #include "ZenLib/FileName.h"
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 using namespace tinyxml2;
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
 {
+
+//***************************************************************************
+// Helpers
+//***************************************************************************
+
+#if defined(MEDIAINFO_REFERENCES_YES) && defined(MEDIAINFO_FILE_YES) && defined(MEDIAINFO_DIRECTORY_YES) && defined(MEDIAINFO_MXF_YES)
+//---------------------------------------------------------------------------
+// The file (name of 10 characters) is in the CLIP folder of a P2 card, the MXF files are in the folders next to this folder
+static bool P2_Clip_IsInClipFolder(const Ztring& File_Name)
+{
+    if (FileName::FullName_Get(File_Name).size()!=10)
+        return false;
+    Ztring Folder=FileName::FolderName_Get(File_Name);
+    Folder.MakeUpperCase();
+    return Folder==__T("CLIP");
+}
+#endif //defined(MEDIAINFO_REFERENCES_YES) && defined(MEDIAINFO_FILE_YES) && defined(MEDIAINFO_DIRECTORY_YES) && defined(MEDIAINFO_MXF_YES)
 
 //***************************************************************************
 // Constructor/Destructor
@@ -129,7 +146,7 @@ bool File_P2_Clip::FileHeader_Begin()
                             if (ChildElement)
                             {
                                 Ztring FrameRateS=Ztring(ChildElement->GetText());
-                                        if (FrameRateS.find(__T("23.97"))==0)
+                                        if (FrameRateS.find(__T("23.97"))==0 || FrameRateS.find(__T("23.98"))==0)
                                     FrameRate=((float64)24)*1000/1001;
                                 else if (FrameRateS.find(__T("29.97"))==0)
                                     FrameRate=((float64)30)*1000/1001;
@@ -149,33 +166,26 @@ bool File_P2_Clip::FileHeader_Begin()
                                 string Text=ChildElement->GetText();
                                 if (Text.size()==11)
                                 {
-                                    int64u ToFill=(Text[0]-'0')*10*60*60*1000
-                                                + (Text[1]-'0')   *60*60*1000
-                                                + (Text[3]-'0')   *10*60*1000
-                                                + (Text[4]-'0')      *60*1000
-                                                + (Text[6]-'0')      *10*1000
-                                                + (Text[7]-'0')         *1000;
-                                        if (FrameRate)
-                                            ToFill+=float64_int64s(((Text[9]-'0')*10+(Text[10]-'0'))*1000/FrameRate);
+                                    //int64u ToFill=(Text[0]-'0')*10*60*60*1000
+                                    //            + (Text[1]-'0')   *60*60*1000
+                                    //            + (Text[3]-'0')   *10*60*1000
+                                    //            + (Text[4]-'0')      *60*1000
+                                    //            + (Text[6]-'0')      *10*1000
+                                    //            + (Text[7]-'0')         *1000;
+                                    //    if (FrameRate)
+                                    //        ToFill+=float64_int64s(((Text[9]-'0')*10+(Text[10]-'0'))*1000/FrameRate);
                                     //Fill(Stream_Video, StreamPos_Last, Video_Delay, ToFill);
                                     //Fill(Stream_Video, StreamPos_Last, Video_Delay_Source, "P2 Clip");
                                 }
                             }
 
                            #if defined(MEDIAINFO_MXF_YES)
-                                if (File_Name.size()>10+1+4+1
-                                 && File_Name[File_Name.size()-10-1]==PathSeparator
-                                 && (File_Name[File_Name.size()-10-2]&(~0x20))==__T('P')
-                                 && (File_Name[File_Name.size()-10-3]&(~0x20))==__T('I')
-                                 && (File_Name[File_Name.size()-10-4]&(~0x20))==__T('L')
-                                 && (File_Name[File_Name.size()-10-5]&(~0x20))==__T('C')
-                                 && File_Name[File_Name.size()-10-6]==PathSeparator)
+                                if (P2_Clip_IsInClipFolder(File_Name))
                                 {
                                     Ztring file=File_Name.substr(File_Name.size()-10, 6);
-                                    Ztring MXF_File=__T("..");
-                                    MXF_File+=PathSeparator;
+                                    Ztring MXF_File=__T("../"); //"/" on every platform, as Source
 
-                                    Ztring Path=File_Name.substr(0, File_Name.size()-10-6);
+                                    Ztring Path=FileName::FromFolder_Get(File_Name, __T("."), 1);
                                     ZtringList Dirs=Dir::GetAllFileNames(Path, Dir::Include_Dirs);
                                     bool Exists=false;
                                     for (size_t Pos=0; Pos<Dirs.size(); Pos++)
@@ -185,19 +195,20 @@ bool File_P2_Clip::FileHeader_Begin()
                                          && (Dirs[Pos][Dirs[Pos].size()-3]&(~0x20))==__T('D')
                                          && (Dirs[Pos][Dirs[Pos].size()-4]&(~0x20))==__T('I')
                                          && (Dirs[Pos][Dirs[Pos].size()-5]&(~0x20))==__T('V')
-                                         && Dirs[Pos][Dirs[Pos].size()-6]==PathSeparator)
+                                         && FileName::FullName_Get(Dirs[Pos]).size()==5)
                                         {
                                             MXF_File+=Dirs[Pos].substr(Dirs[Pos].size()-5, 5);
                                             Exists=true;
                                             break;
                                         }
+                                    Dir::ReleaseFileNames(Dirs); //Only their names are used
                                     if (!Exists)
-                                        MXF_File+=__T("AUDIO");
+                                        MXF_File+=__T("VIDEO");
 
-                                    MXF_File+=PathSeparator;
+                                    MXF_File+=__T('/');
                                     MXF_File+=file;
 
-                                    Dirs=Dir::GetAllFileNames(File_Name.substr(0, File_Name.size()-10-1)+PathSeparator+MXF_File+__T(".MXF"), Dir::Include_Files);
+                                    Dirs=Dir::GetAllFileNames(FileName::FromFolder_Get(File_Name, MXF_File+__T(".MXF")), Dir::Include_Files);
                                     Exists=false;
                                     for (size_t Pos=0; Pos<Dirs.size(); Pos++)
                                         if (Dirs[Pos].size()>4
@@ -225,19 +236,12 @@ bool File_P2_Clip::FileHeader_Begin()
                         else if (Field=="Audio")
                         {
                             #if defined(MEDIAINFO_MXF_YES)
-                                if (File_Name.size()>10+1+4+1
-                                 && File_Name[File_Name.size()-10-1]==PathSeparator
-                                 && (File_Name[File_Name.size()-10-2]&(~0x20))==__T('P')
-                                 && (File_Name[File_Name.size()-10-3]&(~0x20))==__T('I')
-                                 && (File_Name[File_Name.size()-10-4]&(~0x20))==__T('L')
-                                 && (File_Name[File_Name.size()-10-5]&(~0x20))==__T('C')
-                                 && File_Name[File_Name.size()-10-6]==PathSeparator)
+                                if (P2_Clip_IsInClipFolder(File_Name))
                                 {
                                     Ztring file=File_Name.substr(File_Name.size()-10, 6);
-                                    Ztring MXF_File=__T("..");
-                                    MXF_File+=PathSeparator;
+                                    Ztring MXF_File=__T("../"); //"/" on every platform, as Source
 
-                                    Ztring Path=File_Name.substr(0, File_Name.size()-10-6);
+                                    Ztring Path=FileName::FromFolder_Get(File_Name, __T("."), 1);
                                     ZtringList Dirs=Dir::GetAllFileNames(Path, Dir::Include_Dirs);
                                     bool Exists=false;
                                     for (size_t Pos=0; Pos<Dirs.size(); Pos++)
@@ -247,23 +251,24 @@ bool File_P2_Clip::FileHeader_Begin()
                                          && (Dirs[Pos][Dirs[Pos].size()-3]&(~0x20))==__T('D')
                                          && (Dirs[Pos][Dirs[Pos].size()-4]&(~0x20))==__T('U')
                                          && (Dirs[Pos][Dirs[Pos].size()-5]&(~0x20))==__T('A')
-                                         && Dirs[Pos][Dirs[Pos].size()-6]==PathSeparator)
+                                         && FileName::FullName_Get(Dirs[Pos]).size()==5)
                                         {
                                             MXF_File+=Dirs[Pos].substr(Dirs[Pos].size()-5, 5);
                                             Exists=true;
                                             break;
                                         }
+                                    Dir::ReleaseFileNames(Dirs); //Only their names are used
                                     if (!Exists)
                                         MXF_File+=__T("AUDIO");
 
-                                    MXF_File+=PathSeparator;
+                                    MXF_File+=__T('/');
                                     MXF_File+=file;
                                     Ztring Pos=Ztring::ToZtring(Audio_Count);
                                     if (Pos.size()<2)
                                         Pos.insert(0, 1, __T('0'));
                                     MXF_File+=Pos;
 
-                                    Dirs=Dir::GetAllFileNames(File_Name.substr(0, File_Name.size()-10-1)+PathSeparator+MXF_File+__T(".MXF"), Dir::Include_Files);
+                                    Dirs=Dir::GetAllFileNames(FileName::FromFolder_Get(File_Name, MXF_File+__T(".MXF")), Dir::Include_Files);
                                     Exists=false;
                                     for (size_t Pos=0; Pos<Dirs.size(); Pos++)
                                         if (Dirs[Pos].size()>4
@@ -311,11 +316,23 @@ bool File_P2_Clip::FileHeader_Begin()
                     XMLElement* Device=ClipMetadata->FirstChildElement("Device");
                     if (Device)
                     {
-                        //Manufacturer+ModelName
+                        //Manufacturer+ModelName, as company and name for their normalization (e.g. "Opencube" written by OpenCube)
                         XMLElement* Manufacturer=Device->FirstChildElement("Manufacturer");
                         XMLElement* ModelName=Device->FirstChildElement("ModelName");
                         if (Manufacturer && ModelName && Manufacturer->GetText() && ModelName->GetText())
-                            Fill(Stream_General, 0, General_Encoded_Application, string(Manufacturer->GetText())+" "+ModelName->GetText());
+                        {
+                            const auto Text=[](const char* Value)
+                            {
+                                const string Result(Value);
+                                const auto Begin=Result.find_first_not_of(" \t\r\n");
+                                return Begin==string::npos?string():Result.substr(Begin, Result.find_last_not_of(" \t\r\n")-Begin+1);
+                            };
+                            Fill(Stream_General, 0, General_Encoded_Application_CompanyName, Text(Manufacturer->GetText()));
+                            Fill(Stream_General, 0, General_Encoded_Application_Name, Text(ModelName->GetText()));
+                            XMLElement* SerialNo=Device->FirstChildElement("SerialNo.");
+                            if (SerialNo && SerialNo->GetText())
+                                Fill(Stream_General, 0, "SerialNumber", Text(SerialNo->GetText())); //The version of the writing software for some applications writing their name as device (e.g. "2.2.0"), see the generic code
+                        }
                     }
 
                     XMLElement* Shoot=ClipMetadata->FirstChildElement("Shoot");

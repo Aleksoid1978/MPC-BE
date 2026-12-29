@@ -1,3 +1,9 @@
+/*  Copyright (c) MediaArea.net SARL. All Rights Reserved.
+ *
+ *  Use of this source code is governed by a BSD-style license that can
+ *  be found in the License.html file in the root of the source tree.
+ */
+
 // MediaInfo - All info about media files
 
 
@@ -88,6 +94,7 @@ size_t MediaInfo::Open(const String &File_Name_)
 #if defined(MEDIAINFO_FILE_YES)
     return Internal->Open(File_Name_);
 #else //defined(MEDIAINFO_FILE_YES)
+    (void)File_Name_;
     return 0; //Not available
 #endif //defined(MEDIAINFO_FILE_YES)
 }

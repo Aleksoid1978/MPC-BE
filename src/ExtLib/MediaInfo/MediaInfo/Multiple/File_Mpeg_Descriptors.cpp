@@ -34,7 +34,7 @@
 #if defined(MEDIAINFO_EIA608_YES) || defined(MEDIAINFO_EIA708_YES)
     #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #endif //defined(MEDIAINFO_EIA608_YES) || defined(MEDIAINFO_EIA708_YES)
-#include "MediaInfo/TimeCode.h"
+#include "ThirdParty/TimeCode/TimeCode.h"
 #include <cmath>
 using namespace std;
 using namespace ZenLib;
@@ -62,6 +62,7 @@ namespace Elements
     const int32u KLVA=0x4B4C5641; //KLV Packets
     const int32u Opus=0x4F707573; //Opus
     const int32u S14A=0x53313441; //ATSC - Satellite
+    const int32u VVC_=0x56564320; //VVC
     const int32u SCTE=0x53435445; //SCTE
     const int32u TSHV=0x54534856; //TSHV
     const int32u VC_1=0x56432D31; //Exactly VC-1
@@ -69,7 +70,6 @@ namespace Elements
 
     const int32u MANZ=0x4D414E5A; //Manzanita Systems
 
-    const int32u DVB =0x00000001; //Forced value, does not exist is stream
 }
 
 //***************************************************************************
@@ -79,6 +79,7 @@ namespace Elements
 //---------------------------------------------------------------------------
 const char* Mpegv_colour_primaries(int8u colour_primaries);
 const char* Mpegv_transfer_characteristics(int8u transfer_characteristics);
+std::string Mpegv_colour_description(const char* Name, int64u Value);
 const char* Mpegv_matrix_coefficients(int8u matrix_coefficients);
 const char* Mpegv_matrix_coefficients_ColorSpace(int8u matrix_coefficients);
 string Avc_profile_level_string(int8u profile_idc, int8u level_idc=0, int8u constraint_set_flags=0);
@@ -495,6 +496,8 @@ const char* Mpeg_Descriptors_dvb_service_type(int8u service_type)
         case 0x04 : return "NVOD reference";
         case 0x05 : return "NVOD time-shifted";
         case 0x06 : return "Mosaic";
+        case 0x07 : return "FM radio";
+        case 0x08 : return "DVB SRM";
         case 0x0A : return "advanced codec digital radio sound";
         case 0x0B : return "advanced codec mosaic service";
         case 0x0C : return "data broadcast";
@@ -795,6 +798,7 @@ const char* Mpeg_Descriptors_component_type_OB_ext_0F(int8u component_type)
     }
 }
 
+#if MEDIAINFO_TRACE
 static string Mpeg_Descriptors_component_type_OB(int8u stream_content_ext, int8u component_type)
 {
     switch (stream_content_ext)
@@ -804,6 +808,7 @@ static string Mpeg_Descriptors_component_type_OB(int8u stream_content_ext, int8u
             return "reserved for future use";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 const char* Mpeg_Descriptors_codepage_1(int8u codepage)
 {
@@ -829,6 +834,7 @@ const char* Mpeg_Descriptors_codepage_1(int8u codepage)
     }
 }
 
+#if MEDIAINFO_TRACE
 static string Mpeg_Descriptors_component_type(int8u stream_content, int8u stream_content_ext, int8u component_type)
 {
      // case of (component_type stream_content == 0x0B && stream_content_ext == 0x0E) is handled in NGA_component()
@@ -852,6 +858,7 @@ static string Mpeg_Descriptors_component_type(int8u stream_content, int8u stream
                 return "reserved for future use";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 const char* Mpeg_Descriptors_registration_format_identifier_Format(int32u format_identifier)
 {
@@ -866,6 +873,7 @@ const char* Mpeg_Descriptors_registration_format_identifier_Format(int32u format
         case Elements::GA94 : return "ATSC - Terrestrial";
         case Elements::HDMV : return "Blu-ray";
         case Elements::HEVC : return "HEVC";
+        case Elements::VVC_ : return "VVC";
         case Elements::KLVA : return "KLV";
         case Elements::S14A : return "ATSC - Satellite";
         case Elements::Opus : return "Opus";
@@ -888,6 +896,7 @@ stream_t Mpeg_Descriptors_registration_format_identifier_StreamKind(int32u forma
         case Elements::DTS2 : return Stream_Audio;
         case Elements::DTS3 : return Stream_Audio;
         case Elements::HEVC : return Stream_Video;
+        case Elements::VVC_ : return Stream_Video;
         case Elements::Opus : return Stream_Audio;
         case Elements::VC_1 : return Stream_Video;
         default :             return Stream_Max;
@@ -923,6 +932,7 @@ const char* Mpeg_Descriptors_stream_Format(int8u descriptor_tag, int32u format_i
                 case Elements::DTS3 : return "DTS";
                 case Elements::KLVA : return "KLV";
                 case Elements::HEVC : return "HEVC";
+                case Elements::VVC_ : return "VVC";
                 case Elements::VC_1 : return "VC-1";
                 case Elements::drac : return "Dirac";
                 default                     :
@@ -970,6 +980,7 @@ const char* Mpeg_Descriptors_stream_Codec(int8u descriptor_tag, int32u format_id
                 case Elements::DTS3 : return "DTS";
                 case Elements::KLVA : return "KLV";
                 case Elements::HEVC : return "HEVC";
+                case Elements::VVC_ : return "VVC";
                 case Elements::VC_1 : return "VC-1";
                 case Elements::drac : return "Dirac";
                 default                     :
@@ -988,6 +999,7 @@ const char* Mpeg_Descriptors_stream_Codec(int8u descriptor_tag, int32u format_id
     }
 }
 
+#if MEDIAINFO_TRACE
 static const char* Mpeg_Descriptors_descriptor_tag_extension_Array[] = {
     "image_icon_descriptor",
     "cpcm_delivery_signalling_descriptor",
@@ -1024,7 +1036,11 @@ static const char* Mpeg_Descriptors_descriptor_tag_extension_Array[] = {
     "TTML_subtitling_descriptor",
     "DTS-UHD_descriptor ",
 };
+#endif //MEDIAINFO_TRACE
+#if MEDIAINFO_TRACE
 static const auto Mpeg_Descriptors_descriptor_tag_extension_Array_Size = sizeof(Mpeg_Descriptors_descriptor_tag_extension_Array) / sizeof(*Mpeg_Descriptors_descriptor_tag_extension_Array);
+#endif //MEDIAINFO_TRACE
+#if MEDIAINFO_TRACE
 static string Mpeg_Descriptors_descriptor_tag_extension(int8u descriptor_tag_extension)
 {
     const auto Name = descriptor_tag_extension < Mpeg_Descriptors_descriptor_tag_extension_Array_Size ? Mpeg_Descriptors_descriptor_tag_extension_Array[descriptor_tag_extension] : nullptr;
@@ -1033,6 +1049,7 @@ static string Mpeg_Descriptors_descriptor_tag_extension(int8u descriptor_tag_ext
     }
     return to_string(descriptor_tag_extension);
 }
+#endif //MEDIAINFO_TRACE
 
 stream_t Mpeg_Descriptors_stream_Kind(int8u descriptor_tag, int32u format_identifier)
 {
@@ -1062,6 +1079,7 @@ stream_t Mpeg_Descriptors_stream_Kind(int8u descriptor_tag, int32u format_identi
                 case Elements::DTS2 : return Stream_Audio;
                 case Elements::DTS3 : return Stream_Audio;
                 case Elements::HEVC : return Stream_Video;
+                case Elements::VVC_ : return Stream_Video;
                 case Elements::VC_1 : return Stream_Video;
                 case Elements::drac : return Stream_Video;
                 default                     :
@@ -1182,6 +1200,7 @@ static const char* Mpeg_Descriptors_AC3_Channels[]=
     "",
 };
 
+#if MEDIAINFO_TRACE
 static const char* Mpeg_Descriptors_AC3_Priority[]=
 {
     "",
@@ -1255,6 +1274,7 @@ static const char* Mpeg_Descriptors_transmission_mode[]=
     "4k mode",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 const char* Mpeg_Descriptors_original_network_id(int16u original_network_id)
@@ -1563,6 +1583,7 @@ static string JpegXs_Plev(int16u Value, bool Bayer=false)
 };
 
 //---------------------------------------------------------------------------
+/*
 const int16u DVB_Text_00[96]=
 {
     0x00A0,
@@ -1662,14 +1683,17 @@ const int16u DVB_Text_00[96]=
     0x0148,
     0x00AD,
 };
+*/
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* NGA_component_preferred_reproduction[] =
 {
     "stereo",
     "two-dimensional",
     "three-dimensional",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 extern const size_t DolbyVision_Compatibility_Size;
@@ -2418,6 +2442,28 @@ void File_Mpeg_Descriptors::Descriptor_1D()
 }
 
 //---------------------------------------------------------------------------
+void File_Mpeg_Descriptors::Descriptor_1E()
+{
+    //Parsing
+    int16u ES_ID;
+    Get_B2 (ES_ID,                                              "ES_ID");
+
+    FILLING_BEGIN();
+        switch (table_id)
+        {
+            case 0x02 : //program_map_section
+                        if (elementary_PID_IsValid)
+                        {
+                            Complete_Stream->Streams[elementary_PID]->FMC_ES_ID=ES_ID;
+                            Complete_Stream->Streams[elementary_PID]->FMC_ES_ID_IsValid=true;
+                        }
+                        break;
+            default    : ;
+        }
+    FILLING_END();
+}
+
+//---------------------------------------------------------------------------
 void File_Mpeg_Descriptors::Descriptor_1F()
 {
     //Parsing
@@ -2827,9 +2873,9 @@ void File_Mpeg_Descriptors::Descriptor_3F_14()
             if (max_buffer_size)
                 Complete_Stream->Streams[elementary_PID]->Infos["BufferSize"].From_Number(max_buffer_size*1000000);
             Complete_Stream->Streams[elementary_PID]->Infos["colour_description_present"]=__T("Yes");
-            Complete_Stream->Streams[elementary_PID]->Infos["colour_primaries"].From_UTF8(Mpegv_colour_primaries((int8u)colour_primaries));
-            Complete_Stream->Streams[elementary_PID]->Infos["transfer_characteristics"].From_UTF8(Mpegv_transfer_characteristics((int8u)transfer_characteristics));
-            Complete_Stream->Streams[elementary_PID]->Infos["matrix_coefficients"].From_UTF8(Mpegv_matrix_coefficients((int8u)matrix_coefficients));
+            Complete_Stream->Streams[elementary_PID]->Infos["colour_primaries"].From_UTF8(Mpegv_colour_description(Mpegv_colour_primaries(colour_primaries), colour_primaries));
+            Complete_Stream->Streams[elementary_PID]->Infos["transfer_characteristics"].From_UTF8(Mpegv_colour_description(Mpegv_transfer_characteristics(transfer_characteristics), transfer_characteristics));
+            Complete_Stream->Streams[elementary_PID]->Infos["matrix_coefficients"].From_UTF8(Mpegv_colour_description(Mpegv_matrix_coefficients(matrix_coefficients), matrix_coefficients));
             //if (matrix_coefficients!=2)
             //    Complete_Stream->Streams[elementary_PID]->Infos["ColorSpace"].From_UTF8(Mpegv_matrix_coefficients_ColorSpace((int8u)matrix_coefficients));
             Complete_Stream->Streams[elementary_PID]->Infos["colour_range"].From_UTF8(video_full_range_flag?"Full":"Limited");
@@ -3478,6 +3524,7 @@ void File_Mpeg_Descriptors::Descriptor_7B()
 {
     //Parsing
     BS_Begin();
+    Skip_S1(4,                                                  "sample_rate_code");
     Skip_S1(6,                                                  "bit_rate_code");
     Skip_S2(7,                                                  "nblks");
     Skip_S2(14,                                                 "fsize");
@@ -3494,6 +3541,9 @@ void File_Mpeg_Descriptors::Descriptor_7B()
                         if (elementary_PID_IsValid)
                         {
                             Complete_Stream->Streams[elementary_PID]->descriptor_tag=0x7B;
+                            Complete_Stream->Streams[elementary_PID]->StreamKind_FromDescriptor=Stream_Audio;
+                            Complete_Stream->Streams[elementary_PID]->Infos["Format"]=__T("DTS");
+                            Complete_Stream->Streams[elementary_PID]->Infos["Codec"]=__T("DTS");
                         }
                         break;
             default   : ;
@@ -3532,6 +3582,9 @@ void File_Mpeg_Descriptors::Descriptor_7C()
                         if (elementary_PID_IsValid)
                         {
                             Complete_Stream->Streams[elementary_PID]->descriptor_tag=0x7C;
+                            Complete_Stream->Streams[elementary_PID]->StreamKind_FromDescriptor=Stream_Audio;
+                            Complete_Stream->Streams[elementary_PID]->Infos["Format"]=__T("AAC");
+                            Complete_Stream->Streams[elementary_PID]->Infos["Codec"]=__T("AAC");
                             Complete_Stream->Streams[elementary_PID]->Infos["Format_Profile"]=Mpeg_Descriptors_MPEG_4_audio_profile_and_level(Profile_and_level);
                         }
                         break;
@@ -3789,7 +3842,7 @@ void File_Mpeg_Descriptors::Descriptor_81()
                             Complete_Stream->Streams[elementary_PID]->descriptor_tag=0x81;
                             if (sample_rate_code<4)
                                 Complete_Stream->Streams[elementary_PID]->Infos["SamplingRate"]=Ztring::ToZtring(AC3_SamplingRate[sample_rate_code]);
-                            if (bit_rate_code<19)
+                            if (bit_rate_code<19 && !(stream_type==0x83 && Complete_Stream->Transport_Streams[Complete_Stream->transport_stream_id].Programs[table_id_extension].registration_format_identifier==Elements::HDMV)) //Blu-ray TrueHD: bit rate of the AC-3 core only
                                 Complete_Stream->Streams[elementary_PID]->Infos["BitRate"]=Ztring::ToZtring(AC3_BitRate[bit_rate_code]*1000);
                             if (num_channels<8)
                                 Complete_Stream->Streams[elementary_PID]->Infos["Channel(s)"]=Ztring::ToZtring(AC3_Channels[num_channels]);
@@ -3866,8 +3919,12 @@ void File_Mpeg_Descriptors::Descriptor_86()
         {
             //delete Complete_Stream->Streams[elementary_PID]->ServiceDescriptors;
             //Complete_Stream->Streams[elementary_PID]->ServiceDescriptors=new File__Analyze::servicedescriptors;
+            #if defined(MEDIAINFO_EIA608_YES)
             Complete_Stream->Streams[elementary_PID]->ServiceDescriptors.ServiceDescriptors608.clear();
+            #endif
+            #if defined(MEDIAINFO_EIA708_YES)
             Complete_Stream->Streams[elementary_PID]->ServiceDescriptors.ServiceDescriptors708.clear();
+            #endif
             Complete_Stream->Streams[elementary_PID]->ServiceDescriptors_IsPresent=true;
         }
         else if (program_number_IsValid)
@@ -4094,7 +4151,7 @@ void File_Mpeg_Descriptors::Descriptor_B0()
 {
     //Parsing
     std::map<std::string, Ztring>& Infos=Complete_Stream->Streams[elementary_PID]->Infos;
-    dvcC(true, &Infos);
+    dvcC(true, &Infos, &Complete_Stream->Streams[elementary_PID]->DolbyVision_dependency_pid);
 }
 
 //---------------------------------------------------------------------------
@@ -4340,14 +4397,17 @@ void File_Mpeg_Descriptors::CUEI_02()
 //---------------------------------------------------------------------------
 void File_Mpeg_Descriptors::ATSC_multiple_string_structure(Ztring &Value, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     //Parsing
-    Ztring string;
     int8u number_strings, number_segments;
     Element_Begin1(Name);
     Get_B1(number_strings,                                      "number_strings");
     for (int8u string_Pos=0; string_Pos<number_strings; string_Pos++)
     {
         Element_Begin1("String");
+        Ztring string;
         int32u ISO_639_language_code;
         Get_C3(ISO_639_language_code,                           "ISO_639_language_code");
         Get_B1(number_segments,                                 "number_segments");

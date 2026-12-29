@@ -17,7 +17,7 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#if defined(MEDIAINFO_AAC_YES)
+#if defined(MEDIAINFO_AAC_YES) || defined(MEDIAINFO_MPEGH3DA_YES)
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
@@ -771,6 +771,8 @@ int8u Aac_k2_Compute(int8u bs_stop_freq, int64s sampling_frequency, int8u k0, sb
         stopMin=(((2*10000*(ratio==DUAL?128:64))/sampling_frequency)+1)>>1;
 
     stopMin=min(stopMin, 64);
+    if (!stopMin)
+        return 0; //Sampling frequency is too high, the caller refuses a k2 not above k0
 
     int8u Diff0[13];
     int8u Diff1[14];
@@ -997,6 +999,9 @@ bool Aac_bands_Compute(const int8u &num_env_bands_Master, int8u* f_Master, sbr_h
 //---------------------------------------------------------------------------
 bool Aac_Sbr_Compute(sbr_handler *sbr, const int64s sampling_frequency, bool usac)
 {
+    if (sampling_frequency<=0)
+        return false; //Not valid, and with USAC any frequency below 18783 Hz has the index of 16000 Hz
+
     int8u extension_sampling_frequency_index=Aac_AudioSpecificConfig_sampling_frequency_index((int32u)sampling_frequency, usac);
     if (extension_sampling_frequency_index==17)
         extension_sampling_frequency_index=9; // arrays have 40000 Hz item right after 16000 Hz item
@@ -1045,9 +1050,29 @@ bool Aac_Sbr_Compute(sbr_handler *sbr, const int64s sampling_frequency, bool usa
     return true;
 }
 
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //defined(MEDIAINFO_AAC_YES) || defined(MEDIAINFO_MPEGH3DA_YES)
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_AAC_YES)
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
 //---------------------------------------------------------------------------
 int16u File_Aac::sbr_huff_dec(const sbr_huffman& Table, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     int8u bit;
     int16s index = 0;
 
@@ -1071,7 +1096,7 @@ void File_Aac::sbr_extension_data(size_t End, int8u id_aac, bool crc_flag)
     FILLING_BEGIN();
         if (Infos["Format_Settings_SBR"].empty())
         {
-            Infos["Format_Profile"]=__T("HE-AAC");
+            Infos["Format_Profile"]=Format_Profile_Sbr(false, false);
             Ztring SamplingRate=Infos["SamplingRate"];
             if (SamplingRate.empty() && Frequency_b)
                 SamplingRate.From_Number(Frequency_b);
@@ -1080,7 +1105,7 @@ void File_Aac::sbr_extension_data(size_t End, int8u id_aac, bool crc_flag)
             Infos["SamplingRate"].From_Number((extension_sampling_frequency_index==(int8u)-1)?(Frequency_b*2):extension_sampling_frequency, 10);
             if (MediaInfoLib::Config.LegacyStreamDisplay_Get())
             {
-                Infos["Format_Profile"]+=__T(" / LC");
+                Infos["Format_Profile"]=Format_Profile_Sbr(false, true);
                 Infos["SamplingRate"]+=__T(" / ")+SamplingRate;
             }
             Infos["Format_Settings"]=__T("Implicit");
@@ -1095,7 +1120,9 @@ void File_Aac::sbr_extension_data(size_t End, int8u id_aac, bool crc_flag)
     Element_Begin1("sbr_extension_data");
     bool bs_header_flag;
     if (crc_flag)
+    {
         Skip_S2(10,                                             "bs_sbr_crc_bits");
+    }
     //~ if (sbr_layer != SBR_STEREO_ENHANCE)
     //~ {
         Get_SB(bs_header_flag,                                  "bs_header_flag");
@@ -1521,7 +1548,8 @@ void File_Aac::esbr_data(size_t End)
     FILLING_BEGIN();
         if (Infos["Format_Profile"].find(__T("eSBR"))==string::npos)
         {
-            Infos["Format_Profile"]=__T("HE-AAC+eSBR");
+            const bool PS=!Infos["Format_Settings_PS"].find(__T("Yes"));
+            Infos["Format_Profile"]=Format_Profile_Sbr(PS, false, true);
         }
     FILLING_END();
 }

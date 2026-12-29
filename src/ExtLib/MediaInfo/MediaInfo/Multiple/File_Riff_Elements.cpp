@@ -22,7 +22,7 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Setup.h"
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 #include <ZenLib/Ztring.h>
 #include <string>
 #include <algorithm>
@@ -36,7 +36,7 @@ using namespace ZenLib;
 //***************************************************************************
 
 //---------------------------------------------------------------------------
-#if defined(MEDIAINFO_RIFF_YES) || defined(MEDIAINFO_MK_YES)
+#if defined(MEDIAINFO_RIFF_YES) || defined(MEDIAINFO_MK_YES) || defined(MEDIAINFO_FLAC_YES) || defined(MEDIAINFO_VORBISCOM_YES) || defined(MEDIAINFO_WVPK_YES)
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -46,12 +46,16 @@ namespace MediaInfoLib
 std::string ExtensibleWave_ChannelMask (int32u ChannelMask)
 {
     std::string Text;
-    if ((ChannelMask&0x0007)!=0x0000)
+    if ((ChannelMask&0x00C7)!=0x0000)
         Text+="Front:";
     if (ChannelMask&0x0001)
         Text+=" L";
+    if (ChannelMask&0x0040)
+        Text+=" Lc";
     if (ChannelMask&0x0004)
         Text+=" C";
+    if (ChannelMask&0x0080)
+        Text+=" Rc";
     if (ChannelMask&0x0002)
         Text+=" R";
 
@@ -71,45 +75,58 @@ std::string ExtensibleWave_ChannelMask (int32u ChannelMask)
     if (ChannelMask&0x0020)
         Text+=" R";
 
+    if ((ChannelMask&0x7000)!=0x0000)
+        Text+=", High:";
+    if (ChannelMask&0x1000)
+        Text+=" L";
+    if (ChannelMask&0x2000)
+        Text+=" C";
+    if (ChannelMask&0x4000)
+        Text+=" R";
+
+    if ((ChannelMask&0x0800)!=0x0000)
+        Text+=", TopCtrSrrd";
+
+    if ((ChannelMask&0x38000)!=0x0000)
+        Text+=", HiRear:";
+    if (ChannelMask&0x08000)
+        Text+=" L";
+    if (ChannelMask&0x10000)
+        Text+=" C";
+    if (ChannelMask&0x20000)
+        Text+=" R";
+
     if ((ChannelMask&0x0008)!=0x0000)
         Text+=", LFE";
 
+    if (Text.find(", ")==0)
+        Text.erase(0, 2); //No front channel
     return Text;
+}
+
+//---------------------------------------------------------------------------
+static int8u ExtensibleWave_ChannelCount (int32u ChannelMask)
+{
+    int8u Count=0;
+    for (; ChannelMask; ChannelMask&=ChannelMask-1)
+        Count++;
+    return Count;
 }
 
 //---------------------------------------------------------------------------
 std::string ExtensibleWave_ChannelMask2 (int32u ChannelMask)
 {
-    std::string Text;
-    int8u Count=0;
-    if (ChannelMask&0x0001)
-        Count++;
-    if (ChannelMask&0x0004)
-        Count++;
-    if (ChannelMask&0x0002)
-        Count++;
-    Text+=Ztring::ToZtring(Count).To_UTF8();
-    Count=0;
+    int8u Front=ExtensibleWave_ChannelCount(ChannelMask&0x000C7);
+    int8u Side=ExtensibleWave_ChannelCount(ChannelMask&0x00600);
+    int8u Back=ExtensibleWave_ChannelCount(ChannelMask&0x00130);
+    int8u LFE=ExtensibleWave_ChannelCount(ChannelMask&0x00008);
+    int8u Height=ExtensibleWave_ChannelCount(ChannelMask&0x3F800); //Top channels
 
-    if (ChannelMask&0x0200)
-        Count++;
-    if (ChannelMask&0x0400)
-        Count++;
-    Text+="/"+Ztring::ToZtring(Count).To_UTF8();
-    Count=0;
-
-    if (ChannelMask&0x0010)
-        Count++;
-    if (ChannelMask&0x0100)
-        Count++;
-    if (ChannelMask&0x0020)
-        Count++;
-    Text+="/"+Ztring::ToZtring(Count).To_UTF8();
-    Count=0;
-
-    if (ChannelMask&0x0008)
-        Text+=".1";
-
+    std::string Text=std::to_string(Front)+'/'+std::to_string(Side)+'/'+std::to_string(Back);
+    if (LFE || Height)
+        Text+='.'+std::to_string(LFE);
+    if (Height)
+        Text+='.'+std::to_string(Height);
     return Text;
 }
 
@@ -191,6 +208,9 @@ std::string ExtensibleWave_ChannelMask_ChannelLayout(int32u ChannelMask)
 #if defined(MEDIAINFO_AVC_YES)
     #include "MediaInfo/Video/File_Avc.h"
 #endif
+#if defined(MEDIAINFO_HEVC_YES)
+    #include "MediaInfo/Video/File_Hevc.h"
+#endif
 #if defined(MEDIAINFO_CANOPUS_YES)
     #include "MediaInfo/Video/File_Canopus.h"
 #endif
@@ -243,6 +263,9 @@ std::string ExtensibleWave_ChannelMask_ChannelLayout(int32u ChannelMask)
 #if defined(MEDIAINFO_ID3V2_YES)
     #include "MediaInfo/Tag/File_Id3v2.h"
 #endif
+#if defined(MEDIAINFO_XMP_YES)
+    #include "MediaInfo/Tag/File_Xmp.h"
+#endif
 #if defined(MEDIAINFO_GXF_YES)
     #if defined(MEDIAINFO_CDP_YES)
         #include "MediaInfo/Text/File_Cdp.h"
@@ -267,17 +290,13 @@ namespace MediaInfoLib
 
 namespace Elements
 {
-    const int32u FORM=0x464F524D;
-    const int32u LIST=0x4C495354;
-    const int32u ON2_=0x4F4E3220;
-    const int32u RIFF=0x52494646;
-    const int32u RF64=0x52463634;
 
     const int32u AIFC=0x41494643;
     const int32u AIFC_COMM=0x434F4D4D;
     const int32u AIFC_COMT=0x434F4D54;
     const int32u AIFC_FVER=0x46564552;
     const int32u AIFC_SSND=0x53534E44;
+    const int32u AIFC_wave=0x77617665;
     const int32u AIFF=0x41494646;
     const int32u AIFF_COMM=0x434F4D4D;
     const int32u AIFF_COMT=0x434F4D54;
@@ -385,7 +404,9 @@ namespace Elements
     const int32u AVI__movi_xxxx_____=0x00005F5F;
     const int32u AVI__movi_xxxx___db=0x00006462;
     const int32u AVI__movi_xxxx___dc=0x00006463;
+#if MEDIAINFO_TRACE
     const int32u AVI__movi_xxxx___sb=0x00007362;
+#endif //MEDIAINFO_TRACE
     const int32u AVI__movi_xxxx___tx=0x00007478;
     const int32u AVI__movi_xxxx___wb=0x00007762;
     const int32u AVI__PrmA=0x50726D41;
@@ -432,7 +453,7 @@ namespace Elements
     const int32u SMV0=0x534D5630;
     const int32u SMV0_xxxx=0x534D563A;
     const int32u WAVE=0x57415645;
-    const int32u WAVE__pmx=0x20786D70;
+    const int32u WAVE__pmx=0x5F504D58;
     const int32u WAVE_adtl=0x6164746C;
     const int32u WAVE_adtl_labl=0x6C61626C;
     const int32u WAVE_adtl_ltxt=0x6C747874;
@@ -453,9 +474,12 @@ namespace Elements
     const int32u WAVE_ID3_=0x49443320;
     const int32u WAVE_id3_=0x69643320;
     const int32u WAVE_INFO=0x494E464F;
+    const int32u WAVE_INFO_IID3=0x49494433;
     const int32u WAVE_iXML=0x69584D4C;
     const int32u WAVE_MD5_=0x4D443520;
     const int32u WAVE_mext=0x6D657874;
+    const int32u WAVE_sxml=0x73786D6C;
+    const int32u WAVE_ubxt=0x75627874;
     const int32u wave=0x77617665;
     const int32u wave_data=0x64617461;
     const int32u wave_fmt_=0x666D7420;
@@ -463,7 +487,6 @@ namespace Elements
 
     #define UUID(NAME, PART1, PART2, PART3, PART4, PART5) \
         const int64u NAME   =((int64u(0x##PART1))&0xFF)<<56 | ((int64u(0x##PART1)>>8)&0xFF)<<48 | ((int64u(0x##PART1)>>16)&0xFF)<<40 | ((int64u(0x##PART1)>>24)&0xFF)<<32 | ((int64u(0x##PART2))&0xFF)<<24 | ((int64u(0x##PART2)>>8)&0xFF)<<16 | ((int64u(0x##PART3))&0xFF)<<8 | ((int64u(0x##PART3)>>8)&0xFF); \
-        const int64u NAME##2=0x##PART4##PART5##ULL; \
 
     UUID(QLCM_QCELP1,                                           5E7F6D41, B115, 11D0, BA91, 00805FB4B97E)
     UUID(QLCM_QCELP2,                                           5E7F6D42, B115, 11D0, BA91, 00805FB4B97E)
@@ -508,6 +531,7 @@ void File_Riff::Data_Parse()
         ATOM(AIFC_COMT)
         ATOM(AIFC_FVER)
         ATOM(AIFC_SSND)
+        ATOM(AIFC_wave)
         ATOM_DEFAULT(AIFC_xxxx)
         ATOM_END_DEFAULT
     LIST(AIFF)
@@ -677,10 +701,15 @@ void File_Riff::Data_Parse()
         ATOM(WAVE_ID3_)
         ATOM(WAVE_id3_)
         LIST(WAVE_INFO)
-            ATOM_DEFAULT_ALONE(WAVE_INFO_xxxx)
+            ATOM_BEGIN
+            ATOM(WAVE_INFO_IID3)
+            ATOM_DEFAULT(WAVE_INFO_xxxx)
+            ATOM_END_DEFAULT
         ATOM(WAVE_iXML)
         ATOM(WAVE_MD5_)
         ATOM(WAVE_mext)
+        ATOM_PARTIAL(WAVE_sxml)
+        ATOM(WAVE_ubxt)
         ATOM_END
     LIST(wave)
         ATOM_BEGIN
@@ -745,6 +774,82 @@ void File_Riff::AIFC_SSND()
 }
 
 //---------------------------------------------------------------------------
+void File_Riff::AIFC_wave()
+{
+    Element_Name("Decompression parameters");
+
+    //Parsing
+    int8u enda=(int8u)-1;
+    while (Element_Offset+8<=Element_Size)
+    {
+        int32u Size, Type;
+        Element_Begin0();
+        Get_B4 (Size,                                           "Size");
+        Get_C4 (Type,                                           "Type");
+        if (!Type)
+        {
+            Element_Name("Terminator");
+            Element_End0();
+            break;
+        }
+        Element_Name(Ztring().From_CC4(Type));
+        if (Size<8 || Size-8>Element_Size-Element_Offset)
+        {
+            Trusted_IsNot("Size");
+            Element_End0();
+            break;
+        }
+        const int64u End=Element_Offset+Size-8;
+        switch (Type)
+        {
+            case 0x656E6461 : //enda
+                if (Size>=10)
+                {
+                    int16u Endianness;
+                    Get_B2 (Endianness,                         "Endianness");
+                    enda=(int8u)Endianness; //Only the low byte is tested by Apple software
+                }
+                break;
+            case 0x66726D61 : //frma
+                if (Size>=12)
+                    Skip_C4(                                    "Data format");
+                break;
+            default:;
+        }
+        if (Element_Offset<End)
+            Skip_XX(End-Element_Offset,                         "Unknown");
+        Element_End0();
+    }
+    if (Element_Offset<Element_Size)
+        Skip_XX(Element_Size-Element_Offset,                    "Unknown");
+
+    FILLING_BEGIN();
+        #if defined(MEDIAINFO_PCM_YES) || defined(MEDIAINFO_DTS_YES) || defined(MEDIAINFO_SMPTEST0337_YES)
+        //Compression types with a big-endian default which can be changed by the decompression parameters
+        const Ztring Codec=Retrieve(Stream_Audio, StreamPos_Last, Audio_CodecID);
+        if (enda==1 && (Codec==__T("in24") || Codec==__T("in32") || Codec==__T("fl32") || Codec==__T("FL32") || Codec==__T("fl64") || Codec==__T("FL64")))
+        {
+            stream& StreamItem=Stream[Stream_ID];
+            bool HasData=false;
+            for (size_t Pos=0; Pos<StreamItem.Parsers.size(); Pos++)
+                if (StreamItem.Parsers[Pos]->Buffer_TotalBytes)
+                    HasData=true;
+            if (!HasData)
+            {
+                //The PCM parsers are created again with the little-endian setting
+                for (size_t Pos=0; Pos<StreamItem.Parsers.size(); Pos++)
+                    delete StreamItem.Parsers[Pos];
+                StreamItem.Parsers.clear();
+                const int16u BitDepth=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_BitDepth);
+                Parser_Pcm(StreamItem, Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_Channel_s_).To_int16u(), BitDepth, BitDepth, Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_SamplingRate).To_int32u(), 'L');
+                Open_Buffer_Init_All();
+            }
+        }
+        #endif
+    FILLING_END();
+}
+
+//---------------------------------------------------------------------------
 void File_Riff::AIFC_xxxx()
 {
     AIFF_xxxx();
@@ -800,8 +905,6 @@ void File_Riff::AIFF_COMM()
     //Filling
     Fill(Stream_Audio, StreamPos_Last, Audio_Channel_s_, numChannels);
     Fill(Stream_Audio, StreamPos_Last, Audio_BitDepth, sampleSize);
-    if (sampleRate)
-        Fill(Stream_Audio, StreamPos_Last, Audio_Duration, numSampleFrames/sampleRate*1000, 0);
     Fill(Stream_Audio, StreamPos_Last, Audio_SamplingRate, sampleRate, 0);
 
     //Compute the current codec ID
@@ -810,18 +913,54 @@ void File_Riff::AIFF_COMM()
     stream_Count=1;
 
     //Specific cases
+    Ztring Codec=Retrieve(Stream_Audio, StreamPos_Last, Audio_CodecID);
+    const Ztring Format=MediaInfoLib::Config.CodecID_Get(Stream_Audio, InfoCodecID_Format_Mpeg4, Codec);
+
+    //Sample count, numSampleFrames is a count of packets for compressed formats
+    int16u SamplesPerFrame;
+    if (Codec.empty() || Format==__T("PCM") || Codec==__T("alaw") || Codec==__T("ulaw") || Codec==__T("ALAW") || Codec==__T("ULAW"))
+        SamplesPerFrame=1;
+    else if (Codec==__T("MAC3") || Codec==__T("MAC6"))
+        SamplesPerFrame=6;
+    else if (Codec==__T("ima4"))
+        SamplesPerFrame=64;
+    else if (Codec==__T("GSM ") || Codec==__T("GSM"))
+        SamplesPerFrame=160;
+    else
+        SamplesPerFrame=0;
+    if (SamplesPerFrame)
+        Fill(Stream_Audio, StreamPos_Last, Audio_SamplingCount, ((int64u)numSampleFrames)*SamplesPerFrame);
+    if (sampleRate)
+        Fill(Stream_Audio, StreamPos_Last, Audio_Duration, ((float64)numSampleFrames)*(SamplesPerFrame?SamplesPerFrame:1)/sampleRate*1000, 0);
+
+    #if defined(MEDIAINFO_PCM_YES) || defined(MEDIAINFO_DTS_YES) || defined(MEDIAINFO_SMPTEST0337_YES) || MEDIAINFO_DEMUX
+    const bool sampleRate_IsInRange=sampleRate>=0 && sampleRate<4294967296.0; //Else not convertible to a 32-bit integer
+    #endif
     #if defined(MEDIAINFO_PCM_YES) || defined(MEDIAINFO_DTS_YES) || defined(MEDIAINFO_SMPTEST0337_YES)
+    if (Codec.empty() || Format==__T("PCM")) //AIFF, or AIFF-C with a PCM compression type
+    {
         stream& StreamItem=Stream[Stream_ID];
-        Ztring Codec=Retrieve(Stream_Audio, StreamPos_Last, Audio_CodecID);
-        Parser_Pcm(StreamItem, numChannels, sampleSize, sampleSize, sampleRate, (Codec.empty() || Codec==__T("NONE"))?'B':'\0');
+        Parser_Pcm(StreamItem, numChannels, sampleSize, sampleSize, sampleRate_IsInRange?(int32u)sampleRate:0, (Codec.empty() || Codec==__T("NONE"))?'B':'\0');
+    }
+    #endif
+    #if defined(MEDIAINFO_ADPCM_YES)
+    if (Format==__T("ADPCM"))
+    {
+        File_Adpcm MI;
+        MI.Codec=Codec;
+        Open_Buffer_Init(&MI);
+        Open_Buffer_Continue(&MI, 0);
+        Finish(&MI);
+        Merge(MI, StreamKind_Last, 0, StreamPos_Last);
+    }
     #endif
 
     #if MEDIAINFO_DEMUX
-        unsigned int ComputedBlockAlign=numChannels*sampleSize/8;
+        unsigned int ComputedBlockAlign=numChannels*((sampleSize+7)/8); //Each sample in whole bytes
         if (ComputedBlockAlign<0x10000)
         {
             BlockAlign=(int16u)ComputedBlockAlign;
-            AvgBytesPerSec=(int32u)float64_int64s(ComputedBlockAlign*sampleRate);
+            AvgBytesPerSec=sampleRate_IsInRange?(int32u)float64_int64s(ComputedBlockAlign*sampleRate):0;
         }
     #endif //MEDIAINFO_DEMUX
 
@@ -1538,7 +1677,6 @@ void File_Riff::AVI__hdlr_strl_strf_auds_Vorbis()
         {
             Open_Buffer_Continue(&MI, Elements_Size[Pos]);
             Open_Buffer_Continue(&MI, 0);
-            Element_Offset+=Elements_Size[Pos];
         }
         //Finalizing
         Finish(&MI);
@@ -1597,7 +1735,7 @@ void File_Riff::AVI__hdlr_strl_strf_auds_ExtensibleWave(int16u BitsPerSample)
             #if defined(MEDIAINFO_PCM_YES) || defined(MEDIAINFO_DTS_YES) || defined(MEDIAINFO_SMPTEST0337_YES)
             else if (MediaInfoLib::Config.CodecID_Get(Stream_Audio, InfoCodecID_Format_Riff, Ztring().From_Number(LegacyCodecID, 16))==__T("PCM"))
             {
-                int16u Channels=Retrieve(Stream_Audio, StreamPos_Last, "Channel(s)").To_int16u();
+                int16u Channels=Retrieve_Value(Stream_Audio, StreamPos_Last, "Channel(s)");
                 Parser_Pcm(StreamItem, Channels, BitsPerSample, ValidBitsPerSample, SamplesPerSec);
             }
             #endif
@@ -1617,20 +1755,26 @@ void File_Riff::AVI__hdlr_strl_strf_auds_ExtensibleWave(int16u BitsPerSample)
 void File_Riff::AVI__hdlr_strl_strf_iavs()
 {
     //Standard video header before Iavs?
-    if (Element_Size==72)
+    const bool HasVideoHeader=Element_Size==72;
+    if (HasVideoHeader)
     {
         Element_Begin0();
+            const int64u Element_Size_Save=Element_Size;
+            Element_Size=40; //The DV information is after the video header
             AVI__hdlr_strl_strf_vids();
+            Element_Size=Element_Size_Save;
         Element_End0();
     }
+    const bool HasVideoStream=HasVideoHeader && StreamKind_Last==Stream_Video; //From the video header
 
     Element_Info1("Interleaved Audio/Video");
 
     #ifdef MEDIAINFO_DVDIF_YES
-        if (Element_Size<8*4)
+        if (Element_Size-Element_Offset<8*4)
             return;
 
         //Parsing
+        delete (File_DvDif*)DV_FromHeader; //The one of a previous stream
         DV_FromHeader=new File_DvDif();
         Open_Buffer_Init(DV_FromHeader);
 
@@ -1660,8 +1804,12 @@ void File_Riff::AVI__hdlr_strl_strf_iavs()
 
         Finish(DV_FromHeader);
 
-        Stream_Prepare(Stream_Video);
+        if (!HasVideoStream)
+            Stream_Prepare(Stream_Video);
         stream& StreamItem = Stream[Stream_ID];
+        for (size_t Pos=0; Pos<StreamItem.Parsers.size(); Pos++)
+            delete StreamItem.Parsers[Pos]; //From the video header, the audio is ignored by its parser
+        StreamItem.Parsers.clear();
         StreamItem.Parsers.push_back(new File_DvDif);
         Open_Buffer_Init(StreamItem.Parsers[0]);
 
@@ -1678,8 +1826,9 @@ void File_Riff::AVI__hdlr_strl_strf_iavs()
 
         //Filling
         Ztring Codec; Codec.From_CC4(Stream[Stream_ID].fccHandler);
-        Stream_Prepare(Stream_Video);
-        float32 FrameRate=Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate).To_float32();
+        if (!HasVideoStream)
+            Stream_Prepare(Stream_Video);
+        float32 FrameRate=Retrieve_Value(Stream_Video, StreamPos_Last, Video_FrameRate);
         Fill(Stream_Video, StreamPos_Last, Video_Codec, Codec); //May be replaced by codec parser
         Fill(Stream_Video, StreamPos_Last, Video_Codec_CC, Codec);
              if (Codec==__T("dvsd")
@@ -1807,14 +1956,14 @@ void File_Riff::AVI__hdlr_strl_strf_vids()
     {
         if (Resolution==32)
         {
-            Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Format), "RGBA", Unlimited, true, true);
+            if (Retrieve(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Format))==__T("RGB")) //Not RLE or PNG
+                Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Format), "RGBA", Unlimited, true, true);
             if (StreamKind_Last==Stream_Video)
                 Fill(Stream_Video, StreamPos_Last, Video_ColorSpace, "RGBA", Unlimited, true, true);
             Fill(StreamKind_Last, StreamPos_Last, "BitDepth", Resolution/4); //With Alpha
         }
         else
         {
-            Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Format), "RGB", Unlimited, true, true);
             if (StreamKind_Last==Stream_Video)
                 Fill(Stream_Video, StreamPos_Last, Video_ColorSpace, "RGB", Unlimited, true, true);
             Fill(StreamKind_Last, StreamPos_Last, "BitDepth", Resolution<=16?8:(Resolution/3)); //indexed or normal
@@ -1883,6 +2032,20 @@ void File_Riff::AVI__hdlr_strl_strf_vids()
     {
         File_Avc* Parser=new File_Avc;
         Parser->FrameIsAlwaysComplete=true;
+        Parser->SizedBlocks_Probe=true; //Used if there are no headers in the format chunk
+        Stream[Stream_ID].Parsers.push_back(Parser);
+    }
+    #endif
+    #if defined(MEDIAINFO_HEVC_YES)
+    else if (MediaInfoLib::Config.CodecID_Get(Stream_Video, InfoCodecID_Format_Riff, Ztring().From_CC4(Compression))==__T("HEVC"))
+    {
+        //The headers in the format chunk are a configuration record or parameter sets with start codes, the frames are probed if they are not usable
+        File_Hevc* Parser=new File_Hevc;
+        Parser->FrameIsAlwaysComplete=true;
+        Parser->MustSynchronize=false;
+        Parser->MustParse_VPS_SPS_PPS=true;
+        Parser->SizedBlocks=true;
+        Parser->SizedBlocks_Probe=true;
         Stream[Stream_ID].Parsers.push_back(Parser);
     }
     #endif
@@ -1951,6 +2114,8 @@ void File_Riff::AVI__hdlr_strl_strf_vids()
         AVI__hdlr_strl_strf_vids_Avc();
     else if (MediaInfoLib::Config.CodecID_Get(Stream_Video, InfoCodecID_Format_Riff, Ztring().From_CC4(Compression))==__T("FFV1"))
         AVI__hdlr_strl_strf_vids_Ffv1();
+    else if (MediaInfoLib::Config.CodecID_Get(Stream_Video, InfoCodecID_Format_Riff, Ztring().From_CC4(Compression))==__T("HEVC"))
+        AVI__hdlr_strl_strf_vids_Hevc();
     else if (MediaInfoLib::Config.CodecID_Get(Stream_Video, InfoCodecID_Format_Riff, Ztring().From_CC4(Compression))==__T("HuffYUV"))
         AVI__hdlr_strl_strf_vids_HuffYUV(Resolution, Height);
     else Skip_XX(Element_Size-Element_Offset,                   "Unknown");
@@ -1970,6 +2135,7 @@ void File_Riff::AVI__hdlr_strl_strf_vids_Avc()
         File_Avc* Parser=(File_Avc*)StreamItem.Parsers[0];
         Parser->MustParse_SPS_PPS=false;
         Parser->SizedBlocks=false;
+        Parser->SizedBlocks_Probe=false; //Probing the frames, not these headers
         Parser->MustSynchronize=true;
         int64u Element_Offset_Save=Element_Offset;
         Open_Buffer_Continue(Parser);
@@ -1982,6 +2148,7 @@ void File_Riff::AVI__hdlr_strl_strf_vids_Avc()
             Parser->FrameIsAlwaysComplete=true;
             Parser->MustParse_SPS_PPS=true;
             Parser->SizedBlocks=true;
+            Parser->SizedBlocks_Probe=true; //Used if the configuration record is not usable
             Parser->MustSynchronize=false;
             Open_Buffer_Continue(Parser);
             Element_Show();
@@ -2001,6 +2168,19 @@ void File_Riff::AVI__hdlr_strl_strf_vids_Ffv1()
         Open_Buffer_OutOfBand(Stream[Stream_ID].Parsers[0]);
     #else //MEDIAINFO_FFV1_YES
         Skip_XX(Element_Size-Element_Offset,                    "(FFV1 headers)");
+    #endif
+    Element_End0();
+}
+
+//---------------------------------------------------------------------------
+void File_Riff::AVI__hdlr_strl_strf_vids_Hevc()
+{
+    //Parsing
+    Element_Begin1("HEVC options");
+    #if defined(MEDIAINFO_HEVC_YES)
+        Open_Buffer_Continue(Stream[Stream_ID].Parsers[0]);
+    #else //MEDIAINFO_HEVC_YES
+        Skip_XX(Element_Size-Element_Offset,                    "(HEVC headers)");
     #endif
     Element_End0();
 }
@@ -2062,7 +2242,7 @@ void File_Riff::AVI__hdlr_strl_strh()
     {
         //FrameRate (without known value detection)
         FrameRate=((float32)Rate)/Scale;
-        if (FrameRate>1)
+        if (FrameRate>1 && FrameRate<4294967296.0f) //Integer part in the int32u range
         {
             float32 Rest=FrameRate-(int32u)FrameRate;
             if (Rest<0.01)
@@ -2294,7 +2474,7 @@ void File_Riff::AVI__INFO_IID3()
         Open_Buffer_Init(&MI);
         Open_Buffer_Continue(&MI);
         Finish(&MI);
-        Merge(MI, Stream_General, 0, 0);
+        Merge_Tags(MI, Tags_Id3v1);
     #endif
 }
 
@@ -2388,6 +2568,17 @@ void File_Riff::AVI__INFO_xxxx()
     Element_Name(MediaInfoLib::Config.Info_Get(StreamKind, Parameter, Info_Name));
     Element_Info1(Value);
 
+    //Value already there, e.g. the same INFO list several times in the file
+    if (Parameter!=(size_t)-1 && !Value.empty())
+    {
+        ZtringList Values;
+        Values.Separator_Set(0, __T(" / "));
+        Values.Write(Retrieve(StreamKind, StreamPos, Parameter));
+        for (const Ztring& Item : Values)
+            if (Item==Value)
+                return;
+    }
+
     switch (Element_Code)
     {
         case Elements::AVI__INFO_ISMP : INFO_ISMP=Value;
@@ -2429,10 +2620,10 @@ void File_Riff::AVI__JUNK()
         Fill(Stream_General, 0, General_Format, "DivX", Unlimited, true, true);
     }
     //MPlayer
-    else if (CC8(Buffer+Buffer_Offset)==CC8("[= MPlay") && Retrieve(Stream_General, 0, General_Encoded_Library).empty())
+    else if (CC8(Buffer+Buffer_Offset)==CC8("[= MPlay") && Retrieve_IsEmpty(Stream_General, 0, General_Encoded_Library))
         Fill(Stream_General, 0, General_Encoded_Library, "MPlayer");
     //Scenalyzer
-    else if (CC8(Buffer+Buffer_Offset)==CC8("scenalyz") && Retrieve(Stream_General, 0, General_Encoded_Library).empty())
+    else if (CC8(Buffer+Buffer_Offset)==CC8("scenalyz") && Retrieve_IsEmpty(Stream_General, 0, General_Encoded_Library))
         Fill(Stream_General, 0, General_Encoded_Library, "Scenalyzer");
     //FFMpeg broken files detection
     else if (CC8(Buffer+Buffer_Offset)==CC8("odmldmlh"))
@@ -2450,7 +2641,7 @@ void File_Riff::AVI__JUNK()
         }
     }
     //Other libraries?
-    else if (CC1(Buffer+Buffer_Offset)>=CC1("A") && CC1(Buffer+Buffer_Offset)<=CC1("z") && Retrieve(Stream_General, 0, General_Encoded_Library).empty())
+    else if (CC1(Buffer+Buffer_Offset)>=CC1("A") && CC1(Buffer+Buffer_Offset)<=CC1("z") && Retrieve_IsEmpty(Stream_General, 0, General_Encoded_Library))
         Fill(Stream_General, 0, General_Encoded_Library, (const char*)(Buffer+Buffer_Offset), (size_t)Element_Size);
 
     Skip_XX(Element_Size,                                       "Data");
@@ -2510,7 +2701,7 @@ void File_Riff::AVI__movi()
         movi_Size+=Element_TotalSize_Get();
 
     //We must parse moov?
-    if (NeedOldIndex || (stream_Count==0 && Index_Pos.empty()))
+    if ((NeedOldIndex && Config->File_IsSeekable_Get()) || (stream_Count==0 && Index_Pos.empty())) //Not seekable: no jump back after the index, the chunks are parsed now
     {
         //Jumping
         #if MEDIAINFO_TRACE
@@ -2571,7 +2762,16 @@ void File_Riff::AVI__movi_xxxx()
         return;
     }
 
+    const size_t Stream_Size_Before=Stream.size();
     stream& StreamItem = Stream[Stream_ID];
+    if (Stream.size()!=Stream_Size_Before && !Config->File_IsSeekable_Get())
+        StreamItem.SearchingPayload=false; //Not declared in the headers and not met in an index, not counted in stream_Count
+    if (!Element_Size && !Config->File_IsSeekable_Get())
+    {
+        Element_DoNotShow(); //Empty chunk, not counted as with the parsing from the old index, which ignores entries of size 0
+        AVI__movi_StreamJump();
+        return;
+    }
     #if MEDIAINFO_DEMUX
         if (StreamItem.Rate) //AVI
         {
@@ -2735,7 +2935,8 @@ void File_Riff::AVI__movi_xxxx___wb()
     if (StreamItem.PacketPos>=4 //For having the chunk alignement
      && (StreamItem.Parsers.empty()
       || StreamItem.Parsers[0]->Status[IsFinished]
-      || (StreamItem.PacketPos>=300 && Config->ParseSpeed<1.00)))
+      || (StreamItem.PacketPos>=300 && Config->ParseSpeed<1.00)
+      || AVI__movi_xxxx___wb_PcmIsComplete(StreamItem)))
     {
         StreamItem.SearchingPayload=false;
         stream_Count--;
@@ -2743,41 +2944,82 @@ void File_Riff::AVI__movi_xxxx___wb()
 }
 
 //---------------------------------------------------------------------------
+// PCM never finishes, so its chunks are parsed up to the 300th, for the alignment of the chunks only once nothing more can be
+// found in their content: the alignment of the next chunks up to the 300th comes from their size in the index, without
+// reading them (e.g. 300 seeks for chunks of 1 s of audio between big video chunks)
+bool File_Riff::AVI__movi_xxxx___wb_PcmIsComplete(stream& StreamItem)
+{
+    #if defined(MEDIAINFO_PCM_YES)
+        if (Config->ParseSpeed>=1.00 || StreamItem.PacketPos>=300 || StreamItem.Parsers.size()!=1 || StreamItem.Parsers[0]->ParserName!="PCM")
+            return false;
+        #if MEDIAINFO_DEMUX
+            if (Config_Demux || Config->Demux_Unpacketize_Get())
+                return false; //All the chunks are demuxed
+        #endif //MEDIAINFO_DEMUX
+        File_Pcm* Parser=(File_Pcm*)StreamItem.Parsers[0];
+        if (!Parser->IsComplete())
+            return false;
+
+        //Next chunks of this stream which would be parsed, from the index, the current chunk being the item of the index in use,
+        //all of them in this movi list (else the jump to the next list may skip some of them) and not in rec lists
+        if (rec__Present || Stream_Structure_Temp==Stream_Structure.end() || Stream_Structure_Temp->first+8!=File_Offset+Buffer_Offset)
+            return false;
+        const int64u List_End=File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2);
+        bool ChunksAreComplete=StreamItem.ChunksAreComplete;
+        size_t BlockAlign=Parser->BitDepth*Parser->Channels/8; //Size of a sample, the parser keeps the bytes of an incomplete sample for the next chunk
+        int64u Incomplete=Parser->Buffer_Size;
+        size_t PacketPos=StreamItem.PacketPos;
+        std::map<int64u, stream_structure>::iterator Item=Stream_Structure_Temp;
+        for (++Item; PacketPos<300; ++Item)
+        {
+            if (Item==Stream_Structure.end())
+                break; //Last chunk of the index
+            if (Item->first>=List_End)
+                return false; //In another list, the chunks are parsed
+            if (Item->second.Name!=Stream_ID || !Item->second.Size)
+                continue; //Chunk of another stream, or of size 0 in the index which is not parsed
+            if (Item->first+8+Item->second.Size>File_Size)
+                return false; //Truncated, the chunks are parsed
+            PacketPos++;
+            if (BlockAlign)
+            {
+                Incomplete=(Incomplete+Item->second.Size)%BlockAlign;
+                if (Incomplete)
+                    ChunksAreComplete=false;
+            }
+        }
+        StreamItem.ChunksAreComplete=ChunksAreComplete;
+        return true;
+    #else //defined(MEDIAINFO_PCM_YES)
+        return false;
+    #endif //defined(MEDIAINFO_PCM_YES)
+}
+
+//---------------------------------------------------------------------------
 void File_Riff::AVI__movi_StreamJump()
 {
     //Jump to next useful data
-    if (!Index_Pos.empty())
+    if (!Index_Pos.empty() && (stream_Count==0 || Config->File_IsSeekable_Get())) //Not seekable: the chunks are parsed up to the end of the streams parsing, then only the index chunks
     {
         if (Index_Pos.begin()->first<=File_Offset+Buffer_Offset && Element_Code!=Elements::AVI__movi)
             Index_Pos.erase(Index_Pos.begin());
+        while (!Config->File_IsSeekable_Get() && !Index_Pos.empty() && Index_Pos.begin()->first<File_Offset+Buffer_Offset)
+            Index_Pos.erase(Index_Pos.begin()); //Index chunks parsed with the other chunks
         int64u ToJump=File_Size;
         if (!Index_Pos.empty())
             ToJump=Index_Pos.begin()->first;
         if (ToJump>File_Size)
             ToJump=File_Size;
         if (ToJump>=File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2)) //We want always Element movi
-        {
-            #if MEDIAINFO_HASH
-                if (Config->File_Hash_Get().to_ulong() && SecondPass)
-                    Hash_ParseUpTo=File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2);
-                else
-            #endif //MEDIAINFO_HASH
-                    GoTo(File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2), "AVI"); //Not in this chunk
-        }
+            GoTo(File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2), "AVI"); //Not in this chunk
         else if (ToJump!=File_Offset+Buffer_Offset+(Element_Code==Elements::AVI__movi?0:Element_Size))
-        {
-            #if MEDIAINFO_HASH
-                if (Config->File_Hash_Get().to_ulong() && SecondPass)
-                    Hash_ParseUpTo=File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2);
-                else
-            #endif //MEDIAINFO_HASH
-                    GoTo(ToJump, "AVI"); //Not just after
-        }
+            GoTo(ToJump, "AVI"); //Not just after
     }
     else if (stream_Count==0)
     {
         //Jumping
         Element_Show();
+        const int64u List_End=File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2); //End of the movi list, from a chunk in it
         if (rec__Present)
             Element_End0();
         Info("movi, Jumping to end of chunk");
@@ -2796,7 +3038,7 @@ void File_Riff::AVI__movi_StreamJump()
             Finish("AVI"); //The rest is already parsed
         }
         else
-            GoTo(File_Offset+Buffer_Offset+Element_TotalSize_Get(), "AVI");
+            GoTo(List_End, "AVI"); //Not only the end of this chunk, the next chunks would be parsed one by one up to the end of the list
     }
     else if (Stream_Structure_Temp!=Stream_Structure.end())
     {
@@ -2807,23 +3049,9 @@ void File_Riff::AVI__movi_StreamJump()
         {
             int64u ToJump=Stream_Structure_Temp->first;
             if (ToJump>=File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2))
-            {
-                #if MEDIAINFO_HASH
-                    if (Config->File_Hash_Get().to_ulong() && SecondPass)
-                        Hash_ParseUpTo=File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2);
-                    else
-                #endif //MEDIAINFO_HASH
-                        GoTo(File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2), "AVI"); //Not in this chunk
-            }
+                GoTo(File_Offset+Buffer_Offset+Element_TotalSize_Get(Element_Level-2), "AVI"); //Not in this chunk
             else if (ToJump!=File_Offset+Buffer_Offset+Element_Size)
-            {
-                #if MEDIAINFO_HASH
-                    if (Config->File_Hash_Get().to_ulong() && SecondPass)
-                        Hash_ParseUpTo=ToJump;
-                    else
-                #endif //MEDIAINFO_HASH
-                        GoTo(ToJump, "AVI"); //Not just after
-            }
+                GoTo(ToJump, "AVI"); //Not just after
         }
         else
             Finish("AVI");
@@ -3310,15 +3538,17 @@ void File_Riff::rcrd()
     Element_Name("Ancillary media packets");
 
     //Filling
-    if (Retrieve(Stream_General, 0, General_Format).empty())
+    if (Retrieve_IsEmpty(Stream_General, 0, General_Format))
         Fill(Stream_General, 0, General_Format, "Ancillary media packets"); //GXF, RDD14-2007
 
     //Clearing old data
+    #if defined(MEDIAINFO_ANCILLARY_YES)
     if (Ancillary)
     {
         (*Ancillary)->FrameInfo.DTS=FrameInfo.DTS;
         Open_Buffer_Continue(*Ancillary, Buffer, 0);
     }
+    #endif //defined(MEDIAINFO_ANCILLARY_YES)
 }
 
 //---------------------------------------------------------------------------
@@ -3370,12 +3600,14 @@ void File_Riff::rcrd_fld__anc__pyld()
 {
     Element_Name("Ancillary data sample payload");
 
+    #if defined(MEDIAINFO_ANCILLARY_YES)
     if (Ancillary)
     {
         (*Ancillary)->FrameInfo.DTS=FrameInfo.DTS;
         (*Ancillary)->LineNumber=rcrd_fld__anc__pos__LineNumber;
         Open_Buffer_Continue(*Ancillary);
     }
+    #endif //defined(MEDIAINFO_ANCILLARY_YES)
 }
 
 //---------------------------------------------------------------------------
@@ -3434,8 +3666,8 @@ void File_Riff::RMP3_data()
 {
     Element_Name("Raw datas");
 
-    Fill(Stream_Audio, StreamPos_Last, Audio_StreamSize, Buffer_DataToParse_End?((Buffer_DataToParse_End>File_Size?File_Size:Buffer_DataToParse_End)-Buffer_DataToParse_Begin):(Element_TotalSize_Get()-Alignement_ExtraByte));
     Stream_Prepare(Stream_Audio);
+    Fill(Stream_Audio, StreamPos_Last, Audio_StreamSize, Buffer_DataToParse_End?((Buffer_DataToParse_End>File_Size?File_Size:Buffer_DataToParse_End)-Buffer_DataToParse_Begin):(Element_TotalSize_Get()-Alignement_ExtraByte));
 
     //Creating parser
     #if defined(MEDIAINFO_MPEGA_YES)
@@ -3447,6 +3679,9 @@ void File_Riff::RMP3_data()
         StreamItem.StreamKind=Stream_Audio;
         StreamItem.StreamPos=0;
         StreamItem.Parsers.push_back(Parser);
+
+        if (!Buffer_DataToParse_End)
+            RMP3_data_Continue(); //All the data is already there
     #else //MEDIAINFO_MPEG4_YES
         Fill(Stream_Audio, StreamPos_Last, Audio_Format, "MPEG Audio");
         Skip_XX(Buffer_DataToParse_End?((Buffer_DataToParse_End>File_Size?File_Size:Buffer_DataToParse_End)-Buffer_DataToParse_Begin):(Element_TotalSize_Get()-Alignement_ExtraByte), "Data");
@@ -3570,11 +3805,7 @@ void File_Riff::SMV0_xxxx()
     Skip_XX(Element_Size-Element_Offset,                        "Padding");
 
     //Filling
-    #if MEDIAINFO_HASH
-        if (Config->File_Hash_Get().to_ulong())
-            Element_Offset=Element_Size+(SMV_FrameCount-1)*SMV_BlockSize;
-    #endif //MEDIAINFO_HASH
-            Data_GoTo(File_Offset+Buffer_Offset+(size_t)Element_Size+(SMV_FrameCount-1)*SMV_BlockSize, "SMV");
+    Data_GoTo(File_Offset+Buffer_Offset+(size_t)Element_Size+(SMV_FrameCount-1)*SMV_BlockSize, "SMV");
     SMV_BlockSize=0;
 }
 
@@ -3597,8 +3828,16 @@ void File_Riff::WAVE__pmx()
     Element_Name("XMP");
 
     //Parsing
-    Ztring XML_Data;
-    Get_UTF8(Element_Size, XML_Data,                            "XML data");
+    #if defined(MEDIAINFO_XMP_YES)
+        File_Xmp MI;
+        MI.NoTrace=true; //The content is in the trace as text
+        Open_Buffer_Init(&MI);
+        Open_Buffer_Continue(&MI, Buffer+Buffer_Offset, (size_t)Element_Size);
+        Open_Buffer_Finalize(&MI);
+        Element_Show(); //Else the element is removed from the trace, the sub-parser having no trace
+        Merge_Tags(MI, Tags_Xmp);
+    #endif //defined(MEDIAINFO_XMP_YES)
+    Skip_UTF8(Element_Size,                                     "XML data");
 }
 
 //---------------------------------------------------------------------------
@@ -3610,13 +3849,6 @@ static const char* profile_names[]=
     "levelID",
 };
 static const int profile_names_size=(int)sizeof(profile_names)/sizeof(const char*);
-static const char* profile_names_InternalID[profile_names_size]=
-{
-    "Format",
-    "Version",
-    "Profile",
-    "Level",
-};
 struct profile_info
 {
     string Strings[4];
@@ -3659,8 +3891,55 @@ struct profile_info
     }
 };
 
+//---------------------------------------------------------------------------
+#if defined(MEDIAINFO_ADM_YES)
+static int8u* Riff_Gunzip(const int8u* Data, size_t Data_Size, size_t& UncompressedData_Size)
+{
+    //Uncompress init
+    z_stream strm;
+    strm.next_in=(Bytef*)Data;
+    strm.avail_in=(uInt)Data_Size;
+    strm.next_out=NULL;
+    strm.avail_out=0;
+    strm.total_out=0;
+    strm.zalloc=Z_NULL;
+    strm.zfree=Z_NULL;
+    inflateInit2(&strm, 15+16); // 15 + 16 are magic values for gzip
+
+    //Prepare out
+    strm.avail_out=0x10000; //Blocks of 64 KiB, arbitrary chosen, as a begin
+    strm.next_out=(Bytef*)new Bytef[strm.avail_out];
+
+    //Parse compressed data, with handling of the case the output buffer is not big enough
+    for (;;)
+    {
+        //inflate
+        int inflate_Result=inflate(&strm, Z_NO_FLUSH);
+        if (inflate_Result<0)
+            break;
+
+        //Check if we need to stop
+        if (strm.avail_out || inflate_Result || strm.total_out>=0x4000000) //Arbitrary limit of 64 MiB
+            break;
+
+        //Need to increase buffer
+        size_t UncompressedData_NewMaxSize=strm.total_out*4;
+        int8u* UncompressedData_New=new int8u[UncompressedData_NewMaxSize];
+        memcpy(UncompressedData_New, strm.next_out-strm.total_out, strm.total_out);
+        delete[] (strm.next_out-strm.total_out); strm.next_out=UncompressedData_New;
+        strm.next_out=strm.next_out+strm.total_out;
+        strm.avail_out=UncompressedData_NewMaxSize-strm.total_out;
+    }
+    int8u* UncompressedData=strm.next_out-strm.total_out;
+    UncompressedData_Size=strm.total_out;
+    inflateEnd(&strm);
+    return UncompressedData;
+}
+#endif //defined(MEDIAINFO_ADM_YES)
+
 void File_Riff::WAVE_axml()
 {
+    #if defined(MEDIAINFO_ADM_YES)
     //Preparing
     delete Adm;
     Adm=new File_Adm;
@@ -3670,7 +3949,8 @@ void File_Riff::WAVE_axml()
         Adm->chna_Move(Adm_chna);
         delete Adm_chna; Adm_chna=NULL;
     }
-    Adm->Container_Duration = Retrieve_Const(Stream_Audio, 0, Audio_Duration).To_float32()/1000;
+    Adm->Container_Duration = Retrieve_Value(Stream_Audio, 0, Audio_Duration).To_float32()/1000;
+    Adm->Container_TrackCount = Retrieve_Value(Stream_Audio, 0, Audio_Channel_s_).To_int32u();
     Adm->MuxingMode=(Element_Code==Elements::WAVE_bxml)?'b':'a';
     Adm->MuxingMode+="xml";
     Kind=Kind_Axml;
@@ -3689,59 +3969,32 @@ void File_Riff::WAVE_axml()
             return; //Must wait for more data
         }
 
-        Element_Name("Compressed AXML");
+        Element_Name("BXML");
 
         //Header
-        int16u Version; // Maybe...
-        Get_L2 (Version,                                        "Version");
-        if (Version!=1)
+        int16u fmtType;
+        Get_L2 (fmtType,                                        "fmtType"); Param_Info1C(fmtType==0, "Uncompressed"); Param_Info1C(fmtType==1, "gzip");
+        if (fmtType==0)
+        {
+            //Parsing
+            Open_Buffer_Continue(Adm, Buffer+Buffer_Offset+(size_t)Element_Offset, (size_t)(Element_Size-Element_Offset));
+            Element_Show(); //No trace from the ADM parser, the chunk must stay visible
+            Skip_UTF8(Element_Size-Element_Offset,              "XML data");
+            return;
+        }
+        if (fmtType!=1)
         {
             Skip_XX(Element_Size-Element_Offset,                "Data (Unsuported)");
             return;
         }
 
-        //Uncompress init
-        z_stream strm;
-        strm.next_in=(Bytef*)Buffer+Buffer_Offset+2;
-        strm.avail_in=(uInt)Element_Size-2;
-        strm.next_out=NULL;
-        strm.avail_out=0;
-        strm.total_out=0;
-        strm.zalloc=Z_NULL;
-        strm.zfree=Z_NULL;
-        inflateInit2(&strm, 15+16); // 15 + 16 are magic values for gzip
-
-        //Prepare out
-        strm.avail_out=0x10000; //Blocks of 64 KiB, arbitrary chosen, as a begin
-        strm.next_out=(Bytef*)new Bytef[strm.avail_out];
-
-        //Parse compressed data, with handling of the case the output buffer is not big enough
-        for (;;)
-        {
-            //inflate
-            int inflate_Result=inflate(&strm, Z_NO_FLUSH);
-            if (inflate_Result<0)
-                break;
-
-            //Check if we need to stop
-            if (strm.avail_out || inflate_Result || strm.total_out>=0x4000000) //Arbitrary limit of 64 MiB
-                break;
-
-            //Need to increase buffer
-            size_t UncompressedData_NewMaxSize=strm.total_out*4;
-            int8u* UncompressedData_New=new int8u[UncompressedData_NewMaxSize];
-            memcpy(UncompressedData_New, strm.next_out-strm.total_out, strm.total_out);
-            delete[] (strm.next_out-strm.total_out); strm.next_out=UncompressedData_New;
-            strm.next_out=strm.next_out+strm.total_out;
-            strm.avail_out=UncompressedData_NewMaxSize-strm.total_out;
-        }
-        int8u* UncompressedData=strm.next_out-strm.total_out;
-        size_t UncompressedData_Size=strm.total_out;
-        inflateEnd(&strm);
         //Parsing
+        size_t UncompressedData_Size;
+        int8u* UncompressedData=Riff_Gunzip(Buffer+Buffer_Offset+(size_t)Element_Offset, (size_t)(Element_Size-Element_Offset), UncompressedData_Size);
         Open_Buffer_Continue(Adm, UncompressedData, UncompressedData_Size);
         delete[] UncompressedData;
-        Skip_UTF8(Element_Size, "XML data");
+        Skip_XX(Element_Size-Element_Offset,                    "XML data (compressed)");
+        Element_Show(); //No trace from the ADM parser, the chunk must stay visible
     }
     else
     {
@@ -3751,12 +4004,17 @@ void File_Riff::WAVE_axml()
         Adm->TotalSize=Buffer_DataToParse_End?((Buffer_DataToParse_End>File_Size?File_Size:Buffer_DataToParse_End)-Buffer_DataToParse_Begin):(Element_TotalSize_Get()-Alignement_ExtraByte);
         WAVE_axml_Continue();
     }
+    #else //defined(MEDIAINFO_ADM_YES)
+    Skip_XX(Element_Size,                                       "Data");
+    #endif //defined(MEDIAINFO_ADM_YES)
 }
 
 void File_Riff::WAVE_axml_Continue()
 {
+    #if defined(MEDIAINFO_ADM_YES)
     //Parsing
     Open_Buffer_Continue(Adm, Buffer+Buffer_Offset, (size_t)Element_Size);
+    Element_Show(); //No trace from the ADM parser, the chunk must stay visible
     if (Adm->NeedToJumpToEnd)
     {
         auto Size=Element_TotalSize_Get();
@@ -3768,7 +4026,8 @@ void File_Riff::WAVE_axml_Continue()
         else
             Adm->NeedToJumpToEnd=false;
     }
-    Element_Offset=Element_Size;
+    #endif //defined(MEDIAINFO_ADM_YES)
+    Skip_XX(Element_Size-Element_Offset,                        "XML data");
 }
 
 //---------------------------------------------------------------------------
@@ -3783,8 +4042,14 @@ void File_Riff::WAVE_adtl_labl()
     Element_Name("Label");
 
     //Parsing
-    Skip_L4(                                                    "Cue Point ID");
-    Skip_UTF8(Element_Size-Element_Offset,                      "Text");
+    Ztring Text;
+    int32u ID;
+    Get_L4 (ID,                                                 "Cue Point ID");
+    Get_Text(Element_Size-Element_Offset, Text,                 "Text");
+
+    FILLING_BEGIN();
+        Cue_Points[ID].Label=Text;
+    FILLING_END();
 }
 
 //---------------------------------------------------------------------------
@@ -3793,14 +4058,20 @@ void File_Riff::WAVE_adtl_ltxt()
     Element_Name("Labeled Text");
 
     //Parsing
-    Skip_L4(                                                    "Cue Point ID");
+    Ztring Text;
+    int32u ID;
+    Get_L4 (ID,                                                 "Cue Point ID");
     Skip_L4(                                                    "Sample Length");
     Skip_C4(                                                    "Purpose ID");
     Skip_L2(                                                    "Country");
     Skip_L2(                                                    "Language");
     Skip_L2(                                                    "Dialect");
     Skip_L2(                                                    "Code Page");
-    Skip_UTF8(Element_Size-Element_Offset,                      "Text");
+    Get_Text(Element_Size-Element_Offset, Text,                 "Text");
+
+    FILLING_BEGIN();
+        Cue_Points[ID].Text=Text;
+    FILLING_END();
 }
 
 //---------------------------------------------------------------------------
@@ -3809,8 +4080,54 @@ void File_Riff::WAVE_adtl_note()
     Element_Name("Note");
 
     //Parsing
-    Skip_L4(                                                    "Cue Point ID");
-    Skip_UTF8(Element_Size-Element_Offset,                      "Text");
+    Ztring Text;
+    int32u ID;
+    Get_L4 (ID,                                                 "Cue Point ID");
+    Get_Text(Element_Size-Element_Offset, Text,                 "Text");
+
+    FILLING_BEGIN();
+        Cue_Points[ID].Note=Text;
+    FILLING_END();
+}
+
+//---------------------------------------------------------------------------
+void File_Riff::Get_Text(int64u Bytes, Ztring& Value, const char* Name)
+{
+    //UTF-8 if valid, else the legacy code page
+    if (Element_Offset+Bytes>Element_Size)
+        Bytes=Element_Size-Element_Offset;
+    const int8u* Data=Buffer+Buffer_Offset+(size_t)Element_Offset;
+    bool IsUtf8=true;
+    for (size_t i=0; i<Bytes && Data[i] && IsUtf8; i++)
+    {
+        size_t Extra;
+        if (Data[i]<0x80)
+            continue;
+        else if ((Data[i]&0xE0)==0xC0)
+            Extra=1;
+        else if ((Data[i]&0xF0)==0xE0)
+            Extra=2;
+        else if ((Data[i]&0xF8)==0xF0)
+            Extra=3;
+        else
+        {
+            IsUtf8=false;
+            break;
+        }
+        for (; Extra; Extra--)
+        {
+            i++;
+            if (i>=Bytes || (Data[i]&0xC0)!=0x80)
+            {
+                IsUtf8=false;
+                break;
+            }
+        }
+    }
+    if (IsUtf8)
+        Get_UTF8(Bytes, Value, Name);
+    else
+        Get_Local(Bytes, Value, Name);
 }
 
 //---------------------------------------------------------------------------
@@ -3818,16 +4135,50 @@ void File_Riff::WAVE_bext()
 {
     Element_Name("Broadcast extension");
 
+    WAVE_bext_ubxt(false);
+}
+
+//---------------------------------------------------------------------------
+void File_Riff::WAVE_ubxt()
+{
+    Element_Name("Universal broadcast extension");
+
+    WAVE_bext_ubxt(true);
+}
+
+//---------------------------------------------------------------------------
+static string UMID_ToString(const int128u& Value)
+{
+    string ToReturn=uint128toString(Value, 16);
+    if (ToReturn.size()<32)
+        ToReturn.insert(0, 32-ToReturn.size(), '0');
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+void File_Riff::WAVE_bext_ubxt(bool IsUbxt)
+{
     //Parsing
     Ztring Description, Originator, OriginatorReference, OriginationDate, OriginationTime, History;
     int128u UMID1, UMID2, UMID3, UMID4;
+    int64u TimeReference_Chunk;
     int16u Version, LoudnessValue=0x7FFF, LoudnessRange=0x7FFF, MaxTruePeakLevel=0x7FFF, MaxMomentaryLoudness=0x7FFF, MaxShortTermLoudness=0x7FFF;
-    Get_Local(256, Description,                                 "Description");
-    Get_Local( 32, Originator,                                  "Originator");
-    Get_Local( 32, OriginatorReference,                         "OriginatorReference");
+    if (IsUbxt)
+    {
+        //ITU-R BS.1352-4: same structure as bext, human readable items in UTF-8 and 8 times bigger
+        Get_UTF8 (256*8, Description,                           "uDescription");
+        Get_UTF8 ( 32*8, Originator,                            "uOriginator");
+        Get_UTF8 ( 32*8, OriginatorReference,                   "uOriginatorReference");
+    }
+    else
+    {
+        Get_Local(256, Description,                             "Description");
+        Get_Local( 32, Originator,                              "Originator");
+        Get_Local( 32, OriginatorReference,                     "OriginatorReference");
+    }
     Get_Local( 10, OriginationDate,                             "OriginationDate");
     Get_Local(  8, OriginationTime,                             "OriginationTime");
-    Get_L8   (     TimeReference,                               "TimeReference"); //To be divided by SamplesPerSec
+    Get_L8   (     TimeReference_Chunk,                         "TimeReference"); //To be divided by SamplesPerSec
     Get_L2   (     Version,                                     "Version");
     if (Version>=1)
     {
@@ -3844,9 +4195,14 @@ void File_Riff::WAVE_bext()
         Get_L2 (MaxMomentaryLoudness,                           "MaxMomentaryLoudness");
         Get_L2 (MaxShortTermLoudness,                           "MaxShortTermLoudness");
     }
-    Skip_XX  (602-Element_Offset,                               "Reserved");
+    Skip_XX  ((IsUbxt?2842:602)-Element_Offset,                 "Reserved");
     if (Element_Offset<Element_Size)
-        Get_Local(Element_Size-Element_Offset, History,         "History");
+    {
+        if (IsUbxt)
+            Get_UTF8 (Element_Size-Element_Offset, History,     "uCodingHistory");
+        else
+            Get_Local(Element_Size-Element_Offset, History,     "History");
+    }
 
     FILLING_BEGIN();
         // Handle some buggy OriginationDate/OriginalTime, prefixed 0 are sometimes missing e.g. 2015-3-2
@@ -3895,39 +4251,63 @@ void File_Riff::WAVE_bext()
             }
         }
 
-        Fill(Stream_General, 0, "bext_Present", "Yes");
-        Fill_SetOptions(Stream_General, 0, "bext_Present", "N NT");
-        Fill(Stream_General, 0, "bext_Version", Version);
-        Fill_SetOptions(Stream_General, 0, "bext_Version", "N NIY");
-        Fill(Stream_General, 0, General_Description, Description);
-        Fill(Stream_General, 0, General_Producer, Originator);
-        Fill(Stream_General, 0, "Producer_Reference", OriginatorReference);
-        Fill(Stream_General, 0, General_Encoded_Date, OriginationDate+__T(' ')+OriginationTime);
-        Fill(Stream_General, 0, General_Encoded_Library_Settings, History);
-        if (SamplesPerSec && TimeReference!=(int64u)-1)
+        //Human readable items: ubxt (UTF-8) has priority over bext (ASCII)
+        //Other items: "shall have the same content" in ubxt and bext, bext has priority
+        bool FillText=IsUbxt || !ubxt_Present;
+        bool FillOther=!IsUbxt || !bext_Present;
+        bool ReplaceOther=!IsUbxt && ubxt_Present;
+        if (IsUbxt)
+            ubxt_Present=true;
+        else
+            bext_Present=true;
+
+        Fill(Stream_General, 0, IsUbxt?"ubxt_Present":"bext_Present", "Yes");
+        Fill_SetOptions(Stream_General, 0, IsUbxt?"ubxt_Present":"bext_Present", "N NT");
+        if (!IsUbxt)
         {
-            Fill(Stream_Audio, StreamPos_Last, Audio_Delay, ((float64)TimeReference*1000/SamplesPerSec), 6);
-            Fill(Stream_Audio, StreamPos_Last, Audio_Delay_Source, "Container (bext)");
+            Fill(Stream_General, 0, "bext_Version", Version);
+            Fill_SetOptions(Stream_General, 0, "bext_Version", "N NIY");
         }
-        if (Version>=1 && UMID1 != 0 && UMID2 != 0)
+        if (FillText)
         {
-            Ztring UMID=__T("0x")+Ztring().From_UTF8(uint128toString(UMID1, 16))+Ztring().From_UTF8(uint128toString(UMID2, 16));
-            if ((UMID1.lo&0xFF000000)==0x33000000)
-                UMID+=Ztring().From_UTF8(uint128toString(UMID3, 16))+Ztring().From_UTF8(uint128toString(UMID4, 16));
-            Fill(Stream_General, 0, "UMID", UMID);
+            if (!IsUbxt || !Description.empty())
+                Fill(Stream_General, 0, General_Description, Description, IsUbxt);
+            if (!IsUbxt || !Originator.empty())
+                Fill(Stream_General, 0, General_Producer, Originator, IsUbxt);
+            if (!IsUbxt || !OriginatorReference.empty())
+                Fill(Stream_General, 0, "Producer_Reference", OriginatorReference, IsUbxt);
+            if (!IsUbxt || !History.empty())
+                Fill(Stream_General, 0, General_Encoded_Library_Settings, History, IsUbxt);
         }
-        if (Version>=2)
+        if (FillOther)
         {
-            if (LoudnessValue!=0x7FFF)
-                Fill(Stream_Audio, StreamPos_Last, "LoudnessValue", (float)((int16s)LoudnessValue)/100, 2);
-            if (LoudnessRange!=0x7FFF)
-                Fill(Stream_Audio, StreamPos_Last, "LoudnessRange", (float)((int16s)LoudnessRange)/100, 2);
-            if (MaxTruePeakLevel!=0x7FFF)
-                Fill(Stream_Audio, StreamPos_Last, "MaxTruePeakLevel", (float)((int16s)MaxTruePeakLevel)/100, 2);
-            if (MaxMomentaryLoudness!=0x7FFF)
-                Fill(Stream_Audio, StreamPos_Last, "MaxMomentaryLoudness", (float)((int16s)MaxMomentaryLoudness)/100, 2);
-            if (MaxShortTermLoudness!=0x7FFF)
-                Fill(Stream_Audio, StreamPos_Last, "MaxShortTermLoudness", (float)((int16s)MaxShortTermLoudness)/100, 2);
+            TimeReference=TimeReference_Chunk;
+            Fill(Stream_General, 0, General_Encoded_Date, OriginationDate+__T(' ')+OriginationTime, ReplaceOther);
+            if (SamplesPerSec && TimeReference!=(int64u)-1)
+            {
+                Fill(Stream_Audio, StreamPos_Last, Audio_Delay, ((float64)TimeReference*1000/SamplesPerSec), 6, ReplaceOther);
+                Fill(Stream_Audio, StreamPos_Last, Audio_Delay_Source, "Container (bext)", Unlimited, true, ReplaceOther);
+            }
+            if (Version>=1 && UMID1 != 0 && UMID2 != 0)
+            {
+                string UMID="0x"+UMID_ToString(UMID1)+UMID_ToString(UMID2);
+                if ((UMID1.lo&0xFF000000)==0x33000000)
+                    UMID+=UMID_ToString(UMID3)+UMID_ToString(UMID4);
+                Fill(Stream_General, 0, "UMID", UMID, true, ReplaceOther);
+            }
+            if (Version>=2)
+            {
+                if (LoudnessValue!=0x7FFF)
+                    Fill(Stream_Audio, StreamPos_Last, "LoudnessValue", (float)((int16s)LoudnessValue)/100, 2, ReplaceOther);
+                if (LoudnessRange!=0x7FFF)
+                    Fill(Stream_Audio, StreamPos_Last, "LoudnessRange", (float)((int16s)LoudnessRange)/100, 2, ReplaceOther);
+                if (MaxTruePeakLevel!=0x7FFF)
+                    Fill(Stream_Audio, StreamPos_Last, "MaxTruePeakLevel", (float)((int16s)MaxTruePeakLevel)/100, 2, ReplaceOther);
+                if (MaxMomentaryLoudness!=0x7FFF)
+                    Fill(Stream_Audio, StreamPos_Last, "MaxMomentaryLoudness", (float)((int16s)MaxMomentaryLoudness)/100, 2, ReplaceOther);
+                if (MaxShortTermLoudness!=0x7FFF)
+                    Fill(Stream_Audio, StreamPos_Last, "MaxShortTermLoudness", (float)((int16s)MaxShortTermLoudness)/100, 2, ReplaceOther);
+            }
         }
     FILLING_END();
 }
@@ -3951,6 +4331,7 @@ void File_Riff::WAVE_chna()
 {
     Element_Name("Channels mapping");
 
+    #if defined(MEDIAINFO_ADM_YES)
     //Parsing
     int16u numUIDs;
     auto Adm_Current = new File_Adm;
@@ -3980,8 +4361,16 @@ void File_Riff::WAVE_chna()
             delete Adm_Current; //Adm_Current=NULL
         }
         else
+        {
+            delete Adm_chna;
             Adm_chna=Adm_Current;
+        }
+    FILLING_ELSE();
+        delete Adm_Current;
     FILLING_END();
+    #else //defined(MEDIAINFO_ADM_YES)
+    Skip_XX(Element_Size,                                       "Data");
+    #endif //defined(MEDIAINFO_ADM_YES)
 }
 
 //---------------------------------------------------------------------------
@@ -3996,13 +4385,18 @@ void File_Riff::WAVE_cue_()
     for (int32u Pos=0; Pos<numCuePoints; Pos++)
     {
         Element_Begin1("Cue point");
-        Skip_L4(                                                "ID");
+        int32u ID, SampleOffset;
+        Get_L4 (ID,                                             "ID");
         Skip_L4(                                                "Position");
         Skip_C4(                                                "DataChunkID");
         Skip_L4(                                                "ChunkStart");
         Skip_L4(                                                "BlockStart");
-        Skip_L4(                                                "SampleOffset");
+        Get_L4 (SampleOffset,                                   "SampleOffset");
         Element_End0();
+
+        FILLING_BEGIN();
+            Cue_Points[ID].SampleOffset=SampleOffset;
+        FILLING_END();
     }
 }
 
@@ -4010,7 +4404,8 @@ void File_Riff::WAVE_cue_()
 void File_Riff::WAVE_data()
 {
     Element_Name("Raw datas");
-    Kind=Kind_Wave;
+    if (Kind!=Kind_Aiff) //Also used for AIFF SSND
+        Kind=Kind_Wave;
 
     if (Buffer_DataToParse_End && Buffer_DataToParse_End-Buffer_DataToParse_Begin<100)
     {
@@ -4022,17 +4417,17 @@ void File_Riff::WAVE_data()
     Element_Code=(int64u)-1;
 
     FILLING_BEGIN();
-        int64u StreamSize=(Buffer_DataToParse_End?((Buffer_DataToParse_End>File_Size?File_Size:Buffer_DataToParse_End)-Buffer_DataToParse_Begin):(Element_TotalSize_Get()-Alignement_ExtraByte))-(Element_Code==Elements::AIFF_SSND?8:0);
+        int64u StreamSize=Buffer_DataToParse_End?((Buffer_DataToParse_End>File_Size?File_Size:Buffer_DataToParse_End)-Buffer_DataToParse_Begin):(Element_TotalSize_Get()-Alignement_ExtraByte-Element_Offset); //Without the header of the chunk already parsed (offset and blockSize of AIFF SSND)
         Fill(Stream_Audio, StreamPos_Last, Audio_StreamSize, StreamSize, 10, true);
-        if (Retrieve(Stream_Audio, StreamPos_Last, Audio_Format)==__T("PCM") && BlockAlign)
+        if (Retrieve(Stream_Audio, StreamPos_Last, Audio_Format)==__T("PCM") && BlockAlign && (Kind!=Kind_Aiff || Retrieve_IsEmpty(Stream_Audio, StreamPos_Last, Audio_SamplingCount))) //AIFF numSampleFrames has the priority, SSND may have padding
             Fill(Stream_Audio, StreamPos_Last, Audio_SamplingCount, StreamSize/BlockAlign, 10, true);
-        float64 Duration=Retrieve(Stream_Audio, StreamPos_Last, Audio_Duration).To_float64();
-        float64 BitRate=Retrieve(Stream_Audio, StreamPos_Last, Audio_BitRate).To_float64();
+        float64 Duration=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_Duration);
+        float64 BitRate=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_BitRate);
         if (Duration)
         {
             float64 BitRate_New=((float64)StreamSize)*8*1000/Duration;
             if (BitRate_New<BitRate*0.95 || BitRate_New>BitRate*1.05)
-                Fill(Stream_Audio, StreamPos_Last, Audio_BitRate, BitRate_New, 10, true); //Correcting the bitrate, it was false in the header
+                Fill(Stream_Audio, StreamPos_Last, Audio_BitRate, BitRate_New, 0, true); //Correcting the bitrate, it was false in the header
         }
         else if (BitRate)
         {
@@ -4041,7 +4436,7 @@ void File_Riff::WAVE_data()
                 Duration=((float64)LittleEndian2int32u(Buffer+Buffer_Offset-4))*8*1000/BitRate; //TODO: RF64 is not handled
             else
                 Duration=((float64)StreamSize)*8*1000/BitRate;
-            Fill(Stream_General, 0, General_Duration, Retrieve_Const(Stream_General, 0, General_Duration).To_int64u()+Duration, 0, true); // Found files with 2 fmt/data chunks
+            Fill(Stream_General, 0, General_Duration, Retrieve_Value(Stream_General, 0, General_Duration).To_int64u()+Duration, 0, true); // Found files with 2 fmt/data chunks
             Fill(Stream_Audio, StreamPos_Last, Audio_Duration, Duration, 0, true);
         }
         if (!Buffer_DataToParse_End)
@@ -4112,13 +4507,13 @@ void File_Riff::WAVE_ds64()
         if (dataSize && dataSize<File_Size)
         {
             WAVE_data_Size=dataSize;
-            if (Retrieve(Stream_Audio, StreamPos_Last, Audio_StreamSize).empty()) // Not the priority
+            if (Retrieve_IsEmpty(Stream_Audio, StreamPos_Last, Audio_StreamSize)) // Not the priority
                 Fill(Stream_Audio, StreamPos_Last, Audio_StreamSize, WAVE_data_Size);
         }
         if (sampleCount && sampleCount<File_Size)
         {
             WAVE_fact_samplesCount=sampleCount;
-            if (WAVE_fact_samplesCount && WAVE_fact_samplesCount<File_Size && Retrieve(Stream_Audio, StreamPos_Last, Audio_SamplingCount).empty()) // Not the priority
+            if (WAVE_fact_samplesCount && WAVE_fact_samplesCount<File_Size && Retrieve_IsEmpty(Stream_Audio, StreamPos_Last, Audio_SamplingCount)) // Not the priority
                 Fill(Stream_Audio, StreamPos_Last, Audio_SamplingCount, WAVE_fact_samplesCount);
         }
         if (WAVE_data_Size && WAVE_data_Size<File_Size && WAVE_fact_samplesCount && WAVE_fact_samplesCount<File_Size)
@@ -4142,7 +4537,7 @@ void File_Riff::WAVE_fact()
     FILLING_BEGIN();
         {
         int64u SamplesCount64=SamplesCount==(int32u)-1?WAVE_fact_samplesCount:SamplesCount;
-        float64 SamplingRate=Retrieve(Stream_Audio, StreamPos_Last, Audio_SamplingRate).To_float64();
+        float64 SamplingRate=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_SamplingRate);
         if (SamplesCount64!=(int64u)-1 && SamplingRate)
         {
             //Calculating
@@ -4150,12 +4545,13 @@ void File_Riff::WAVE_fact()
 
             //Coherency test
             bool IsOK=true;
-            if (File_Size!=(int64u)-1)
+            int64u Size=File_Size!=(int64u)-1?File_Size:Element[Element_Level-1].Next; //End of the RIFF chunk if the file size is unknown
+            if (Size!=(int64u)-1)
             {
-                float64 BitRate=Retrieve(Stream_Audio, StreamPos_Last, Audio_BitRate).To_float64();
+                float64 BitRate=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_BitRate);
                 if (BitRate)
                 {
-                    int64u Duration_FromBitRate = File_Size * 8 * 1000 / BitRate;
+                    int64u Duration_FromBitRate = Size * 8 * 1000 / BitRate;
                     if (Duration_FromBitRate > Duration*1.02 || Duration_FromBitRate < Duration*0.98)
                     {
                         if (Retrieve(Stream_Audio, StreamPos_Last, Audio_Format) == __T("PCM"))
@@ -4168,7 +4564,7 @@ void File_Riff::WAVE_fact()
 
             //Filling
             if (IsOK)
-                Fill(Stream_Audio, StreamPos_Last, Audio_SamplingCount, SamplesCount, 10, true);
+                Fill(Stream_Audio, StreamPos_Last, Audio_SamplingCount, SamplesCount64, 10, true);
         }
         }
     FILLING_END();
@@ -4197,7 +4593,7 @@ void File_Riff::WAVE_ID3_()
         Open_Buffer_Init(&MI);
         Open_Buffer_Continue(&MI);
         Finish(&MI);
-        Merge(MI, Stream_General, 0, 0);
+        Merge_Tags(MI, Tags_Id3v2);
     #endif
 }
 
@@ -4228,6 +4624,96 @@ void File_Riff::WAVE_mext()
         Skip_Flags(AncillaryDataDef,  1,                        "A private byte is free for internal use");
         Skip_Flags(AncillaryDataDef,  2,                        "Energy of right channel present ");
     Skip_L4(                                                    "Reserved");
+}
+
+//---------------------------------------------------------------------------
+void File_Riff::WAVE_sxml()
+{
+    Element_Name("SXML");
+
+    //The chunk may be huge, only the header and the first SubXMLChunk are needed
+    if (!Element_IsComplete_Get())
+    {
+        int64u Needed=2+8+4+8;
+        if (Element_Size>=Needed)
+            Needed+=LittleEndian2int32u(Buffer+Buffer_Offset+14);
+        if (Needed>Element_Size && Needed<=16*1024*1024 && File_Offset+Buffer_Size<File_Size) //Arbitrary limit
+        {
+            if (Buffer_MaximumSize<Needed)
+                Buffer_MaximumSize+=Needed;
+            size_t* File_Buffer_Size_Hint_Pointer=Config->File_Buffer_Size_Hint_Pointer_Get();
+            if (File_Buffer_Size_Hint_Pointer)
+                (*File_Buffer_Size_Hint_Pointer)=(size_t)(Needed-Element_Size);
+            Element_WaitForMoreData();
+            return; //Must wait for more data
+        }
+    }
+
+    //Parsing
+    int64u subXMLCkTbSize;
+    int32u nSubXMLChunks;
+    int16u fmtType;
+    Get_L2 (fmtType,                                            "fmtType"); Param_Info1C(fmtType==0, "Uncompressed"); Param_Info1C(fmtType==1, "gzip");
+    Get_L8 (subXMLCkTbSize,                                     "subXMLCkTbSize");
+    int64u Table_End=Element_Offset+subXMLCkTbSize;
+    Get_L4 (nSubXMLChunks,                                      "nSubXMLChunks");
+    if (nSubXMLChunks && Element_Offset+8<=Element_Size)
+    {
+        Element_Begin1("SubXMLChunk");
+        int32u subXMLChunkSize;
+        Get_L4 (subXMLChunkSize,                                "subXMLChunkSize");
+        Skip_L4(                                                "nSamplesSubDataChunk");
+        if (Element_Offset+subXMLChunkSize<=Element_Size)
+        {
+            #if defined(MEDIAINFO_ADM_YES)
+            if (!Adm && (fmtType==0 || fmtType==1)) //If both ADM and S-ADM are present, ADM has priority
+            {
+                Adm=new File_Adm;
+                Open_Buffer_Init(Adm);
+                if (Adm_chna)
+                {
+                    Adm->chna_Move(Adm_chna);
+                    delete Adm_chna; Adm_chna=NULL;
+                }
+                Adm->Container_Duration=Retrieve_Value(Stream_Audio, 0, Audio_Duration).To_float32()/1000;
+                Adm->Container_TrackCount=Retrieve_Value(Stream_Audio, 0, Audio_Channel_s_).To_int32u();
+                Adm->MuxingMode="sxml";
+                if (fmtType==1)
+                {
+                    size_t UncompressedData_Size;
+                    int8u* UncompressedData=Riff_Gunzip(Buffer+Buffer_Offset+(size_t)Element_Offset, (size_t)subXMLChunkSize, UncompressedData_Size);
+                    Open_Buffer_Continue(Adm, UncompressedData, UncompressedData_Size);
+                    delete[] UncompressedData;
+                }
+                else
+                    Open_Buffer_Continue(Adm, Buffer+Buffer_Offset+(size_t)Element_Offset, (size_t)subXMLChunkSize);
+                Element_Show(); //No trace from the ADM parser, the chunk must stay visible
+            }
+            #endif //defined(MEDIAINFO_ADM_YES)
+            if (fmtType==0)
+                Skip_UTF8(subXMLChunkSize,                      "xmlData");
+            else
+                Skip_XX(subXMLChunkSize,                        "xmlData");
+        }
+        Element_End0();
+    }
+    if (Table_End>Element_Offset && Table_End<=Element_Size)
+        Skip_XX(Table_End-Element_Offset,                       "Other SubXMLChunks");
+    if (Element_IsComplete_Get() && Element_Offset==Table_End && Element_Offset+4<=Element_Size)
+    {
+        int32u nAlignmentPoints;
+        Get_L4 (nAlignmentPoints,                               "nAlignmentPoints");
+        Loop_CheckValue(nAlignmentPoints, 16, "nAlignmentPoints");
+        for (int32u Pos=0; Pos<nAlignmentPoints; Pos++)
+        {
+            Element_Begin1("AlignmentPoint");
+            Skip_L8(                                            "subXMLChunkByteOffset");
+            Skip_L8(                                            "nSamplesAlignPoint");
+            Element_End0();
+        }
+    }
+    if (Element_Offset<Element_Size)
+        Skip_XX(Element_Size-Element_Offset,                    "(Not parsed)");
 }
 
 //---------------------------------------------------------------------------
@@ -4324,11 +4810,12 @@ void File_Riff::Parser_Pcm(stream& StreamItem, int16u Channels, int16u BitsPerSa
     #endif
 
     #if defined(MEDIAINFO_SMPTEST0337_YES)
-    if (Channels==2 && BitsPerSample<=32 && SamplesPerSec==48000) //Some SMPTE ST 337 streams are hidden in PCM stream
+    if (Channels<=2 && BitsPerSample<=32 && SamplesPerSec==48000) //Some SMPTE ST 337 streams are hidden in PCM stream
     {
         File_SmpteSt0337* Parser=new File_SmpteSt0337;
         Parser->BitDepth=(int8u)BitsPerSample;
-        Parser->Aligned=true;
+        Parser->Channels=(int8u)Channels;
+        Parser->Aligned=Channels==2; //With 1 channel, a data burst is in consecutive samples and may start at any of them
         Parser->ShouldContinueParsing=true;
         #if MEDIAINFO_DEMUX
             if (Config->Demux_Unpacketize_Get() && Retrieve(Stream_General, 0, General_Format)==__T("Wave"))
@@ -4366,8 +4853,22 @@ void File_Riff::Parser_Pcm(stream& StreamItem, int16u Channels, int16u BitsPerSa
         Parser->Codec=Retrieve(Stream_Audio, StreamPos_Last, Audio_CodecID);
         if (Endianness)
             Parser->Endianness=Endianness;
-        Parser->BitDepth=(int8u)BitsPerSample;
-        if (ValidBitsPerSample!=BitsPerSample)
+        else if (Kind!=Kind_Aiff && BitsPerSample>=16 && BitsPerSample<=32)
+            Parser->Endianness='L'; // WAV PCM is little-endian by default, AIFF-C PCM has the endianness of its compression type
+        if (Kind==Kind_Aiff && (Parser->Codec.empty() || Parser->Codec==__T("NONE")))
+            Parser->Sign='S'; // AIFF samples are two's complement, also with 8 bits
+        int16u StoredBitsPerSample=BitsPerSample;
+        if (BitsPerSample%8)
+        {
+            //Samples stored in whole bytes, in WAV only if the block alignment is the one of these bytes (else they may be packed)
+            const int16u BitsPerSample_WholeBytes=(int16u)((BitsPerSample+7)/8*8);
+            if (Kind==Kind_Aiff || BlockAlign==Channels*BitsPerSample_WholeBytes/8)
+                StoredBitsPerSample=BitsPerSample_WholeBytes;
+        }
+        Parser->BitDepth=(int8u)StoredBitsPerSample;
+        Parser->Channels=(int8u)Channels;
+        Parser->SamplingRate=SamplesPerSec;
+        if (ValidBitsPerSample!=StoredBitsPerSample)
             Parser->BitDepth_Significant=(int8u)ValidBitsPerSample;
         #if MEDIAINFO_DEMUX
             if (Config->Demux_Unpacketize_Get())

@@ -24,6 +24,7 @@
 #include "MediaInfo/Tag/File_Xmp.h"
 #include "ThirdParty/tfsxml/tfsxml.h"
 #include "ThirdParty/base64/base64.h"
+#include <cmath>
 using namespace std;
 //---------------------------------------------------------------------------
 
@@ -99,6 +100,9 @@ namespace MediaInfoLib
         if (Result > 0) { \
             return Result; \
         } \
+        if (Result < 0) { \
+            v.len = 0; /* Element without content, the previous value is not kept */ \
+        } \
 
 #define XML_ELEMENT_NAMESPACE(NAMESPACE) \
         } \
@@ -109,6 +113,7 @@ namespace MediaInfoLib
 #define XML_ELEMENT_LIST(TYPE) \
         XML_ELEMENT(TYPE) \
             int count{}; \
+            (void)count; \
             XML_ELEMENT_START \
             XML_ELEMENT("rdf:li") \
 
@@ -125,9 +130,22 @@ namespace MediaInfoLib
             XML_ELEMENT_LIST_END \
             XML_ELEMENT_END \
 
-#define XML_ELEMENT_LIST_NAMESPACE_COUNT(NAMESPACE, NAME, LISTTYPE) \
+#define XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(NAMESPACE, NAME, LISTTYPE) \
         XML_ELEMENT(NAME) \
-            XML_ELEMENT_START \
+            Result = tfsxml_enter(&p); \
+            if (Result == 0) { \
+                if (!tfsxml_text(&p, &v)) { \
+                    auto Text = tfsxml_decode(v); \
+                    auto Text_Begin = Text.find_first_not_of(" \t\r\n"); \
+                    if (Text_Begin != string::npos) \
+                        NAMESPACE(NAME, Text.substr(Text_Begin, Text.find_last_not_of(" \t\r\n") + 1 - Text_Begin)); \
+                } \
+                for (;;) { \
+                    Result = tfsxml_next(&p, &n); \
+                    if (Result != 0) { \
+                        break; \
+                    } \
+                    if (false) { \
             XML_ELEMENT_LIST(LISTTYPE) \
                 XML_VALUE \
                 NAMESPACE(NAME, tfsxml_decode(v), count); \
@@ -167,7 +185,8 @@ namespace MediaInfoLib
 bool File_Xmp::FileHeader_Begin()
 {
     if (Wait || (!IsSub && Buffer_Size < File_Size)) {
-        Element_WaitForMoreData();
+        if (FileHeader_Begin_XML_Start() != (size_t)-1) //Rejected as soon as it is not XML
+            Element_WaitForMoreData();
         return false;
     }
 
@@ -219,9 +238,13 @@ bool File_Xmp::FileHeader_Begin()
             XML_ATTRIBUTE_NAMESPACE(exif)
             XML_ATTRIBUTE_NAMESPACE(GIMP)
             XML_ATTRIBUTE_NAMESPACE(hdrgm)
+            XML_ATTRIBUTE_NAMESPACE(HDRGainMap)
+            XML_ATTRIBUTE_NAMESPACE(HDRToneMap)
             XML_ATTRIBUTE_NAMESPACE(pdf)
             XML_ATTRIBUTE_NAMESPACE(photoshop)
+            XML_ATTRIBUTE_NAMESPACE(tiff)
             XML_ATTRIBUTE_NAMESPACE(xmp)
+            XML_ATTRIBUTE_NAMESPACE(Iptc4xmpCore)
             XML_ATTRIBUTE_NAMESPACE(Iptc4xmpExt)
             XML_ATTRIBUTE_END
             XML_ELEMENT_START
@@ -230,6 +253,9 @@ bool File_Xmp::FileHeader_Begin()
             XML_ELEMENT_LIST_NAMESPACE(dc, "dc:subject", "rdf:Bag")
             XML_ELEMENT_LIST_NAMESPACE(dc, "dc:creator", "rdf:Seq")
             XML_ELEMENT_LIST_NAMESPACE(dc, "dc:rights", "rdf:Alt")
+            XML_ELEMENT_LIST_NAMESPACE(photoshop, "photoshop:SupplementalCategories", "rdf:Bag")
+            XML_ELEMENT_LIST_NAMESPACE(Iptc4xmpCore, "Iptc4xmpCore:SubjectCode", "rdf:Bag")
+            XML_ELEMENT_LIST_NAMESPACE(Iptc4xmpCore, "Iptc4xmpCore:Scene", "rdf:Bag")
             XML_ELEMENT("GDepth:Data")
                 XML_VALUE
                 ParseBase64Image(tfsxml_decode(v).c_str(), "Extended XMP / GDepth Data", "Depth");
@@ -351,28 +377,95 @@ bool File_Xmp::FileHeader_Begin()
                         XML_ELEMENT_END
                     XML_ELEMENT_END
                 }
-            XML_ELEMENT_LIST_NAMESPACE_COUNT(hdrgm, "hdrgm:GainMapMin", "rdf:Seq")
-            XML_ELEMENT_LIST_NAMESPACE_COUNT(hdrgm, "hdrgm:GainMapMax", "rdf:Seq")
-            XML_ELEMENT_LIST_NAMESPACE_COUNT(hdrgm, "hdrgm:Gamma", "rdf:Seq")
-            XML_ELEMENT_LIST_NAMESPACE_COUNT(hdrgm, "hdrgm:OffsetSDR", "rdf:Seq")
-            XML_ELEMENT_LIST_NAMESPACE_COUNT(hdrgm, "hdrgm:OffsetHDR", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(hdrgm, "hdrgm:GainMapMin", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(hdrgm, "hdrgm:GainMapMax", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(hdrgm, "hdrgm:Gamma", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(hdrgm, "hdrgm:OffsetSDR", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(hdrgm, "hdrgm:OffsetHDR", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(HDRToneMap, "HDRToneMap:GainMapMin", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(HDRToneMap, "HDRToneMap:GainMapMax", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(HDRToneMap, "HDRToneMap:Gamma", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(HDRToneMap, "HDRToneMap:OffsetSDR", "rdf:Seq")
+            XML_ELEMENT_LIST_OR_VALUE_NAMESPACE_COUNT(HDRToneMap, "HDRToneMap:OffsetHDR", "rdf:Seq")
+            XML_ELEMENT_NAMESPACE(hdrgm)
+            XML_ELEMENT_NAMESPACE(HDRGainMap)
+            XML_ELEMENT_NAMESPACE(HDRToneMap)
+            XML_ELEMENT("xmpMM:History")
+                XML_ELEMENT_START
+                XML_ELEMENT_LIST("rdf:Seq")
+                    XML_ATTRIBUTE_START
+                    XML_ATTRIBUTE("stEvt:softwareAgent")
+                        if (v.len)
+                            History_SoftwareAgent = tfsxml_decode(v);
+                    XML_ATTRIBUTE_END
+                    XML_ELEMENT_START
+                    XML_ELEMENT("stEvt:softwareAgent")
+                        XML_VALUE
+                        if (v.len)
+                            History_SoftwareAgent = tfsxml_decode(v);
+                    XML_ELEMENT_END
+                XML_ELEMENT_LIST_END
+                XML_ELEMENT_END
             XML_ELEMENT("pdfaid:part")
                 XML_VALUE
                 pdfaid_part = tfsxml_decode(v);
             XML_ELEMENT("pdfaid:conformance")
                 XML_VALUE
                 pdfaid_conformance = tfsxml_decode(v);
+            XML_ELEMENT_NAMESPACE(exif)
+            XML_ELEMENT_NAMESPACE(GIMP)
+            XML_ELEMENT_NAMESPACE(pdf)
             XML_ELEMENT_NAMESPACE(photoshop)
+            XML_ELEMENT_NAMESPACE(tiff)
             XML_ELEMENT_NAMESPACE(xmp)
+            XML_ELEMENT_NAMESPACE(Iptc4xmpCore)
             XML_ELEMENT_NAMESPACE(Iptc4xmpExt)
             XML_ELEMENT_END
         XML_ELEMENT_END
     XML_XMP_END
 
-    auto application = Retrieve_Const(Stream_General, 0, General_Encoded_Application).To_UTF8();
+    GainMap_Fill();
+
+    auto application = Retrieve(Stream_General, 0, General_Encoded_Application).To_UTF8();
     if (application == "GIMP" && !gimp_version.empty()) {
         application += " " + gimp_version;
         Fill(Stream_General, 0, General_Encoded_Application, application, true, true);
+    }
+
+    //Date of the original: photoshop:DateCreated, the date of the content (e.g. of the photo when the file is a scan of it), whatever the order of the elements
+    //exif:DateTimeOriginal, a copy of the date of Exif, is used for its time when it is the same day as photoshop:DateCreated without time, or without photoshop:DateCreated
+    if (!DateCreated.empty() || !DateTimeOriginal.empty()) {
+        const auto UseDateTimeOriginal = DateCreated.empty() || (DateCreated.size() == 10 && !DateTimeOriginal.compare(0, 10, DateCreated));
+        Fill(Stream_General, 0, General_Recorded_Date, UseDateTimeOriginal ? DateTimeOriginal : DateCreated, true, true);
+    }
+
+    //Keywords: dc:subject is a list of keywords, the same keywords as pdf:Keywords when it is there, whatever the order of the elements
+    if (!Subject.empty() && Retrieve_IsEmpty(Stream_General, 0, General_Keywords))
+        Fill(Stream_General, 0, General_Keywords, Subject);
+
+    //Leaf: the model is followed by the serial number and the camera, e.g. "Leaf Aptus 75(LI400146   )/Large Format"
+    {
+        Ztring Model = Retrieve(Stream_General, 0, General_Encoded_Hardware_Model);
+        const auto Serial = Model.find(__T('('));
+        if (!Model.rfind(__T("Leaf "), 0) && Serial != string::npos) {
+            Model.resize(Serial);
+            Model.Trim(__T(' '));
+            Fill(Stream_General, 0, General_Encoded_Hardware_Model, Model, true);
+        }
+    }
+
+    //The creator tool is the first known tool, the last tool which wrote the file is in the history: merged with the creator tool and with the application of the container and of the other tag formats, see Streams_Finish_Tags()
+    if (!History_SoftwareAgent.empty()) {
+        //Name of the company twice, e.g. "Adobe Adobe Media Encoder CC (Macintosh)"
+        const auto FirstWord_Size = History_SoftwareAgent.find(' ') + 1;
+        if (FirstWord_Size && !History_SoftwareAgent.compare(FirstWord_Size, FirstWord_Size, History_SoftwareAgent, 0, FirstWord_Size)) {
+            History_SoftwareAgent.erase(0, FirstWord_Size);
+        }
+        tags_item Item;
+        Item.Format = Tags_Xmp;
+        Item.Name = "Encoded_Application_Last";
+        Item.Value.From_UTF8(History_SoftwareAgent);
+        Tags_ToMerge.push_back(Item);
     }
 
     if (!pdfaid.empty()) {
@@ -406,10 +499,13 @@ void File_Xmp::dc(const string& name, const string& value)
         parameter = General_Title;
     if (name == "dc:description")
         parameter = General_Description;
-    if (name == "dc:subject")
-        parameter = General_Subject;
+    if (name == "dc:subject") {
+        if (!Subject.empty())
+            Subject += " / ";
+        Subject += value; //See after the parsing
+    }
     if (name == "dc:creator")
-        parameter = General_Producer;
+        parameter = General_Performer;
     if (name == "dc:rights")
         parameter = General_Copyright;
     if (parameter)
@@ -419,10 +515,20 @@ void File_Xmp::dc(const string& name, const string& value)
 //---------------------------------------------------------------------------
 void File_Xmp::exif(const string& name, const string& value)
 {
-    if (name == "exif:DateTimeOriginal")
-        Fill(Stream_General, 0, General_Recorded_Date, value);
+    if (name == "exif:DateTimeOriginal" && DateTimeOriginal.empty())
+        DateTimeOriginal = value; //See after the parsing
     if (name == "exif:DateTimeDigitized")
         Fill(Stream_General, 0, General_Mastered_Date, value);
+}
+
+//---------------------------------------------------------------------------
+void File_Xmp::tiff(const string& name, const string& value)
+{
+    //Copy of the TIFF tags, e.g. the camera when the TIFF tags have it not (Leaf camera backs)
+    if (name == "tiff:Make")
+        Fill(Stream_General, 0, General_Encoded_Hardware_CompanyName, value);
+    if (name == "tiff:Model")
+        Fill(Stream_General, 0, General_Encoded_Hardware_Model, value);
 }
 
 //---------------------------------------------------------------------------
@@ -437,39 +543,172 @@ void File_Xmp::GIMP(const string& name, const string& value)
 //---------------------------------------------------------------------------
 void File_Xmp::hdrgm(const string& name, const string& value, const int count)
 {
-    if (!GainMapData || count >= 3)
+    if (GainMap_StreamKind == Stream_Max || count >= 3)
         return;
 
-    if (count >= 1)
-        GainMapData->Multichannel = true;
-    if (name == "hdrgm:Version")
-        GainMapData->Version = value;
-    if (name == "hdrgm:BaseRenditionIsHDR")
-        GainMapData->BaseRenditionIsHDR = (value == "True" ? true : false);
-    if (name == "hdrgm:HDRCapacityMin")
-        GainMapData->HDRCapacityMin = Ztring(value.c_str()).To_float32();
-    if (name == "hdrgm:HDRCapacityMax")
-        GainMapData->HDRCapacityMax = Ztring(value.c_str()).To_float32();
-    if (name == "hdrgm:GainMapMin")
-        GainMapData->GainMapMin[count] = Ztring(value.c_str()).To_float32();
-    if (name == "hdrgm:GainMapMax")
-        GainMapData->GainMapMax[count] = Ztring(value.c_str()).To_float32();
-    if (name == "hdrgm:Gamma")
-        GainMapData->Gamma[count] = Ztring(value.c_str()).To_float32();
-    if (name == "hdrgm:OffsetSDR")
-        GainMapData->OffsetSDR[count] = Ztring(value.c_str()).To_float32();
-    if (name == "hdrgm:OffsetHDR")
-        GainMapData->OffsetHDR[count] = Ztring(value.c_str()).To_float32();
+    auto& GainMap = GainMap_Adobe;
+    if (name == "hdrgm:Version") {
+        GainMap.Version = value;
+        return;
+    }
+    if (name == "hdrgm:BaseRenditionIsHDR") {
+        GainMap.BaseRenditionIsHDR = value == "True" || value == "true" || value == "1";
+        return;
+    }
+    if (name == "hdrgm:BaseRendition") { // Variant used by the first version of the specification
+        GainMap.BaseRenditionIsHDR = value == "HDR";
+        return;
+    }
+    if (!count && value.find(',') != string::npos) { // Variant used by the first version of the specification, one value per channel separated by commas
+        size_t Begin = 0;
+        for (int ch = 0; ch < 3; ++ch) {
+            const auto End = value.find(',', Begin);
+            hdrgm(name, value.substr(Begin, End == string::npos ? string::npos : End - Begin), ch);
+            if (End == string::npos)
+                break;
+            Begin = End + 1;
+        }
+        return;
+    }
+    auto Value = Ztring().From_UTF8(value).To_float32();
+    if (name == "hdrgm:HDRCapacityMin") {
+        GainMap.HDRCapacityMin = Value;
+        GainMap.HasHDRCapacity = true;
+    }
+    else if (name == "hdrgm:HDRCapacityMax") {
+        GainMap.HDRCapacityMax = Value;
+        GainMap.HasHDRCapacity = true;
+    }
+    else if (name == "hdrgm:BaseHeadroom") { // Variant used by Apple
+        GainMap.BaseHeadroom = Value;
+        GainMap.HasBaseAlternateHeadroom = true;
+    }
+    else if (name == "hdrgm:AlternateHeadroom") { // Variant used by Apple
+        GainMap.AlternateHeadroom = Value;
+        GainMap.HasBaseAlternateHeadroom = true;
+    }
+    else {
+        float32* Values;
+        if (name == "hdrgm:GainMapMin")
+            Values = GainMap.GainMapMin;
+        else if (name == "hdrgm:GainMapMax")
+            Values = GainMap.GainMapMax;
+        else if (name == "hdrgm:Gamma")
+            Values = GainMap.Gamma;
+        else if (name == "hdrgm:OffsetSDR")
+            Values = GainMap.OffsetSDR;
+        else if (name == "hdrgm:OffsetHDR")
+            Values = GainMap.OffsetHDR;
+        else
+            return;
+        if (count) {
+            GainMap.ChannelCount = 3;
+            Values[count] = Value;
+        }
+        else {
+            for (int ch = 0; ch < 3; ++ch)
+                Values[ch] = Value; // Single value applies to all channels, overwritten by next ones if multichannel
+        }
+    }
+    GainMap.HasValues = true;
+}
+
+//---------------------------------------------------------------------------
+void File_Xmp::HDRGainMap(const string& name, const string& value)
+{
+    if (GainMap_StreamKind == Stream_Max)
+        return;
+
+    if (name == "HDRGainMap:HDRGainMapVersion")
+        GainMap_Apple_Version = value;
+    if (name == "HDRGainMap:HDRGainMapHeadroom")
+        GainMap_Apple_Headroom = value;
+}
+
+//---------------------------------------------------------------------------
+void File_Xmp::HDRToneMap(const string& name, const string& value, const int count)
+{
+    // Prefix used by Apple for the http://ns.adobe.com/hdr-gain-map/1.0/ namespace
+    hdrgm("hdrgm" + name.substr(sizeof("HDRToneMap") - 1), value, count);
+}
+
+//---------------------------------------------------------------------------
+static Ztring GainMap_Value(float32 Value)
+{
+    Ztring ToReturn = Ztring::ToZtring(Value, 6);
+    if (ToReturn.find(__T('.')) != Ztring::npos) {
+        ToReturn.TrimRight(__T('0'));
+        ToReturn.TrimRight(__T('.'));
+    }
+    if (ToReturn == __T("-0"))
+        ToReturn = __T("0");
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+static Ztring GainMap_Values(const float32* Values, int ChannelCount)
+{
+    Ztring ToReturn;
+    for (int ch = 0; ch < ChannelCount; ++ch) {
+        if (ch)
+            ToReturn += __T(" / ");
+        ToReturn += GainMap_Value(Values[ch]);
+    }
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+void File_Xmp::GainMap_Fill()
+{
+    if (GainMap_StreamKind == Stream_Max)
+        return;
+
+    // Adobe XMP, with the same meaning as ISO 21496-1 metadata, base and alternate depending on which rendition is the base one
+    const auto& GainMap = GainMap_Adobe;
+    if (!GainMap.Version.empty() || GainMap.HasValues) {
+        Stream_Prepare(GainMap_StreamKind);
+        Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_Format", "Adobe XMP");
+        if (GainMap.HasValues) {
+            auto BaseIsHDR = GainMap.BaseRenditionIsHDR;
+            float32 BaseHeadroom, AlternateHeadroom;
+            if (GainMap.HasHDRCapacity || !GainMap.HasBaseAlternateHeadroom) {
+                BaseHeadroom = BaseIsHDR ? GainMap.HDRCapacityMax : GainMap.HDRCapacityMin;
+                AlternateHeadroom = BaseIsHDR ? GainMap.HDRCapacityMin : GainMap.HDRCapacityMax;
+            }
+            else {
+                BaseHeadroom = GainMap.BaseHeadroom;
+                AlternateHeadroom = GainMap.AlternateHeadroom;
+            }
+            Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_BaseHeadroom", GainMap_Value(BaseHeadroom));
+            Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_AlternateHeadroom", GainMap_Value(AlternateHeadroom));
+            Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_Min", GainMap_Values(GainMap.GainMapMin, GainMap.ChannelCount));
+            Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_Max", GainMap_Values(GainMap.GainMapMax, GainMap.ChannelCount));
+            Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_Gamma", GainMap_Values(GainMap.Gamma, GainMap.ChannelCount));
+            Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_BaseOffset", GainMap_Values(BaseIsHDR ? GainMap.OffsetHDR : GainMap.OffsetSDR, GainMap.ChannelCount));
+            Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_AlternateOffset", GainMap_Values(BaseIsHDR ? GainMap.OffsetSDR : GainMap.OffsetHDR, GainMap.ChannelCount));
+        }
+    }
+
+    // Apple XMP, only the headroom is stored (linear in XMP, else from Exif maker notes in stops)
+    if (!GainMap_Apple_Version.empty()) {
+        Stream_Prepare(GainMap_StreamKind);
+        Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_Format", "Apple XMP");
+        auto Headroom = Ztring().From_UTF8(GainMap_Apple_Headroom).To_float64();
+        if (Headroom > 0)
+            Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_AlternateHeadroom", GainMap_Value((float32)log2(Headroom)));
+        else if (GainMap_Apple_Exif_Present && GainMap_Apple_Exif_Headroom > 0)
+            Fill(GainMap_StreamKind, StreamPos_Last, "GainMap_AlternateHeadroom", GainMap_Value((float32)GainMap_Apple_Exif_Headroom));
+    }
 }
 
 //---------------------------------------------------------------------------
 void File_Xmp::pdf(const string& name, const string& value)
 {
-    if (name == "pdf:Description" && Retrieve_Const(Stream_General, 0, General_Description).empty())
+    if (name == "pdf:Description" && Retrieve_IsEmpty(Stream_General, 0, General_Description))
         Fill(Stream_General, 0, General_Description, value);
-    if (name == "pdf:Keywords" && Retrieve_Const(Stream_General, 0, General_Keywords).empty())
+    if (name == "pdf:Keywords" && Retrieve_IsEmpty(Stream_General, 0, General_Keywords) && value.find_first_not_of(" ,;") != string::npos) //Not only separators, e.g. ", " written by some tools for no keyword
         Fill(Stream_General, 0, General_Keywords, value);
-    if (name == "pdf:Producer" && Retrieve_Const(Stream_General, 0, General_Encoded_Library).empty())
+    if (name == "pdf:Producer" && Retrieve_IsEmpty(Stream_General, 0, General_Encoded_Library))
         Fill(Stream_General, 0, General_Encoded_Library, value);
 }
 
@@ -477,25 +716,50 @@ void File_Xmp::pdf(const string& name, const string& value)
 void File_Xmp::photoshop(const string& name, const string& value)
 {
     if (name == "photoshop:Credit")
-        Fill(Stream_General, 0, General_Copyright, value);
-    if (name == "photoshop:DateCreated") {
-        Ztring CreateDateT = Ztring().From_UTF8(value);
-        if (CreateDateT > CreateDate) CreateDate = CreateDateT;
-        if (CreateDate > ModifyDate)
-            Fill(Stream_General, 0, General_Encoded_Date, CreateDate, true);
+        Fill(Stream_General, 0, "Credit", value); //Provider of the content, not the copyright notice
+    if (name == "photoshop:Country")
+        Fill(Stream_General, 0, General_Country, value);
+    if (name == "photoshop:City")
+        Fill(Stream_General, 0, "City", value);
+    if (name == "photoshop:State")
+        Fill(Stream_General, 0, "State", value);
+    if (name == "photoshop:Headline")
+        Fill(Stream_General, 0, "Headline", value);
+    if (name == "photoshop:Category")
+        Fill(Stream_General, 0, "Category", value);
+    if (name == "photoshop:SupplementalCategories")
+        Fill(Stream_General, 0, "SupplementalCategories", value);
+    if (name == "photoshop:Urgency" && value != "0") //Not an urgency (1 is the most urgent, 8 the least), written by some cameras when there is none
+        Fill(Stream_General, 0, "Urgency", value);
+    if (name == "photoshop:Instructions")
+        Fill(Stream_General, 0, "Instructions", value);
+    if (name == "photoshop:AuthorsPosition")
+        Fill(Stream_General, 0, "CreatorJobTitle", value);
+    if (name == "photoshop:TransmissionReference")
+        Fill(Stream_General, 0, "JobId", value);
+    if (name == "photoshop:Source")
+        Fill(Stream_General, 0, "Source", value);
+    if (name == "photoshop:CaptionWriter")
+        Fill(Stream_General, 0, "DescriptionWriter", value);
+    if (name == "photoshop:DateCreated" && DateCreated.empty()) {
+        //Date of creation of the content, as the IPTC date created, see after the parsing. Some tools write the time 00:00 (without seconds) when there is only a date
+        DateCreated = value;
+        if (DateCreated.size() >= 16 && !DateCreated.compare(10, 6, "T00:00") && (DateCreated.size() == 16 || DateCreated[16] == '+' || DateCreated[16] == '-' || DateCreated[16] == 'Z'))
+            DateCreated.resize(10);
     }
 }
 
 //---------------------------------------------------------------------------
 void File_Xmp::xmp(const string& name, const string& value)
 {
-    if (name == "xmp:CreateDate") {
+    const bool IsNotSet = !value.compare(0, 10, "1970-01-01"); //Some tools write this date (0 as Unix time) when the date is not known
+    if (name == "xmp:CreateDate" && !IsNotSet) {
         Ztring CreateDateT = Ztring().From_UTF8(value);
         if (CreateDateT > CreateDate) CreateDate = CreateDateT;
         if (CreateDate > ModifyDate)
             Fill(Stream_General, 0, General_Encoded_Date, CreateDate, true);
     }
-    if (name == "xmp:ModifyDate") {
+    if (name == "xmp:ModifyDate" && !IsNotSet) {
         ModifyDate = Ztring().From_UTF8(value);
         if (ModifyDate > CreateDate)
             Fill(Stream_General, 0, General_Encoded_Date, ModifyDate, true);
@@ -508,6 +772,28 @@ void File_Xmp::xmp(const string& name, const string& value)
         Fill(Stream_General, 0, General_Keywords, value, true, true);
     if (name == "xmp:Producer")
         Fill(Stream_General, 0, General_Encoded_Library, value, true, true);
+    if (name == "xmp:Rating") {
+        //-1 (rejected) and 0 (not rated) are not shown
+        const auto Rating = Ztring().From_UTF8(value);
+        const auto Stars = Rating.To_float64();
+        if (Stars > 0 && Stars <= 5)
+            Fill_Rating(Stream_General, 0, Stars, Rating, 5);
+    }
+}
+
+//---------------------------------------------------------------------------
+void File_Xmp::Iptc4xmpCore(const string& name, const string& value)
+{
+    if (name == "Iptc4xmpCore:Location")
+        Fill(Stream_General, 0, "Sublocation", value);
+    if (name == "Iptc4xmpCore:CountryCode")
+        Fill(Stream_General, 0, "CountryCode", value);
+    if (name == "Iptc4xmpCore:IntellectualGenre")
+        Fill(Stream_General, 0, "IntellectualGenre", value);
+    if (name == "Iptc4xmpCore:SubjectCode")
+        Fill(Stream_General, 0, "SubjectCode", value);
+    if (name == "Iptc4xmpCore:Scene")
+        Fill(Stream_General, 0, "SceneCode", value);
 }
 
 //---------------------------------------------------------------------------

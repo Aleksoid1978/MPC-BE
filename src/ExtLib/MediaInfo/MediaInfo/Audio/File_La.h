@@ -43,8 +43,6 @@ private :
     //Buffer - Global
     void Read_Buffer_Continue()                                                 {File__Tags_Helper::Read_Buffer_Continue();}
 
-    bool seekable;
-    bool high;
 };
 
 } //NameSpace

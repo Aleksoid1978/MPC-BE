@@ -17,7 +17,7 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -32,6 +32,22 @@ const char* LocalName(const tinyxml2::XMLElement* Elem, const char* &NameSpace /
 // Returns true if the given XMLElement has a local name <Name> and namespace name
 // <NameSpace>
 bool MatchQName(const tinyxml2::XMLElement* Elem, const char* Name, const char* NameSpace);
+
+// Checks the children of <Parent> in namespace <NameSpace> against an XML Schema sequence: each item is a local name,
+// prefixed with '?' if optional (minOccurs 0) and suffixed with '*' if repeatable (maxOccurs unbounded), the problems are added to <Errors>
+// Elements of other namespaces are ignored (extensions)
+enum xml_sequence_problem
+{
+    Xml_Sequence_NotExpected,       // Not an element of the sequence
+    Xml_Sequence_WrongPosition,     // Not at its place in the sequence, or present more than once
+    Xml_Sequence_Missing,           // Required element not present
+};
+struct xml_sequence_error
+{
+    xml_sequence_problem Problem;
+    std::string         Name;       // Local name of the element
+};
+void Xml_Sequence_Check(const tinyxml2::XMLElement* Parent, const char* NameSpace, const char* const* Items, size_t Items_Size, std::vector<xml_sequence_error>& Errors);
 
 } //NameSpace
 

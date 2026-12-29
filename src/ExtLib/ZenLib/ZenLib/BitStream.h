@@ -183,6 +183,8 @@ public:
             do
             {
                 Skip(32);
+                if (BufferUnderRun)
+                    return;
                 HowMany-=32;
             }
             while(HowMany>32);
@@ -300,7 +302,7 @@ public:
         return (int64u)Peek(HowMany);
     }
 
-    void BookMarkPos(bool ToSet)
+    virtual void BookMarkPos(bool ToSet)
     {
         if (ToSet)
         {

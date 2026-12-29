@@ -27,6 +27,8 @@ namespace MediaInfoLib
 // Class File_Jpeg
 //***************************************************************************
 
+class jp2k_passes;
+
 class File_Jpeg : public File__Analyze
 {
 public :
@@ -38,8 +40,20 @@ public :
     float64  FrameRate;
     #endif //MEDIAINFO_DEMUX
 
+    //Out
+    #if MEDIAINFO_CONFORMANCE
+    std::map<int16u, std::string> Jp2k_MainHeader; //JPEG 2000 main header of the first codestream, key is the marker, value is the content of the marker segment, empty if only the presence is needed
+    std::set<int16u> Jp2k_MainHeader_Differences; //Markers whose segment is not the same in the next codestreams
+    int64u Jp2k_Codestream_Count = 0; //Count of JPEG 2000 codestreams parsed
+    std::vector<std::string> Jp2k_MainHeader_COCs; //COC marker segments of the main header of the first codestream
+    std::vector<std::string> Jp2k_MainHeader_QCCs; //QCC marker segments of the main header of the first codestream
+    std::set<int16u> Jp2k_TilePartHeader_Markers; //Markers of the tile-part headers of the first codestream
+    size_t Jp2k_TileParts_Count = 0; //Count of tile-parts of the first codestream, 0 if they are not all found
+    #endif //MEDIAINFO_CONFORMANCE
+
     //Constructor/Destructor
     File_Jpeg();
+    ~File_Jpeg();
 
 private :
     struct seek_item {
@@ -107,7 +121,7 @@ private :
     void CAP ();
     void SIZ ();
     void COD ();
-    void COC () { Data_Common(); };
+    void COC ();
     void TLM () { Data_Common(); };
     void PLM () { Data_Common(); };
     void PLT () { Data_Common(); };
@@ -125,7 +139,7 @@ private :
     void ESD () { Data_Common(); };
     void EPC () { Data_Common(); };
     void RED () { Data_Common(); };
-    void SOT () { Data_Common(); };
+    void SOT () { Jp2k_SOT_Parsed=true; Data_Common(); };
     void SOP () { Data_Common(); };
     void EPH () { Data_Common(); };
     void SOD ();
@@ -212,24 +226,45 @@ private :
     
     //Helpers
     void Data_Common();
+    void GainMap_Merge(size_t StreamPos);
+    void Jp2k_SPcod(bool PrecinctUsed, int8u& Transformation);
+    void Jp2k_Compression_Mode();
+    bool Jp2k_Passes_Parse();
+    #if MEDIAINFO_CONFORMANCE
+    void Jp2k_MainHeader_Parse();
+    void Jp2k_TileParts_Parse();
+    #endif //MEDIAINFO_CONFORMANCE
 
     //Temp
     int64u Data_Size = 0;
     int8u APPE_Adobe0_transform = 0;
     bool  APP0_JFIF_Parsed = false;
     bool  SOS_SOD_Parsed = false;
+    bool  Jp2k_SOT_Parsed = false; // After the main header
+    bool  Jp2k_COC_IsIrreversible = false; // From at least one COC or tile-part COD
+    int8u Jp2k_COD_Transformation = (int8u)-1; // From main header COD
+    int16u Jp2k_Components_Count = 0;
+    int16u Jp2k_COC_Count = 0; // In main header
+    std::unique_ptr<jp2k_passes> Jp2k_Passes; // First codestream, before its data
     bool  CME_Text_Parsed = false;
+    #if MEDIAINFO_CONFORMANCE
+    std::map<int16u, std::string> Jp2k_MainHeader_Current;
+    bool  Jp2k_MainHeader_IsCurrent = false;
+    int64u Jp2k_SOT_Offset = (int64u)-1; //Offset of the first SOT marker of the first codestream
+    int32u Jp2k_SOT_Psot = 0; //Length of the first tile-part of the first codestream
+    #endif //MEDIAINFO_CONFORMANCE
     int64u GContainerItems_Offset = 0;
     size_t Seek_Items_PrimaryStreamPos = 0;
     string Seek_Items_PrimaryImageType;
     std::map<int64u, seek_item> Seek_Items;
     std::map<int64u, seek_item> Seek_Items_WithoutFirstImageOffset;
-    std::shared_ptr<void> GainMap_metadata_Adobe;
-    std::shared_ptr<void> GainMap_metadata_ISO;
     std::unique_ptr<File__Analyze> Exif_Parser;
     std::unique_ptr<File__Analyze> PSD_Parser;
     std::unique_ptr<File__Analyze> ICC_Parser;
     std::unique_ptr<File__Analyze> GainMap_Parser;
+    std::unique_ptr<File__Analyze> GainMap_Xmp_Parser;
+    bool GainMap_Apple_Exif_Present = false;
+    float64 GainMap_Apple_Exif_Headroom = 0;
     struct xmpext
     {
         xmpext(File__Analyze* NewParser)

@@ -63,7 +63,7 @@ namespace Elements
 {
     const int32u AIFF_SSND=0x53534E44;
     const int32u AVI_=0x41564920;
-    const int32u AVI__hdlr_strl_strh_txts=0x74787473;
+    const int32u AVI__movi=0x6D6F7669;
     const int32u BW64=0x42573634;
     const int32u FORM=0x464F524D;
     const int32u LIST=0x4C495354;
@@ -139,6 +139,7 @@ File_Riff::File_Riff()
     WAVE_fact_samplesCount=(int64u)-1;
     Buffer_DataToParse_Begin=(int64u)-1;
     Buffer_DataToParse_End=0;
+    Buffer_DataToParse_IsNotParsed=false;
     #if MEDIAINFO_DEMUX
         AvgBytesPerSec=0;
     #endif //!MEDIAINFO_DEMUX
@@ -160,6 +161,8 @@ File_Riff::File_Riff()
     IsWave64=false;
     IsRIFF64=false;
     IsBW64=false;
+    bext_Present=false;
+    ubxt_Present=false;
     IsWaveBroken=false;
     IsNotWordAligned=false;
     IsNotWordAligned_Tested=false;
@@ -192,6 +195,42 @@ File_Riff::~File_Riff()
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+static string UMID_Normalize(const string& Value)
+{
+    //Accepted: hexadecimal with or without "0x" prefix, SMPTE ST 2029 URN, with or without separators
+    string Hex;
+    size_t Begin=0;
+    if (!Value.compare(0, 15, "urn:smpte:umid:"))
+        Begin=15;
+    else if (!Value.compare(0, 2, "0x") || !Value.compare(0, 2, "0X"))
+        Begin=2;
+    for (size_t i=Begin; i<Value.size(); i++)
+    {
+        char C=Value[i];
+        if (C>='a' && C<='f')
+            C-='a'-'A';
+        if ((C>='0' && C<='9') || (C>='A' && C<='F'))
+            Hex+=C;
+        else if (C!='.' && C!=' ' && C!='-')
+            return Value; //Unknown format
+    }
+    if (Hex.size()!=64 && Hex.size()!=128)
+        return Value; //Unknown format
+    return "0x"+Hex;
+}
+
+//---------------------------------------------------------------------------
+static string BroadcastMetadata_Clean(const string& Value)
+{
+    //XML values may be indented
+    size_t Begin=Value.find_first_not_of(" \t\r\n");
+    if (Begin==string::npos)
+        return string();
+    size_t End=Value.find_last_not_of(" \t\r\n");
+    return Value.substr(Begin, End-Begin+1);
+}
+
+//---------------------------------------------------------------------------
 void File_Riff::Streams_Finish ()
 {
     //Ancillary specific
@@ -206,7 +245,7 @@ void File_Riff::Streams_Finish ()
             if (!LawRating.empty())
                 Fill(Stream_General, 0, General_LawRating, LawRating, true);
             Ztring Title=(*Ancillary)->Retrieve(Stream_General, 0, General_Title);
-            if (!Title.empty() && Retrieve(Stream_General, 0, General_Title).empty())
+            if (!Title.empty() && Retrieve_IsEmpty(Stream_General, 0, General_Title))
                 Fill(Stream_General, 0, General_Title, Title);
             return;
         }
@@ -217,6 +256,7 @@ void File_Riff::Streams_Finish ()
         Fill(Stream_General, 0, General_Format_Profile, IsBW64?"BW64":"RF64");
     if (DolbyAudioMetadata) //Before ADM for having content before all ADM stuff
         Merge(*DolbyAudioMetadata, Stream_Audio, 0, 0);
+    #if defined(MEDIAINFO_ADM_YES)
     if (Adm)
     {
         if (Adm_chna)
@@ -224,17 +264,58 @@ void File_Riff::Streams_Finish ()
             Adm->chna_Move(Adm_chna);
             delete Adm_chna; Adm_chna=NULL;
         }
+        bool HasAdm=Adm->audioFormatExtended_Count(); //Before Finish(), content is cleared after filling
         Finish(Adm);
-        Merge(*Adm, Stream_Audio, 0, 0);
+        const auto BroadcastMetadata=Adm->BroadcastMetadata_Get();
+        bool HasBroadcastMetadata=BroadcastMetadata && !BroadcastMetadata->empty();
+        if (HasAdm || !HasBroadcastMetadata) //XML chunks may carry only other metadata (ITU-R BS.2088-2 9)
+            Merge(*Adm, Stream_Audio, 0, 0);
+        Fill(Stream_General, 0, General_CompliantWith, Adm->Retrieve(Stream_General, 0, General_CompliantWith));
+        if (HasBroadcastMetadata)
+        {
+            //ITU-R BS.2088-2: XML metadata should be used, bext or ubxt content is replaced
+            auto Fill_Item=[&](const char* Parameter, const char* Name, const string& Value_String, bool IsText)
+            {
+                if (Value_String.empty())
+                    return;
+                Ztring Current=Retrieve(Stream_General, 0, Parameter);
+                Fill(Stream_General, 0, Parameter, Value_String, true, true);
+                const auto& New=Retrieve(Stream_General, 0, Parameter);
+                if (!Current.empty() && Current!=New)
+                {
+                    const char* Legacy=IsText?(ubxt_Present?"ubxt":"bext"):(bext_Present?"bext":"ubxt");
+                    Fill_Conformance(conformance::Riff_BroadcastMetadata_Mismatch, {{"legacy", Legacy}, {"name", Name}, {"muxing_mode", Adm->MuxingMode}, {"actual", Current}, {"expected", New}});
+                }
+            };
+            Fill_Item("Description", "Description", BroadcastMetadata_Clean(BroadcastMetadata->Description), true);
+            //Originator is creator name, OriginatorReference is organisation name only for content converted from bext or ubxt (ITU-R BS.2088-2 11)
+            string CreatorName=BroadcastMetadata_Clean(BroadcastMetadata->CreatorName);
+            string OrganisationName=BroadcastMetadata_Clean(BroadcastMetadata->OrganisationName);
+            if (CreatorName.empty() && !BroadcastMetadata->IsFromBext)
+                CreatorName=OrganisationName;
+            Fill_Item("Producer", "Originator", CreatorName, true);
+            if (BroadcastMetadata->IsFromBext)
+                Fill_Item("Producer_Reference", "OriginatorReference", OrganisationName, true);
+            string Date=BroadcastMetadata_Clean(BroadcastMetadata->CreatedDate);
+            string Time=BroadcastMetadata_Clean(BroadcastMetadata->CreatedTime);
+            if (!Date.empty() && !Time.empty())
+                Date+=' ';
+            Fill_Item("Encoded_Date", "OriginationDate", Date+Time, false);
+            Fill_Item("Encoded_Library_Settings", "CodingHistory", BroadcastMetadata_Clean(BroadcastMetadata->CodingHistory), true);
+            Fill_Item("UMID", "UMID", UMID_Normalize(BroadcastMetadata_Clean(BroadcastMetadata->UMID)), false);
+        }
     }
+    #endif //defined(MEDIAINFO_ADM_YES)
     if (DolbyAudioMetadata) //After ADM for having content inside ADM stuff
         DolbyAudioMetadata->Merge(*this, 0);
-    if (Adm && (!DolbyAudioMetadata || !DolbyAudioMetadata->HasSegment9) && Retrieve_Const(Stream_Audio, 0, "AdmProfile_Format")==__T("Dolby Atmos Master"))
+    #if defined(MEDIAINFO_ADM_YES)
+    if (Adm && (!DolbyAudioMetadata || !DolbyAudioMetadata->HasSegment9) && Retrieve(Stream_Audio, 0, "AdmProfile_Format")==__T("Dolby Atmos Master"))
     {
         Clear(Stream_Audio, 0, "AdmProfile");
         Clear(Stream_Audio, 0, "AdmProfile_Format");
         Clear(Stream_Audio, 0, "AdmProfile_Version");
     }
+    #endif //defined(MEDIAINFO_ADM_YES)
 
     //Time codes
     TimeCode_Fill(__T("ISMP"), INFO_ISMP);
@@ -277,13 +358,16 @@ void File_Riff::Streams_Finish ()
             Temp->second.Parsers[0]->ShouldContinueParsing=false;
 
             //Hack - Before
-            Ztring StreamSize, Codec_Temp;
+            Ztring StreamSize, Codec_Temp, Duration_Temp;
             if (StreamKind_Last==Stream_Video)
+            {
                 Codec_Temp=Retrieve(Stream_Video, StreamPos_Last, Video_Codec); //We want to keep the 4CC of AVI
+                Duration_Temp=Retrieve(Stream_Video, StreamPos_Last, Video_Duration); //We want to keep the duration of AVI, it includes the frames without data
+            }
             StreamSize=Retrieve(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_StreamSize)); //We want to keep the 4CC of AVI
 
             //Merging
-            if (Config->ParseSpeed<=1.0)
+            if (Config->ParseSpeed<1.0)
             {
                 Fill(Temp->second.Parsers[0]);
                 Temp->second.Parsers[0]->Open_Buffer_Unsynch();
@@ -314,7 +398,9 @@ void File_Riff::Streams_Finish ()
                 {
                     Ztring Temp_ID=ID;
                     Merge(*Temp->second.Parsers[0], StreamKind_Last, Pos, StreamPos_Base+Pos);
-                    if (!Retrieve(StreamKind_Last, StreamPos_Last, General_ID).empty())
+                    if (!Duration_Temp.empty())
+                        Fill(Stream_Video, StreamPos_Last, Video_Duration, Duration_Temp, true);
+                    if (!Retrieve_IsEmpty(StreamKind_Last, StreamPos_Last, General_ID))
                     {
                         if (!Temp_ID.empty())
                             Temp_ID+=__T('-');
@@ -348,7 +434,7 @@ void File_Riff::Streams_Finish ()
                             Stream_Prepare(Stream_Text);
                             Temp->second.Parsers[0]->Finish();
                             Merge(*Temp->second.Parsers[0], Stream_Text, Parser_Text_Pos, StreamPos_Last);
-                            Fill(Stream_Text, StreamPos_Last, Text_Duration, Retrieve(Stream_Video, StreamPos_Video, Video_Duration));
+                            Fill(Stream_Text, StreamPos_Last, Text_Duration, Retrieve(Stream_Video, StreamPos_Video, Video_Duration), true);
                             Ztring ID=Retrieve(Stream_Text, StreamPos_Last, Text_ID);
                             Fill(Stream_Text, StreamPos_Last, Text_ID, Retrieve(Stream_Video, Count_Get(Stream_Video)-1, Video_ID)+__T("-")+ID, true);
                             Fill(Stream_Text, StreamPos_Last, Text_ID_String, Retrieve(Stream_Video, Count_Get(Stream_Video)-1, Video_ID_String)+__T("-")+ID, true);
@@ -366,9 +452,9 @@ void File_Riff::Streams_Finish ()
                 {
                     for (size_t Pos=0; Pos<Temp->second.Parsers[0]->Count_Get(Stream_Audio); Pos++)
                     {
-                        if (Retrieve(Stream_Audio, StreamPos_Base+Pos, Audio_CodecID).empty())
+                        if (Retrieve_IsEmpty(Stream_Audio, StreamPos_Base+Pos, Audio_CodecID))
                             Fill(Stream_Audio, StreamPos_Base+Pos, Audio_CodecID, Retrieve(Stream_Audio, StreamPos_Base, Audio_CodecID));
-                        if (Retrieve(Stream_Audio, StreamPos_Base+Pos, Audio_Duration).empty())
+                        if (Retrieve_IsEmpty(Stream_Audio, StreamPos_Base+Pos, Audio_Duration))
                             Fill(Stream_Audio, StreamPos_Base+Pos, Audio_Duration, Retrieve(Stream_Audio, StreamPos_Base, Audio_Duration));
                         if (Pos)
                             Fill(Stream_Audio, StreamPos_Base+Pos, Audio_StreamSize_Encoded, 0, 10, true);
@@ -383,14 +469,14 @@ void File_Riff::Streams_Finish ()
 
             //Hacks - After
             if (!Temp->second.Parsers.empty() && Temp->second.Parsers[0]->Count_Get(StreamKind_Last)==1)
-                Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Retrieve(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_StreamSize_Encoded)).empty()?Generic_StreamSize:Generic_StreamSize_Encoded), StreamSize, true);
+                Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Retrieve_IsEmpty(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_StreamSize_Encoded))?Generic_StreamSize:Generic_StreamSize_Encoded), StreamSize, true);
             if (StreamKind_Last==Stream_Video)
             {
                 if (!Codec_Temp.empty())
                     Fill(Stream_Video, StreamPos_Last, Video_Codec, Codec_Temp, true);
 
                 //120 fps hack
-                const Ztring &FrameRate=Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate);
+                const Variant FrameRate=Retrieve_Value(Stream_Video, StreamPos_Last, Video_FrameRate);
                 if (FrameRate.To_int32u()==120)
                 {
                     float32 FrameRateF=FrameRate.To_float32();
@@ -427,14 +513,14 @@ void File_Riff::Streams_Finish ()
                     Delay=((float)Temp->second.Parsers[0]->Buffer_TotalBytes_FirstSynched)*1000/Temp->second.Rate;
                     Delay_IsValid=true;
                 }
-                else if (Temp->second.Parsers[0]->Retrieve(Stream_Audio, 0, Audio_BitRate).To_int64u()!=0)
+                else if (Temp->second.Parsers[0]->Retrieve_Value(Stream_Audio, 0, Audio_BitRate).To_int64u()!=0)
                 {
-                    Delay=((float)Temp->second.Parsers[0]->Buffer_TotalBytes_FirstSynched)*1000/Temp->second.Parsers[0]->Retrieve(Stream_Audio, 0, Audio_BitRate).To_int64u();
+                    Delay=((float)Temp->second.Parsers[0]->Buffer_TotalBytes_FirstSynched)*1000/Temp->second.Parsers[0]->Retrieve_Value(Stream_Audio, 0, Audio_BitRate).To_int64u();
                     Delay_IsValid=true;
                 }
-                else if (Temp->second.Parsers[0]->Retrieve(Stream_Audio, 0, Audio_BitRate_Nominal).To_int64u()!=0)
+                else if (Temp->second.Parsers[0]->Retrieve_Value(Stream_Audio, 0, Audio_BitRate_Nominal).To_int64u()!=0)
                 {
-                    Delay=((float)Temp->second.Parsers[0]->Buffer_TotalBytes_FirstSynched)*1000/Temp->second.Parsers[0]->Retrieve(Stream_Audio, 0, Audio_BitRate_Nominal).To_int64u();
+                    Delay=((float)Temp->second.Parsers[0]->Buffer_TotalBytes_FirstSynched)*1000/Temp->second.Parsers[0]->Retrieve_Value(Stream_Audio, 0, Audio_BitRate_Nominal).To_int64u();
                     Delay_IsValid=true;
                 }
 
@@ -461,7 +547,7 @@ void File_Riff::Streams_Finish ()
                                                    || Retrieve(Stream_Video, StreamPos_Last, Video_Format)==__T("DV")
                                                    || Retrieve(Stream_Video, StreamPos_Last, Video_Codec)==__T("DV")))
                 {
-                    if (Retrieve(Stream_General, 0, General_Recorded_Date).empty())
+                    if (Retrieve_IsEmpty(Stream_General, 0, General_Recorded_Date))
                         Fill(Stream_General, 0, General_Recorded_Date, Temp->second.Parsers[0]->Retrieve(Stream_General, 0, General_Recorded_Date));
 
                     //Video and Audio are together
@@ -473,7 +559,7 @@ void File_Riff::Streams_Finish ()
                         size_t Pos=Count_Get(Stream_Audio)-1;
                         Merge(*Temp->second.Parsers[0], Stream_Audio, Audio_Pos, StreamPos_Last);
                         Fill(Stream_Audio, Pos, Audio_MuxingMode, "DV");
-                        Fill(Stream_Audio, Pos, Audio_Duration, Retrieve(Stream_Video, Temp->second.StreamPos, Video_Duration));
+                        Fill(Stream_Audio, Pos, Audio_Duration, Retrieve(Stream_Video, Temp->second.StreamPos, Video_Duration), true);
                         Fill(Stream_Audio, Pos, "MuxingMode_MoreInfo", __T("Muxed in Video #")+Ztring().From_Number(Temp->second.StreamPos+1));
                         Fill(Stream_Audio, Pos, Audio_StreamSize_Encoded, 0); //Included in the DV stream size
                         Ztring ID=Retrieve(Stream_Audio, Pos, Audio_ID);
@@ -491,7 +577,7 @@ void File_Riff::Streams_Finish ()
         //Duration
         if (Temp->second.PacketCount>0)
         {
-            if (StreamKind_Last==Stream_Video) // && Retrieve(Stream_Video, StreamPos_Last, Video_Duration).empty())
+            if (StreamKind_Last==Stream_Video) // && Retrieve_IsEmpty(Stream_Video, StreamPos_Last, Video_Duration))
             {
                 //Duration in case it is missing from header (malformed header...)
                 if (Temp->second.indx_Duration && Temp->second.Rate)
@@ -523,20 +609,20 @@ void File_Riff::Streams_Finish ()
                 #endif
                 if (Retrieve(Stream_Audio, StreamPos_Last, Audio_Format)==__T("PCM"))
                 {
-                    int64u Resolution=Retrieve(Stream_Audio, StreamPos_Last, Audio_BitDepth).To_int64u();
-                    int64u Channels=Retrieve(Stream_Audio, StreamPos_Last, Audio_Channel_s_).To_int64u();
+                    int64u Resolution=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_BitDepth);
+                    int64u Channels=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_Channel_s_);
                     if (Resolution>0 && Channels>0)
                         SamplingCount=Temp->second.StreamSize*8/Resolution/Channels;
                 }
                 if (Retrieve(Stream_Audio, StreamPos_Last, Audio_Format)==__T("ADPCM"))
                 {
-                    int64u Resolution=Retrieve(Stream_Audio, StreamPos_Last, Audio_BitDepth).To_int64u();
-                    int64u Channels=Retrieve(Stream_Audio, StreamPos_Last, Audio_Channel_s_).To_int64u();
+                    int64u Resolution=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_BitDepth);
+                    int64u Channels=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_Channel_s_);
                     if (Resolution>0 && Channels>0)
                         SamplingCount=(int64u)(Temp->second.StreamSize*8/Resolution/Channels*0.98); //0.98 is not precise!
 
                     //ADPCM estimation is not precise, if container sampling count is around our value, using it rather than the estimation
-                    float32 SamplingRate=Retrieve(Stream_Audio, StreamPos_Last, Audio_SamplingRate).To_float32();
+                    float32 SamplingRate=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_SamplingRate);
                     if (SamplingRate>0
                      && SamplingCount*1000/SamplingRate<((float32)avih_TotalFrame)/avih_FrameRate*1000*1.10
                      && SamplingCount*1000/SamplingRate>((float32)avih_TotalFrame)/avih_FrameRate*1000*0.10)
@@ -545,7 +631,7 @@ void File_Riff::Streams_Finish ()
                 //One AC-3 frame is 32 ms
                 //One DTS frame is 21 ms
 
-                float32 SamplingRate=Retrieve(Stream_Audio, StreamPos_Last, Audio_SamplingRate).To_float32();
+                float32 SamplingRate=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_SamplingRate);
                 if (SamplingCount>0 && SamplingRate>0)
                     Fill(Stream_Audio, StreamPos_Last, Audio_Duration, SamplingCount*1000/SamplingRate, 0, true);
                 else if (Temp->second.indx_Duration && Temp->second.Rate)
@@ -557,14 +643,14 @@ void File_Riff::Streams_Finish ()
                 if (Stream[0x30300000].PacketCount && Temp->second.PacketCount)
                 {
                     Fill(Stream_Audio, StreamPos_Last, "Interleave_VideoFrames", (float)Stream[0x30300000].PacketCount/Temp->second.PacketCount, 2);
-                    if (Retrieve(Stream_Video, 0, Video_FrameRate).To_float32())
+                    if (Retrieve_Value(Stream_Video, 0, Video_FrameRate).To_float32())
                     {
-                        Fill(Stream_Audio, StreamPos_Last, "Interleave_Duration", (float)Stream[0x30300000].PacketCount/Temp->second.PacketCount*1000/Retrieve(Stream_Video, 0, Video_FrameRate).To_float32(), 0);
+                        Fill(Stream_Audio, StreamPos_Last, "Interleave_Duration", (float)Stream[0x30300000].PacketCount/Temp->second.PacketCount*1000/Retrieve_Value(Stream_Video, 0, Video_FrameRate).To_float32(), 0);
                         Ztring Interleave_Duration_String;
                         Interleave_Duration_String+=Retrieve(Stream_Audio, StreamPos_Last, "Interleave_Duration");
                         Interleave_Duration_String+=__T(" ");
                         Interleave_Duration_String+=MediaInfoLib::Config.Language_Get(__T("ms"));
-                        if (!Retrieve(Stream_Audio, StreamPos_Last, "Interleave_VideoFrames").empty())
+                        if (!Retrieve_IsEmpty(Stream_Audio, StreamPos_Last, "Interleave_VideoFrames"))
                         {
                             Interleave_Duration_String+=__T(" (");
                             Interleave_Duration_String+=MediaInfoLib::Config.Language_Get(Retrieve(Stream_Audio, StreamPos_Last, "Interleave_VideoFrames"), __T(" video frames"));
@@ -593,13 +679,18 @@ void File_Riff::Streams_Finish ()
             {
                 if (StreamKind_Last==Stream_Video && Temp->second.Rate)
                     Fill(Stream_Video, StreamPos_Last, Video_Source_Duration, ((float64)Temp->second.PacketCount)*1000*Temp->second.Scale/Temp->second.Rate, 0);
-                if (StreamKind_Last==Stream_Audio && Temp->second.Rate)
+                if (StreamKind_Last==Stream_Audio && Temp->second.Rate && Temp->second.AvgBytesPerSec)
                 {
                     float64 Duration_Source=((float64)Temp->second.StreamSize)*1000/Temp->second.AvgBytesPerSec;
-                    float64 Duration_Header=Retrieve(Stream_Audio, StreamPos_Last, Audio_Duration).To_float64();
+                    float64 Duration_Header=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_Duration);
                     float64 Difference=Duration_Source-Duration_Header;
+                    float64 Duration_Video=(avih_TotalFrame && avih_FrameRate)?(((float64)avih_TotalFrame)*1000/avih_FrameRate):0;
                     if (Temp->second.Scale!=1 && float64_int64s(Duration_Header/Duration_Source)==Temp->second.Scale)
                         Fill(Stream_Audio, StreamPos_Last, Audio_Duration, Duration_Source, 0, true); //Found 1 stream with Scale not being right
+                    else if (Duration_Video && Retrieve_IsEmpty(Stream_Audio, StreamPos_Last, Audio_SamplingCount)
+                          && (Duration_Header<Duration_Video*0.90 || Duration_Header>Duration_Video*1.10)
+                          && Duration_Source>Duration_Video*0.90 && Duration_Source<Duration_Video*1.10)
+                        Fill(Stream_Audio, StreamPos_Last, Audio_Duration, Duration_Source, 0, true); //Header far from the video duration while the stream size matches it, same rule as the strh duration
                     else if (Difference<-2 || Difference>2) //+/- 2 ms
                         Fill(Stream_Audio, StreamPos_Last, Audio_Source_Duration, Duration_Source, 0, true);
                 }
@@ -608,8 +699,8 @@ void File_Riff::Streams_Finish ()
 
         if (StreamKind_Last==Stream_Audio && Retrieve(Stream_Audio, StreamPos_Last, Audio_Format)==__T("MPEG Audio"))
         {
-            Ztring Delay = Retrieve(Stream_Audio, StreamPos_Last, Audio_Delay);
-            Ztring Delay_Original = Retrieve(Stream_Audio, StreamPos_Last, Audio_Delay_Original);
+            const Variant Delay = Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_Delay);
+            const Variant Delay_Original = Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_Delay_Original);
             if (!Delay.empty() && !Delay_Original.empty())
             {
                 Fill(Stream_Audio, StreamPos_Last, Audio_Delay, Delay.To_float64()+ Delay_Original.To_float64(), 0, true);
@@ -628,7 +719,7 @@ void File_Riff::Streams_Finish ()
     if (Count_Get(Stream_Video))
     {
         //ODML
-        if (dmlh_TotalFrame!=0 && Retrieve(Stream_Video, 0, Video_Duration).empty())
+        if (dmlh_TotalFrame!=0 && Retrieve_IsEmpty(Stream_Video, 0, Video_Duration))
             for (size_t StreamPos=0; StreamPos<Count_Get(Stream_Video); StreamPos++)
                 Fill(Stream_Video, StreamPos, Video_FrameCount, dmlh_TotalFrame, 10, true);
     }
@@ -661,7 +752,7 @@ void File_Riff::Streams_Finish ()
     if (Count_Get(Stream_Video)==1)
     {
         Streams_Finish_StreamOnly();
-             if (!Retrieve(Stream_Video, 0, Video_Format_Commercial_IfAny).empty())
+             if (!Retrieve_IsEmpty(Stream_Video, 0, Video_Format_Commercial_IfAny))
         {
             Fill(Stream_General, 0, General_Format_Commercial_IfAny, Retrieve(Stream_Video, 0, Video_Format_Commercial_IfAny));
             Fill(Stream_General, 0, General_Format_Commercial, __T("AVI ")+Retrieve(Stream_Video, 0, Video_Format_Commercial_IfAny));
@@ -691,13 +782,51 @@ void File_Riff::Streams_Finish ()
     {
         if (Retrieve(Stream_Audio, StreamPos_Last, Audio_Format)==__T("PCM"))
         {
-            int64u Resolution=Retrieve(Stream_Audio, StreamPos_Last, Audio_BitDepth).To_int64u();
+            int64u Resolution=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_BitDepth);
             if (Resolution==24)
             {
-                int64u SamplingRate=Retrieve(Stream_Audio, StreamPos_Last, Audio_SamplingRate).To_int64u();
+                int64u SamplingRate=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_SamplingRate);
                 if (SamplingRate==44100*8 || SamplingRate==48000*8)
                     Fill(Stream_Audio, StreamPos_Last, Audio_Format_Commercial_IfAny, "DXD");
             }
+        }
+    }
+
+    //Cue points
+    if (!Cue_Points.empty() && SamplesPerSec)
+    {
+        std::multimap<int32u, const cue_point*> Cue_Points_Sorted;
+        for (const auto& Cue_Point : Cue_Points)
+            if (Cue_Point.second.SampleOffset!=(int32u)-1)
+                Cue_Points_Sorted.emplace(Cue_Point.second.SampleOffset, &Cue_Point.second);
+        if (!Cue_Points_Sorted.empty())
+        {
+            Stream_Prepare(Stream_Menu);
+            Fill(Stream_Menu, StreamPos_Last, Menu_Chapters_Pos_Begin, Count_Get(Stream_Menu, StreamPos_Last), 10, true);
+            for (const auto& Cue_Point : Cue_Points_Sorted)
+            {
+                Ztring Time=Ztring().Duration_From_Milliseconds((int64u)Cue_Point.first*1000/SamplesPerSec);
+                Ztring Text;
+                for (const auto Item : { &Cue_Point.second->Label, &Cue_Point.second->Text, &Cue_Point.second->Note })
+                {
+                    bool IsText=!Item->empty();
+                    for (const auto C : *Item)
+                        if (((int32u)C<0x20 && C!=__T('\t')) || C==0x7F)
+                        {
+                            IsText=false; //e.g. private data with key/value pairs, not a human readable marker
+                            break;
+                        }
+                    if (IsText)
+                    {
+                        Text=*Item;
+                        break;
+                    }
+                }
+                if (Text.empty())
+                    Text=Time;
+                Fill(Stream_Menu, StreamPos_Last, Time.To_UTF8().c_str(), Text);
+            }
+            Fill(Stream_Menu, StreamPos_Last, Menu_Chapters_Pos_End, Count_Get(Stream_Menu, StreamPos_Last), 10, true);
         }
     }
 }
@@ -859,6 +988,7 @@ bool File_Riff::Header_Begin()
                 Alignement_ExtraByte=0;
 
             Buffer_DataToParse_End=0;
+            Buffer_DataToParse_IsNotParsed=false;
         }
 
         // Fake header
@@ -887,7 +1017,9 @@ bool File_Riff::Header_Begin()
         }
 
         bool ShouldStop=false;
-        if (Kind!=Kind_Axml && Config->ParseSpeed<1.0 && File_Offset+Buffer_Offset+Element_Offset-Buffer_DataToParse_Begin>=256*1024)
+        if (Buffer_DataToParse_IsNotParsed)
+            ShouldStop=true; //The rest of the chunk would be read without being parsed
+        else if (Kind!=Kind_Axml && Config->ParseSpeed<1.0 && File_Offset+Buffer_Offset+Element_Offset-Buffer_DataToParse_Begin>=256*1024)
         {
             ShouldStop=true;
             for (std::map<int32u, stream>::iterator StreamItem=Stream.begin(); StreamItem!=Stream.end(); ++StreamItem)
@@ -916,6 +1048,7 @@ bool File_Riff::Header_Begin()
         {
             Buffer_DataToParse_Begin=(int64u)-1;
             Buffer_DataToParse_End=0;
+            Buffer_DataToParse_IsNotParsed=false;
             return false;
         }
 
@@ -978,11 +1111,13 @@ void File_Riff::Header_Parse()
         int64u Size_Complete;
         Skip_XX(12,                                             "Name (GUID)");
         Get_L8 (Size_Complete,                                  "Size");
+        if (Element_IsWaitingForMoreData())
+            return;
 
         //Alignment
         if (Name!=Elements::riff && Size_Complete%8)
         {
-            Alignement_ExtraByte=Size_Complete%8;
+            Alignement_ExtraByte=8-Size_Complete%8;
             Size_Complete+=Alignement_ExtraByte; //Always 8-byte aligned
         }
         else
@@ -1004,6 +1139,7 @@ void File_Riff::Header_Parse()
             else
                 Buffer_DataToParse_End=File_Size; //Found one file with 0 as size of data part
             Size_Complete=Element_Offset;
+            Alignement_ExtraByte=0; //The padding is after the data, not after this header
         }
 
         //Filling
@@ -1018,6 +1154,8 @@ void File_Riff::Header_Parse()
         Get_B4 (Size,                                           "Size");
     else
         Get_L4 (Size,                                           "Size");
+    if (Element_IsWaitingForMoreData())
+        return;
 
     //RF64
     int64u Size_Complete=Size;
@@ -1053,8 +1191,19 @@ void File_Riff::Header_Parse()
     }
 
     //Testing malformed (not word aligned)
+    bool IsNotWordAligned_Deferred=false;
     if (!IsNotWordAligned_Tested && !IsBigEndian && Size_Complete %2)
     {
+        auto IsNotWordAligned_Check=[](const int8u* After, size_t After_Size) //Start of a chunk name right after the chunk
+        {
+            auto IsNameByte=[](int8u Value) {return (Value>='A' && Value<='z') || (Value>='0' && Value<='9') || Value==' ';};
+            auto IsName=[&IsNameByte](const int8u* Name) {return IsNameByte(Name[0]) && IsNameByte(Name[1]) && IsNameByte(Name[2]) && IsNameByte(Name[3]);};
+            if (!After_Size)
+                return false;
+            if (After[0]<'0' || After[0]>'9')
+                return IsNameByte(After[0]);
+            return After_Size>=5 && IsName(After) && !IsName(After+1); //Digit, e.g. "01wb" in AVI, but also a possible value of a padding byte followed by a name
+        };
         if (File_Offset+Buffer_Offset+8+Size_Complete==File_Size)
             IsNotWordAligned=true;
         #if defined(MEDIAINFO_FILE_YES) //TODO: seek if file API is not available
@@ -1062,15 +1211,40 @@ void File_Riff::Header_Parse()
         {
             File F(File_Name);
             F.GoTo(File_Offset+Buffer_Offset+8+Size_Complete); // TODO: remove this code and check non word aligned streams directly
-            int8u Temp;
-            if (F.Read(&Temp, 1))
-            {
-                if (!((Temp<'A' || Temp>'z') && Temp!=' '))
-                    IsNotWordAligned=true;
-            }
+            int8u Temp[5];
+            if (IsNotWordAligned_Check(Temp, F.Read(Temp, 5)))
+                IsNotWordAligned=true;
         }
         #endif //defined(MEDIAINFO_FILE_YES)
-        IsNotWordAligned_Tested=true;
+        else if (File_Offset+Buffer_Offset+8+Size_Complete<File_Size) //No file name (e.g. stdin), the bytes after the chunk from the buffer
+        {
+            int64u After_Size=File_Size-(File_Offset+Buffer_Offset+8+Size_Complete);
+            if (After_Size>5)
+                After_Size=5;
+            if (Size_Complete<=Buffer_Size-Buffer_Offset && 8+Size_Complete+After_Size<=Buffer_Size-Buffer_Offset) //Size_Complete alone first, the sum may wrap with a 64-bit size
+            {
+                if (IsNotWordAligned_Check(Buffer+Buffer_Offset+8+(size_t)Size_Complete, (size_t)After_Size))
+                    IsNotWordAligned=true;
+            }
+            else if (Size_Complete<=Buffer_MaximumSize && 8+Size_Complete+After_Size<=Buffer_MaximumSize
+                  && Name!=Elements::LIST && Name!=Elements::RIFF && Name!=Elements::RF64 && Name!=Elements::BW64 && Name!=Elements::ON2_
+                  && Name!=Elements::WAVE_data && Name!=Elements::AIFF_SSND && Name!=Elements::WAVE_axml) //Not for a chunk whose content is not kept in the buffer
+            {
+                Element_WaitForMoreData();
+                return;
+            }
+            else
+                IsNotWordAligned_Deferred=true; //Nothing to decide yet, the next odd-sized chunk is tested
+        }
+        if (!IsNotWordAligned_Deferred)
+        {
+            IsNotWordAligned_Tested=true;
+            if (IsNotWordAligned)
+                for (const auto& List : NotWordAligned_PaddedLists)
+                    if (List.first<Element_Level-1 && Element[List.first].Next==List.second)
+                        Element[List.first].Next--; //Still open list, its end was set with a padding byte
+            NotWordAligned_PaddedLists.clear();
+        }
     }
 
     //Coherency
@@ -1107,6 +1281,8 @@ void File_Riff::Header_Parse()
         if (Name==Elements::BW64)
             IsRIFF64=IsBW64=true;
         Get_C4 (Name,                                           "Real Name");
+        if (IsNotWordAligned_Deferred && Alignement_ExtraByte)
+            NotWordAligned_PaddedLists.emplace_back(Element_Level-1, File_Offset+Buffer_Offset+8+Size_Complete); //Padding byte to remove if the file is found not word aligned while the list is open
 
         //Handling buggy files
         if (Size_Complete>=8 && Size_Complete<12) //Not possible (would contain only the name of the RIFF block + the name of the sub-element, no size)
@@ -1131,13 +1307,19 @@ void File_Riff::Header_Parse()
         Name=Elements::AVI_;
 
     //Tests
-    if (Element_Level==2 && Name==Elements::WAVE && !IsRIFF64 && File_Size>0xFFFFFFFF)
+    if (Element_Level==2 && Name==Elements::WAVE && !IsRIFF64 && File_Size!=(int64u)-1 && File_Size>0xFFFFFFFF)
         IsWaveBroken=true; //Non standard big files detection
     if (IsWaveBroken && (Name==Elements::WAVE || Name==Elements::WAVE_data))
         Size_Complete=File_Size-(File_Offset+Buffer_Offset+8); //Non standard big files detection
+    if (movi_Size && !Config->File_IsSeekable_Get() && Element_Level==(rec__Present?(size_t)5:(size_t)4) && Element[2].Code==Elements::AVI__movi && File_Offset+Buffer_Offset+8+Size_Complete-Alignement_ExtraByte>Element[2].Next)
+    {
+        GoTo(Element[2].Next, "AVI"); //Not seekable, chunks parsed in one pass: a damaged chunk ends it, the old index is after the list
+        return;
+    }
     if (movi_Size && Size_Complete>movi_Size/2 && 8+Size_Complete>1024*1024 && !((Name&0xFFFF0000)==0x69780000 || (Name&0x0000FFFF)==0x00006978) && Element_Level==(rec__Present?(size_t)5:(size_t)4) && Buffer_Offset+8+Size_Complete>Buffer_Size)
     {
         Buffer_DataToParse_End=File_Offset+Buffer_Offset+8+Size_Complete;
+        Buffer_DataToParse_IsNotParsed=Stream.find(Name&0xFFFF0000)==Stream.end(); //e.g. an ID and a size which are garbage in a damaged file
         Size_Complete=Buffer_Size-(Buffer_Offset+8);
     }
     if ((Name==Elements::WAVE_data || Name==Elements::AIFF_SSND || Name==Elements::WAVE_axml))
@@ -1164,7 +1346,7 @@ void File_Riff::Header_Parse()
 //---------------------------------------------------------------------------
 bool File_Riff::BookMark_Needed()
 {
-    if (!movi_Size || SecondPass)
+    if (!movi_Size || SecondPass || !Config->File_IsSeekable_Get()) //Not seekable: the chunks are parsed in the first pass
         return false;
 
     //Go to the first usefull chunk
@@ -1173,17 +1355,7 @@ bool File_Riff::BookMark_Needed()
 
     Stream_Structure_Temp=Stream_Structure.begin();
     if (!Stream_Structure.empty())
-    {
-        #if MEDIAINFO_HASH
-            if (Config->File_Hash_Get().to_ulong())
-            {
-                GoTo(0);
-                Hash_ParseUpTo=Stream_Structure_Temp->first;
-            }
-            else
-        #endif //MEDIAINFO_HASH
-                GoTo(Stream_Structure_Temp->first);
-    }
+        GoTo(Stream_Structure_Temp->first);
     NeedOldIndex=false;
     SecondPass=true;
     Index_Pos.clear(); //We didn't succeed to find theses indexes :(

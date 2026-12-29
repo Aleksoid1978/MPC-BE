@@ -24,6 +24,7 @@
 #if defined(MEDIAINFO_DIRECTORY_YES)
 #include "ZenLib/Dir.h"
 #endif //defined(MEDIAINFO_DIRECTORY_YES)
+#include "ZenLib/FileName.h"
 #include "MediaInfo/Reader/Reader_Directory.h"
 #include "MediaInfo/File__Analyse_Automatic.h"
 #include <algorithm>
@@ -87,23 +88,28 @@ size_t MediaInfoList_Internal::Open(const String &File_Name, const fileoptions_t
     //Get all filenames
     ZtringList List;
     #if defined(MEDIAINFO_DIRECTORY_YES)
-    if (Dir::Exists(File_Name))
+    ZtringList Listed;
+    bool IsDirectory=Dir::Exists(File_Name);
+    bool HasWildcards=File_Name.find(__T("://"))==string::npos && (FileName::FullName_RFind(File_Name, __T('*'))!=string::npos || FileName::FullName_RFind(File_Name, __T('?'))!=string::npos); //Wildcards as Dir::GetAllFileNames() expands them, * and ? of the last path component ("?" of an URL starts its query)
+    #if defined(MEDIAINFO_FILE_YES)
+        if (HasWildcards && File::Exists(File_Name))
+            HasWildcards=false; //A file named with * or ? (not possible on Windows) is opened as it is, not filtered as listed names are
+    #endif //defined(MEDIAINFO_FILE_YES)
+    if (IsDirectory || HasWildcards)
+        Listed=Dir::GetAllFileNames(File_Name, (Options&FileOption_NoRecursive)?Dir::Include_Files:((Dir::dirlist_t)(Dir::Include_Files|Dir::Parse_SubDirs))); //Also the names which are not parsed, e.g. the files of a directory which is parsed as a whole
+    if (IsDirectory || !Listed.empty()) //A name with wildcards which matches nothing is opened as it is, e.g. for "File not found"
     {
-        List=Dir::GetAllFileNames(File_Name, (Options&FileOption_NoRecursive)?Dir::Include_Files:((Dir::dirlist_t)(Dir::Include_Files|Dir::Parse_SubDirs)));
+        List=Listed;
         sort(List.begin(), List.end());
 
         #if MEDIAINFO_ADVANCED
             if (MediaInfoLib::Config.ParseOnlyKnownExtensions_IsSet())
             {
                 set<Ztring> ExtensionsList=MediaInfoLib::Config.ParseOnlyKnownExtensions_GetList_Set();
-                bool AcceptNoExtension=ExtensionsList.find(Ztring())!=ExtensionsList.end();
                 for (size_t i=List.size()-1; i!=(size_t)-1; i--)
                 {
-                    const Ztring& Name=List[i];
-                    size_t Extension_Pos=Name.rfind(__T('.'));
-                    if (Extension_Pos!=string::npos && ExtensionsList.find(Name.substr(Extension_Pos+1))==ExtensionsList.end()
-                     || Extension_Pos==string::npos && !AcceptNoExtension)
-                            List.erase(List.begin()+i);
+                    if (ExtensionsList.find(FileName::Extension_Get(List[i]))==ExtensionsList.end())
+                        List.erase(List.begin()+i);
                 }
             }
         #endif //MEDIAINFO_ADVANCED
@@ -126,6 +132,9 @@ size_t MediaInfoList_Internal::Open(const String &File_Name, const fileoptions_t
     for (ZtringList::iterator L=List.begin(); L!=List.end(); ++L)
         ToParse.push(*L);
     ToParse_Total+=List.size();
+    #if defined(MEDIAINFO_DIRECTORY_YES)
+        ToParse_Listed+=Listed;
+    #endif //defined(MEDIAINFO_DIRECTORY_YES)
     if (ToParse_Total)
         State=ToParse_AlreadyDone*10000/ToParse_Total;
     else
@@ -146,13 +155,16 @@ size_t MediaInfoList_Internal::Open(const String &File_Name, const fileoptions_t
     else
     {
         Entry(); //Normal parsing
-        return Count_Get();
+        return CountValid;
     }
 }
 
 #if defined(MEDIAINFO_FILE_YES)
-static size_t RemoveFilesFromList(std::queue<String>& ToParse, Ztring CompleteName_Begin, const Ztring &CompleteName_Last)
+static size_t RemoveFilesFromList(std::queue<String>& ToParse, const Ztring &CompleteName_First, const Ztring &CompleteName_Last_)
 {
+    //Names from the root, the names in the list and the names given by the parser may be in different forms
+    Ztring CompleteName_Begin=ZenLib::FileName::Absolute_Get(CompleteName_First);
+    Ztring CompleteName_Last=ZenLib::FileName::Absolute_Get(CompleteName_Last_);
     size_t Removed=0;
     size_t Pos=0;
     for (; Pos<CompleteName_Begin.size(); Pos++)
@@ -165,7 +177,7 @@ static size_t RemoveFilesFromList(std::queue<String>& ToParse, Ztring CompleteNa
     if (Pos<CompleteName_Begin.size())
     {
         CompleteName_Begin.resize(Pos);
-        while (!ToParse.empty() && ToParse.front().find(CompleteName_Begin)==0)
+        while (!ToParse.empty() && ZenLib::FileName::Absolute_Get(ToParse.front()).find(CompleteName_Begin)==0)
         {
             ToParse.pop();
             Removed++;
@@ -178,7 +190,14 @@ static size_t RemoveFilesFromList(std::queue<String>& ToParse, Ztring CompleteNa
 void MediaInfoList_Internal::Entry()
 {
     if (ToParse_Total==0)
+    {
+        #if defined(MEDIAINFO_DIRECTORY_YES)
+            CriticalSectionLocker CSL(CS);
+            Dir::ReleaseFileNames(ToParse_Listed); //No file to parse, e.g. a directory without file of a known extension
+            ToParse_Listed.clear();
+        #endif //defined(MEDIAINFO_DIRECTORY_YES)
         return;
+    }
 
     for (;;)
     {
@@ -189,9 +208,10 @@ void MediaInfoList_Internal::Entry()
             ToParse.pop();
             #if defined(MEDIAINFO_FILE_YES)
                 bool Skip=false;
+                const Ztring FileName_FromRoot=ToParse_ToIgnore.empty()?Ztring():ZenLib::FileName::Absolute_Get(FileName);
                 for (size_t i=0; i<ToParse_ToIgnore.size(); i++)
                 {
-                    if (ToParse_ToIgnore[i]==FileName)
+                    if (ToParse_ToIgnore[i]==FileName_FromRoot)
                     {
                         ToParse_ToIgnore.erase(ToParse_ToIgnore.begin()+i);
                         ToParse_AlreadyDone++;
@@ -231,6 +251,8 @@ void MediaInfoList_Internal::Entry()
             }
             CS.Enter();
             ToParse_AlreadyDone++;
+            if (MI->Count_Get(Stream_General))
+                CountValid++;
 
             #if defined(MEDIAINFO_FILE_YES)
                 //Removing sequences of files from the list
@@ -252,13 +274,7 @@ void MediaInfoList_Internal::Entry()
                                 {
                                     Ztring Dir=MI->Get(Stream_General, 0, General_CompleteName);
                                     if (!Dir.empty() && Dir[Dir.size()-1]!=__T('/') && Dir[Dir.size()-1]!=__T('\\'))
-                                    {
-                                        size_t Separator_Pos=Dir.find_last_of(__T("\\/"));
-                                        if (Separator_Pos!=string::npos)
-                                            Dir.resize(Separator_Pos+1);
-                                        else
-                                            Dir.clear();
-                                    }
+                                        Dir=ZenLib::FileName::FromFolder_Get(Dir, Ztring());
                                     size_t i;
                                     if (PathSeparator!=__T('/'))
                                         while ((i=Source.find(__T('/')))!=string::npos)
@@ -266,10 +282,10 @@ void MediaInfoList_Internal::Entry()
                                     if (PathSeparator!=__T('\\'))
                                         while ((i=Source.find(__T('\\')))!=string::npos)
                                             Source[i]=PathSeparator;
-                                    Source=Dir+Source;
+                                    Source=ZenLib::FileName::Absolute_Get(Dir+Source);
                                     i=0;
                                     for (; i<Info.size(); i++)
-                                        if (Info[i]->Get(Stream_General, 0, General_CompleteName)==Source)
+                                        if (ZenLib::FileName::Absolute_Get(Info[i]->Get(Stream_General, 0, General_CompleteName))==Source)
                                         {
                                             delete Info[i];
                                             Info.erase(Info.begin()+i);
@@ -288,6 +304,10 @@ void MediaInfoList_Internal::Entry()
         //    printf("%f done (%i/%i %s)\n", ((float)State)/100, (int)ToParse_AlreadyDone, (int)ToParse_Total, Ztring(ToParse.front()).To_UTF8().c_str());
         if (IsTerminating() || State==10000)
         {
+            #if defined(MEDIAINFO_DIRECTORY_YES)
+                Dir::ReleaseFileNames(ToParse_Listed); //All the files are parsed
+                ToParse_Listed.clear();
+            #endif //defined(MEDIAINFO_DIRECTORY_YES)
             CS.Leave();
             break;
         }
@@ -373,6 +393,10 @@ void MediaInfoList_Internal::Close(size_t FilePos)
     ToParse = {};
     ToParse_AlreadyDone=0;
     ToParse_Total=0;
+    #if defined(MEDIAINFO_DIRECTORY_YES)
+        Dir::ReleaseFileNames(ToParse_Listed);
+        ToParse_Listed.clear();
+    #endif //defined(MEDIAINFO_DIRECTORY_YES)
 }
 
 //***************************************************************************
@@ -507,6 +531,13 @@ String MediaInfoList_Internal::Option (const String &Option, const String &Value
     }
     else if (OptionLower.find(__T("file_"))==0)
     {
+        if (OptionLower==__T("file_displaycaptions") || OptionLower==__T("file_probecaption"))
+        {
+            //Value checked now, errors are not reported when the option is applied to each file
+            Ztring Result=MediaInfo_Config_MediaInfo().Option(Option, Value);
+            if (!Result.empty())
+                return Result;
+        }
         for (size_t i=0; i<Info.size(); i++) //Applies to both past and future items
             Info[i]->Option(Option, Value);
         Config_MediaInfo_Items[Option]=Value;

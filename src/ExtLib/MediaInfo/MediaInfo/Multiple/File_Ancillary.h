@@ -17,6 +17,8 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/File__Analyze.h"
+#include <map>
+#include <set>
 #include <vector>
 //---------------------------------------------------------------------------
 
@@ -39,6 +41,7 @@ public :
     float64 AspectRatio;
     float64 FrameRate;
     int32u  LineNumber;
+    int8u   WrappingType; //SMPTE ST 436, 0 if unknown
     enum format
     {
         None,
@@ -48,10 +51,11 @@ public :
 
     //In/Out
     #if defined(MEDIAINFO_EIA608_YES)
-        File__Analyze*  Eia608_Parser;
+        File__Analyze*  Eia608_Parsers[2]; //Per field
     #endif //defined(MEDIAINFO_CDP_YES)
     #if defined(MEDIAINFO_CDP_YES)
         std::vector<buffer_data*> Cdp_Data;
+        std::vector<int64u> Cdp_Data_DTS;
         File__Analyze*  Cdp_Parser;
     #endif //defined(MEDIAINFO_CDP_YES)
     #if defined(MEDIAINFO_AFDBARDATA_YES)
@@ -101,6 +105,11 @@ private :
     typedef std::map<string,  streaminfo> perid;
 
     std::vector<std::vector<perid> > Unknown;
+    std::map<int16u, std::set<int8u> > WrappingTypes; //Per DID and SDID
+    std::map<int16u, std::map<string, std::set<int8u> > > WrappingTypes_Unknown; //Per DID and SDID and per stream of the unknown content
+    std::set<int8u> WrappingTypes_Eia608[2]; //Per field
+    void WrappingType_Fill(stream_t StreamKind, size_t StreamPos, int16u DID_SDID, int16u Mask=0xFFFF);
+    void WrappingType_Fill(stream_t StreamKind, size_t StreamPos, const std::set<int8u>& Types);
     bool TestAndPrepare(const string* Unique=NULL);
     void SetDefaultFormat();
 

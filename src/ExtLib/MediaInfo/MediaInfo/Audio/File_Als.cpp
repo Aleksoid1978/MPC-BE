@@ -47,6 +47,7 @@ File_Als::File_Als()
 {
     //File__Tags_Helper
     Base=this;
+    Tags_AtStart_AreParsed=true;
 }
 
 //***************************************************************************
@@ -77,12 +78,12 @@ bool File_Als::FileHeader_Begin()
         return false;
 
     //Synchro
-    if (Buffer_Size<4)
+    if (Buffer_Size<Buffer_Offset+4)
         return false;
-    if (Buffer[0]!=0x41 //"ALS\0"
-     || Buffer[1]!=0x4C
-     || Buffer[2]!=0x53
-     || Buffer[3]!=0x00)
+    if (Buffer[Buffer_Offset  ]!=0x41 //"ALS\0"
+     || Buffer[Buffer_Offset+1]!=0x4C
+     || Buffer[Buffer_Offset+2]!=0x53
+     || Buffer[Buffer_Offset+3]!=0x00)
     {
         File__Tags_Helper::Reject("ALS");
         return false;

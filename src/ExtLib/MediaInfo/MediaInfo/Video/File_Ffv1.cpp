@@ -46,7 +46,7 @@ using namespace FFV1;
 // Const
 //***************************************************************************
 
-extern const int32u Psi_CRC_32_Table[256];
+extern const int32u CRC_32_MPEG_2_Table[256];
 const int32u Slice::Context::N0 = 128;
 const int32s Slice::Context::Cmax = 127;
 const int32s Slice::Context::Cmin = -128;
@@ -64,7 +64,7 @@ static int32u FFv1_CRC_Compute(const int8u* Buffer, size_t Size)
 
     while(CRC_32_Buffer<CRC_32_Buffer_End)
     {
-        CRC_32=(CRC_32<<8) ^ Psi_CRC_32_Table[(CRC_32>>24)^(*CRC_32_Buffer)];
+        CRC_32=(CRC_32<<8) ^ CRC_32_MPEG_2_Table[(CRC_32>>24)^(*CRC_32_Buffer)];
         CRC_32_Buffer++;
     }
     return CRC_32;
@@ -480,6 +480,7 @@ File_Ffv1::File_Ffv1()
     RC=NULL;
     slices = NULL;
     version = (int32u)-1;
+    intra = 0;
     picture_structure = (int32u)-1;
     sample_aspect_ratio_num = 0;
     sample_aspect_ratio_den = 0;
@@ -504,7 +505,7 @@ File_Ffv1::~File_Ffv1()
     {
         if (!plane_states[i])
             continue;
-        for (size_t j = 0; j < context_count[i]; ++j)
+        for (size_t j = 0; j < plane_states_maxsizes[i]; ++j)
             delete[] plane_states[i][j];
         delete[] plane_states[i];
         plane_states[i] = NULL;
@@ -688,7 +689,7 @@ void File_Ffv1::Read_Buffer_OutOfBand()
     if (Buffer_Size<4)
     {
         Skip_XX(Element_Size,                                   "ConfigurationRecord");
-        Param_Error("FFV1-HEADER-END:1");
+        Param_Error("FFV1-HEADER-END:1", conformance::Ffv1_ConfigurationRecord_LessThanMinimum);
         return;
     }
     int32u CRC_32=FFv1_CRC_Compute(Buffer+Buffer_Offset, (size_t)Element_Size);
@@ -701,7 +702,7 @@ void File_Ffv1::Read_Buffer_OutOfBand()
         Skip_XX(Element_Size-Element_Offset-4,                  "Reserved");
     Skip_B4(                                                    "configuration_record_crc_parity");
     if (CRC_32)
-        Param_Error("FFV1-HEADER-configuration_record_crc_parity:1");
+        Param_Error("FFV1-HEADER-configuration_record_crc_parity:1", conformance::Ffv1_configuration_record_crc_parity_Wrong);
     Element_End0();
 
     Merge_Conformance(true);
@@ -754,7 +755,7 @@ void File_Ffv1::Read_Buffer_Continue()
 
     Get_RB (States, keyframe,                                   "keyframe");
     if (intra && !keyframe)
-        Param_Error("FFV1-FRAME-key_frame-ISNOTINTRA:1");
+        Param_Error("FFV1-FRAME-key_frame-ISNOTINTRA:1", conformance::Ffv1_keyframe_MismatchIntra);
     if (keyframe)
         KeyFramePassed=true;
 
@@ -764,6 +765,7 @@ void File_Ffv1::Read_Buffer_Continue()
     if (!Parameters_IsValid || !KeyFramePassed)
     {
         Skip_Frame();
+        Element_End0();
         return;
     }
 
@@ -774,6 +776,7 @@ void File_Ffv1::Read_Buffer_Continue()
     {
         Trusted_IsNot("Invalid frame range");
         Skip_Frame();
+        Element_End0();
         return;
     }
     vector<int32u> Slices_BufferSizes;
@@ -787,6 +790,7 @@ void File_Ffv1::Read_Buffer_Continue()
                 //There is a problem
                 Trusted_IsNot("Invalid slice footer");
                 Skip_Frame();
+                Element_End0();
                 return;
             }
 
@@ -798,6 +802,7 @@ void File_Ffv1::Read_Buffer_Continue()
                 //There is a problem
                 Trusted_IsNot("Invalid slice footer");
                 Skip_Frame();
+                Element_End0();
                 return;
             }
             Slices_BufferPos-=Size;
@@ -820,6 +825,7 @@ void File_Ffv1::Read_Buffer_Continue()
                 Trusted_IsNot("Invalid slice size");
                 Element_End0();
                 Skip_Frame();
+                Element_End0();
                 return;
             }
             Element_Size=Element_Offset+Slices_BufferSizes[Pos];
@@ -830,6 +836,7 @@ void File_Ffv1::Read_Buffer_Continue()
             Element_Size=Element_Size_Save;
             Element_End0();
             Skip_Frame();
+            Element_End0();
             return;
         }
         int32u crc_left=0;
@@ -878,8 +885,16 @@ void File_Ffv1::Read_Buffer_Continue()
         }
         if (Element_Offset<Element_Size)
         {
-            Skip_XX(Element_Size-Element_Offset,                "Junk");
-            Param_Error("FFV1-SLICE-JUNK:1");
+            if (version<=1)
+            {
+                Skip_XX(Element_Size-Element_Offset,            "reserved");
+                Fill_Conformance(conformance::Ffv1_SliceReserved_Present);
+            }
+            else
+            {
+                Skip_XX(Element_Size-Element_Offset,            "Junk");
+                Param_Error("FFV1-SLICE-JUNK:1", conformance::Ffv1_SliceJunk_Present);
+            }
         }
 
         //SliceFooter
@@ -891,7 +906,7 @@ void File_Ffv1::Read_Buffer_Continue()
             int32u slice_size;
             Get_B3 (slice_size,                                 "slice_size");
             if (Element_Offset_Begin+slice_size+3!=Element_Offset)
-                Param_Error("FFV1-SLICE-slice_size:1");
+                Param_Error("FFV1-SLICE-slice_size:1", conformance::Ffv1_slice_size_Mismatch);
         }
         {
             if (ec == 1)
@@ -899,11 +914,11 @@ void File_Ffv1::Read_Buffer_Continue()
                 int8u error_status;
                 Get_B1 (error_status,                           "error_status");
                 if (error_status)
-                    Param_Error("FFV1-SLICE-error_status:1");
+                    Param_Error("FFV1-SLICE-error_status:1", conformance::Ffv1_error_status_Wrong);
                 Skip_B4(                                        "slice_crc_parity");
                 if (crc_left)
                 {
-                    Param_Error("FFV1-SLICE-slice_crc_parity:1");
+                    Param_Error("FFV1-SLICE-slice_crc_parity:1", conformance::Ffv1_slice_crc_parity_Wrong);
 
                     #if MEDIAINFO_FIXITY
                         if (Config->TryToFix_Get())
@@ -940,14 +955,16 @@ void File_Ffv1::Read_Buffer_Continue()
         while (current_slice<Slice_Max)
         {
             if (current_slice->sample_buffer)
-                SlicesPlaces[current_slice->slice_y*num_h_slices+current_slice->slice_x]++;
+                for (size_t y=current_slice->slice_y; y<current_slice->slice_h; y++)
+                    for (size_t x=current_slice->slice_x; x<current_slice->slice_w; x++)
+                        SlicesPlaces[y*num_h_slices+x]++;
 
             current_slice++;
         }
         for (size_t i=0; i<SlicesPlaces_Size; i++)
             if (SlicesPlaces[i]!=1)
             {
-                Element_Error("FFV1-FRAME-END:1");
+                Element_Error("FFV1-FRAME-END:1", conformance::Ffv1_SliceCoverage_Wrong);
                 break;
             }
     }
@@ -986,6 +1003,8 @@ void File_Ffv1::Parameters()
 {
     Element_Begin1("Parameters");
 
+    Parameters_IsValid=false; //Values of a previous header are overwritten during the parsing
+
     //Parsing
     states States, States2[states_size];
     memset(States, 128, states_size);
@@ -993,21 +1012,27 @@ void File_Ffv1::Parameters()
     Get_RU (States, version,                                    "version");
     if ( ConfigurationRecord_IsPresent && version<=1)
     {
-        Param_Error("FFV1-HEADER-version-OUTOFBAND:1");
+        Param_Error("FFV1-HEADER-version-OUTOFBAND:1", conformance::Ffv1_version_MismatchConfigurationRecord);
         Accept(); //TODO: better check without removing error info in trace
         Element_End0();
         return;
     }
     if (!ConfigurationRecord_IsPresent && version> 1)
     {
-        Param_Error("FFV1-HEADER-version-OUTOFBAND:1");
+        Param_Error("FFV1-HEADER-version-OUTOFBAND:1", conformance::Ffv1_version_MismatchConfigurationRecord);
         Accept(); //TODO: better check without removing error info in trace
         Element_End0();
         return;
     }
     if (version==2 || version>3)
     {
-        Param_Error(version==2?"FFV1-HEADER-version-EXPERIMENTAL:1":"FFV1-HEADER-version-LATERVERSION:1");
+        if (version==2)
+            Param_Error("FFV1-HEADER-version-EXPERIMENTAL:1", conformance::Ffv1_version_NotSupportedExperimental);
+        else
+        {
+            Param_Error("FFV1-HEADER-version-LATERVERSION:1");
+            Fill_Conformance(conformance::Ffv1_version_NotSupportedLater, {{"actual", version}});
+        }
         if (version==2 || version>4)
         {
             Accept();
@@ -1019,7 +1044,7 @@ void File_Ffv1::Parameters()
         Get_RU (States, micro_version,                          "micro_version");
     if ((version==3 && micro_version<4))
     {
-        Param_Error("FFV1-HEADER-micro_version-EXPERIMENTAL:1");
+        Param_Error("FFV1-HEADER-micro_version-EXPERIMENTAL:1", conformance::Ffv1_micro_version_NotSupportedExperimental);
         Accept();
         Element_End0();
         return;
@@ -1035,7 +1060,7 @@ void File_Ffv1::Parameters()
     Get_RU (States, coder_type,                                 "coder_type");
     if (coder_type>2)
     {
-        Param_Error("FFV1-HEADER-coder_type:1");
+        Param_Error("FFV1-HEADER-coder_type:1", conformance::Ffv1_coder_type_Reserved);
         Element_End0();
         return;
     }
@@ -1050,7 +1075,7 @@ void File_Ffv1::Parameters()
             Param_Info1(state_transition_delta);
             if (state_transition_delta<0x00 || state_transition_delta>0xFF)
             {
-                Param_Error("FFV1-HEADER-state_transition_delta:1");
+                Param_Error("FFV1-HEADER-state_transition_delta:1", conformance::Ffv1_state_transition_delta_NotPermitted);
                 Element_End0();
                 Element_End0();
                 return;
@@ -1062,7 +1087,7 @@ void File_Ffv1::Parameters()
     Get_RU (States, colorspace_type,                            "colorspace_type");
     if (colorspace_type>1)
     {
-        Param_Error("FFV1-HEADER-colorspace_type:1");
+        Param_Error("FFV1-HEADER-colorspace_type:1", conformance::Ffv1_colorspace_type_Reserved);
         Element_End0();
         Element_End0();
         return;
@@ -1072,7 +1097,7 @@ void File_Ffv1::Parameters()
         Get_RU (States, bits_per_raw_sample,                    "bits_per_raw_sample");
         if (bits_per_raw_sample>64)
         {
-            Param_Error("FFV1-HEADER-bits_per_raw_sample:1");
+            Param_Error("FFV1-HEADER-bits_per_raw_sample:1", conformance::Ffv1_bits_per_raw_sample_MoreThan64);
             Element_End0();
             return;
         }
@@ -1090,32 +1115,40 @@ void File_Ffv1::Parameters()
     Get_RB (States, alpha_plane,                                "alpha_plane");
     if (version>1)
     {
-        Get_RU (States, num_h_slices,                           "num_h_slices_minus1");
-        if (num_h_slices>=Width)
+        if (slices) //Allocated for the slice count of the previous header
         {
-            Param_Error("FFV1-HEADER-num_h_slices:1");
+            for (size_t y = 0; y < num_v_slices; ++y)
+                for (size_t x = 0; x < num_h_slices; ++x)
+                    plane_states_clean(slices[x + y * num_h_slices].plane_states);
+            delete[] slices;
+            slices = NULL;
+        }
+        Get_RU (States, num_h_slices,                           "num_h_slices_minus1");
+        if (Width && num_h_slices>=Width)
+        {
+            Param_Error("FFV1-HEADER-num_h_slices:1", conformance::Ffv1_num_h_slices_MoreThanWidth);
             Element_End0();
             return;
         }
         Get_RU (States, num_v_slices,                           "num_v_slices_minus1");
-        if (num_v_slices>=Height)
+        if (Height && num_v_slices>=Height)
         {
-            Param_Error("FFV1-HEADER-num_v_slices:1");
+            Param_Error("FFV1-HEADER-num_v_slices:1", conformance::Ffv1_num_v_slices_MoreThanHeight);
             Element_End0();
             return;
         }
         num_h_slices++;
         num_v_slices++;
-        if (num_v_slices && num_h_slices>((size_t)-1)/num_v_slices)
+        if (!num_h_slices || !num_v_slices || ((!Width || !Height) && (int64u)num_h_slices*num_v_slices>1024) || num_h_slices>((size_t)-1)/num_v_slices) //Frame size not yet known: limit of 1024 slices, as FFmpeg
         {
-            Param_Error("FFV1-HEADER-slices:1");
+            Param_Error("FFV1-HEADER-slices:1", conformance::Ffv1_SliceCount_MoreThanSupported);
             Element_End0();
             return;
         }
         Get_RU (States, quant_table_count,                      "quant_table_count");
         if (quant_table_count>8)
         {
-            Param_Error("FFV1-HEADER-quant_table_count:1");
+            Param_Error("FFV1-HEADER-quant_table_count:1", conformance::Ffv1_quant_table_count_MoreThan8);
             Element_End0();
             return;
         }
@@ -1164,7 +1197,7 @@ void File_Ffv1::Parameters()
                     int32s value;
                     Get_RS (States2[k], value,              "initial_state_delta");
                     if (coder_type)
-                        plane_states[i][j][k] = value;
+                        plane_states[i][j][k] = (int8u)((j ? plane_states[i][j-1][k] : 128) + value);
                 }
                 Element_End0();
             }
@@ -1183,7 +1216,7 @@ void File_Ffv1::Parameters()
         Get_RU (States, ec,                                     "ec");
         if (ec>1)
         {
-            Param_Error("FFV1-HEADER-ec:1");
+            Param_Error("FFV1-HEADER-ec:1", conformance::Ffv1_ec_Reserved);
             Element_End0();
             return;
         }
@@ -1192,7 +1225,7 @@ void File_Ffv1::Parameters()
             Get_RU (States, intra,                              "intra");
             if (intra>1)
             {
-                Param_Error("FFV1-HEADER-intra:1");
+                Param_Error("FFV1-HEADER-intra:1", conformance::Ffv1_intra_Reserved);
                 Element_End0();
                 return;
             }
@@ -1238,7 +1271,7 @@ void File_Ffv1::Parameters()
         }
 
         //Filling
-        if (Retrieve_Const(Stream_Video, 0, Video_BitDepth).empty())
+        if (Retrieve_IsEmpty(Stream_Video, 0, Video_BitDepth))
         {
             Fill(Stream_Video, 0, "coder_type", Ffv1_coder_type(coder_type));
             Fill(Stream_Video, 0, Video_BitDepth, bits_per_raw_sample);
@@ -1298,7 +1331,7 @@ void File_Ffv1::Parameters()
 }
 
 //---------------------------------------------------------------------------
-void File_Ffv1::SliceContent(states &States)
+void File_Ffv1::SliceContent(states &/*States*/)
 {
     Element_Begin1("SliceContent");
 
@@ -1366,8 +1399,8 @@ void File_Ffv1::SliceContent(states &States)
         Trace_Activated=Trace_Activated_Save; // Trace is too huge, reactivating after during pixel decoding
     #endif //MEDIAINFO_TRACE
 
-    if (BS->BufferUnderRun || RC->Underrun())
-        Element_Error("FFV1-SLICE-SliceContent:1");
+    if (BS->BufferUnderRun() || RC->Underrun())
+        Element_Error("FFV1-SLICE-SliceContent:1", conformance::Ffv1_SliceContent_Malformed);
 
     if (coder_type)
         Skip_XX(RC->BytesUsed(),                                "slice_data");
@@ -1392,7 +1425,7 @@ bool File_Ffv1::SliceHeader(states &States)
     Get_RU (States, slice_x,                                "slice_x");
     if (slice_x >= num_h_slices)
     {
-        Param_Error("FFV1-SLICE-slice_xywh:1");
+        Param_Error("FFV1-SLICE-slice_xywh:1", conformance::Ffv1_SliceArea_Wrong);
         Element_End0();
         return false;
     }
@@ -1400,7 +1433,7 @@ bool File_Ffv1::SliceHeader(states &States)
     Get_RU (States, slice_y,                                "slice_y");
     if (slice_y >= num_v_slices)
     {
-        Param_Error("FFV1-SLICE-slice_xywh:1");
+        Param_Error("FFV1-SLICE-slice_xywh:1", conformance::Ffv1_SliceArea_Wrong);
         Element_End0();
         return false;
     }
@@ -1408,7 +1441,7 @@ bool File_Ffv1::SliceHeader(states &States)
     Get_RU (States, slice_width_minus1,                     "slice_width_minus1");
     if (slice_width_minus1 >= num_h_slices-slice_x)
     {
-        Param_Error("FFV1-SLICE-slice_xywh:1");
+        Param_Error("FFV1-SLICE-slice_xywh:1", conformance::Ffv1_SliceArea_Wrong);
         Element_End0();
         return false;
     }
@@ -1416,7 +1449,7 @@ bool File_Ffv1::SliceHeader(states &States)
     Get_RU (States, slice_height_minus1,                    "slice_height_minus1");
     if (slice_height_minus1 >= num_v_slices-slice_y)
     {
-        Param_Error("FFV1-SLICE-slice_xywh:1");
+        Param_Error("FFV1-SLICE-slice_xywh:1", conformance::Ffv1_SliceArea_Wrong);
         Element_End0();
         return false;
     }
@@ -1441,18 +1474,18 @@ bool File_Ffv1::SliceHeader(states &States)
         Get_RU (States, quant_table_index[i],               "quant_table_index");
         if (quant_table_index[i]>=quant_table_count)
         {
-            Param_Error("FFV1-SLICE-quant_table_index:1");
+            Param_Error("FFV1-SLICE-quant_table_index:1", conformance::Ffv1_quant_table_index_NotPermitted);
             Element_End0();
             return false;
         }
     }
     Get_RU (States, picture_structure,                      "picture_structure");
     if (picture_structure>3)
-        Param_Error("FFV1-SLICE-picture_structure:1");
+        Param_Error("FFV1-SLICE-picture_structure:1", conformance::Ffv1_picture_structure_Reserved);
     Get_RU (States, sample_aspect_ratio_num,                "sar_num");
     Get_RU (States, sample_aspect_ratio_den,                "sar_den");
     if ((sample_aspect_ratio_num && !sample_aspect_ratio_den)) // || (!sample_aspect_ratio_num && sample_aspect_ratio_den)) // Second part is deactivated because FFmpeg creates such file when SAR is unknown
-        Param_Error("FFV1-SLICE-sar_den:1");
+        Param_Error("FFV1-SLICE-sar_den:1", conformance::Ffv1_sar_den_NotPermitted0);
     if (version > 3)
     {
         //TODO
@@ -1489,6 +1522,11 @@ void File_Ffv1::plane(int32u pos)
 
     for (size_t y = 0; y < current_slice->h; y++)
     {
+        if (!coder_type && !BS->Remain())
+            BS->Skip(1); // A line has at least 1 bit, it is an underrun
+        if (coder_type ? RC->Underrun() : BS->BufferUnderRun())
+            break; // No more slice data, the content is reported as malformed
+
         #if MEDIAINFO_TRACE_FFV1CONTENT
             Element_Begin1("Line");
             Element_Info1(y);
@@ -1537,6 +1575,11 @@ void File_Ffv1::rgb()
 
     for (size_t y = 0; y < current_slice->h; y++)
     {
+        if (!coder_type && !BS->Remain())
+            BS->Skip(1); // A line has at least 1 bit, it is an underrun
+        if (coder_type ? RC->Underrun() : BS->BufferUnderRun())
+            break; // No more slice data, the content is reported as malformed
+
         #if MEDIAINFO_TRACE_FFV1CONTENT
             Element_Begin1("Line");
             Element_Info1(y);
@@ -1787,11 +1830,14 @@ void File_Ffv1::line(int pos, pixel_t *sample[2])
         Context_RC = current_slice->plane_states[pos];
         const size_t Context_RC_Size = Context_RC ? current_slice->plane_states_size[pos] : 0; // No states e.g. if there was no keyframe
 
-        while (s0c<s0e)
+        while (s0c<s0e && !RC->Underrun())
         {
             int32s context = Is5 ? get_context_5(quant_table, s1c, s0c) : get_context_3(quant_table, s1c, s0c);
             if ((size_t)(context >= 0 ? context : -context) >= Context_RC_Size) // e.g. no keyframe or quant table with more contexts than at the keyframe
+            {
+                RC->ForceUnderrun(); // The rest of the slice can not be decoded, we indicate that it is NOK
                 return;
+            }
 
             int32s Value = predict(s1c, s0c, is_overflow_16bit);
             #if MEDIAINFO_TRACE_FFV1CONTENT
@@ -1819,7 +1865,7 @@ void File_Ffv1::line(int pos, pixel_t *sample[2])
         Context_GR_Size = Context_GR ? current_slice->contexts_size[pos] : 0; // No contexts e.g. if there was no keyframe
         x = 0;
 
-        while (s0c < s0e)
+        while (s0c < s0e && !BS->BufferUnderRun())
         {
             int32s context = Is5 ? get_context_5(quant_table, s1c, s0c) : get_context_3(quant_table, s1c, s0c);
 
@@ -1869,7 +1915,7 @@ bool File_Ffv1::QuantizationTablePerContext(size_t i, size_t j, FFV1::pixel_t &s
 
         if (k+len_minus1 >= 128)
         {
-            Param_Error("FFV1-HEADER-QuantizationTable-len:1");
+            Param_Error("FFV1-HEADER-QuantizationTable-len:1", conformance::Ffv1_QuantizationTableLen_MoreThanPermitted);
             Element_End0();
             return false;
         }
@@ -1888,9 +1934,9 @@ bool File_Ffv1::QuantizationTablePerContext(size_t i, size_t j, FFV1::pixel_t &s
     quant_tables[i][j][128] = -quant_tables[i][j][127];
 
     scale *= 2 * v - 1;
-    if (scale > 32768U)
+    if ((unsigned)scale > 32768U)
     {
-        Element_Error("FFV1-HEADER-QuantizationTable-scale:1");
+        Element_Error("FFV1-HEADER-QuantizationTable-scale:1", conformance::Ffv1_QuantizationTableScale_MoreThanPermitted);
         Element_End0();
         return false;
     }
@@ -2031,9 +2077,6 @@ void File_Ffv1::copy_plane_states_to_slice(int8u plane_count)
 //---------------------------------------------------------------------------
 void File_Ffv1::plane_states_clean(states_context_plane states[MAX_QUANT_TABLES])
 {
-    if (!coder_type)
-        return;
-
     for (size_t i = 0; i < MAX_QUANT_TABLES && states[i]; ++i)
     {
         for (size_t j = 0; states[i][j]; ++j)

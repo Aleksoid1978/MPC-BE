@@ -54,6 +54,7 @@ extern const int8u AC3_Channels[];
 extern const char* AC3_Surround[];
 extern const char* AC3_Mode[];
 extern const char* AC3_Mode_String[];
+extern size_t AC3_Mode_Pos(int8u bsmod, int8u acmod);
 extern const char* AC3_ChannelPositions[];
 extern const char* AC3_ChannelPositions2[];
 extern const char* AC3_ChannelLayout_lfeoff[];
@@ -135,7 +136,7 @@ static const int8u DolbyE_Channels[64]=
 {8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 6, 6, 6, 6, 6, 6, 6, 4, 4, 4, 4, 8, 8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
 
 //---------------------------------------------------------------------------
-const int8u DolbyE_Channels_PerProgram(int8u program_config, int8u program)
+int8u DolbyE_Channels_PerProgram(int8u program_config, int8u program)
 {
     switch (program_config)
     {
@@ -229,7 +230,7 @@ const char*  DolbyE_ChannelPositions[64]=
     "Front: L R / Front: C / Front: C",
     "Front: C / Front: C / Front: C / Front: C",
     "Front: L C R, Side: L R, Back: L R, LFE",
-    "Front: L C C C R, Side: L R, LFE",
+    "Front: L Lc C Rc R, Side: L R, LFE",
     "",
     "",
     "",
@@ -336,7 +337,7 @@ const char*  DolbyE_ChannelPositions_PerProgram(int8u program_config, int8u prog
         case 21 :   return "Front: C";
         case 11 :   return "Front: L C R, Side: L R, LFE";
         case 22 :   return "Front: L C R, Side: L R, Back: L R, LFE";
-        case 23 :   return "Front: L C C C R, Side: L R, LFE";
+        case 23 :   return "Front: L Lc C Rc R, Side: L R, LFE";
         default :   return "";
     }
 };
@@ -908,7 +909,7 @@ string Angles2String(angles Angles)
         case -90:   ToReturn+='X'; break; //No standard for that
         default :   ToReturn+=(Angles.Elevation>0?'U':'B');
                     //if (Angles.phi!=35 && Angles.phi!=-15)
-                        ToReturn+=ToAngle3Digits(Angles.Elevation);
+                        ToReturn+=ToAngle3Digits(Angles.Elevation<0?-Angles.Elevation:Angles.Elevation);
     }
 
     ToReturn+='_';
@@ -1519,7 +1520,7 @@ bool File_DolbyE::Synchronize()
     //Synchronizing
     while (Buffer_Offset+3<=Buffer_Size)
     {
-        if ((CC2(Buffer+Buffer_Offset_Temp)&0xFFFE)==0x078E) //16-bit
+        if ((CC2(Buffer+Buffer_Offset)&0xFFFE)==0x078E) //16-bit
         {
             bit_depth=16;
             key_present=(CC2(Buffer+Buffer_Offset)&0x0001)?true:false;
@@ -1641,15 +1642,18 @@ void File_DolbyE::Data_Parse()
     //In case of scrambling
     const int8u*    Save_Buffer=NULL;
     size_t          Save_Buffer_Offset=0;
+    size_t          Save_Buffer_Size=0;
     int64u          Save_File_Offset=0;
     if (key_present)
     {
         //We must change the buffer,
         Save_Buffer=Buffer;
         Save_Buffer_Offset=Buffer_Offset;
+        Save_Buffer_Size=Buffer_Size;
         Save_File_Offset=File_Offset;
         File_Offset+=Buffer_Offset;
         Buffer_Offset=0;
+        Buffer_Size=(size_t)Element_Size;
         Descrambled_Buffer=new int8u[(size_t)Element_Size];
         std::memcpy(Descrambled_Buffer, Save_Buffer+Save_Buffer_Offset, (size_t)Element_Size);
         Buffer=Descrambled_Buffer;
@@ -1682,6 +1686,7 @@ void File_DolbyE::Data_Parse()
     {
         delete[] Buffer; Buffer=Save_Buffer;
         Buffer_Offset=Save_Buffer_Offset;
+        Buffer_Size=Save_Buffer_Size;
         File_Offset=Save_File_Offset;
     }
 
@@ -1769,6 +1774,9 @@ void File_DolbyE::metadata_segment()
     Element_Begin1("metadata_segment");
     if (key_present)
     {
+        if (Data_BS_Remain()<2*(size_t)bit_depth) //Key and at least the CRC, before the size is read after the key
+            return; //There is a problem
+
         //We must change the buffer
         switch (bit_depth)
         {
@@ -1802,18 +1810,17 @@ void File_DolbyE::metadata_segment()
                         {
                         int32u metadata_key;
                         Get_S3 (24, metadata_key, "metadata_key");
-                        int32u metadata_segment_size=((BigEndian2int16u(Buffer+Buffer_Offset+(size_t)Element_Size-Data_BS_Remain()/8)^metadata_key)>>2)&0x3FF;
+                        int16u metadata_segment_size=((BigEndian2int16u(Buffer+Buffer_Offset+(size_t)Element_Size-Data_BS_Remain()/8)^(metadata_key>>8))>>2)&0x3FF;
 
-                        if (Data_BS_Remain()<((size_t)metadata_segment_size+1)*bit_depth) //+1 for CRC
+                        if (Data_BS_Remain()<((size_t)metadata_segment_size+1)*(size_t)bit_depth) //+1 for CRC
                             return; //There is a problem
 
-                        int8u* Temp=Descrambled_Buffer+(size_t)Element_Size-Data_BS_Remain()/8;
-                        for (int16u Pos=0; Pos<metadata_segment_size+1; Pos++)
-                            int24u2BigEndian(Temp+Pos*2, BigEndian2int24u(Temp+Pos*2)^metadata_key);
+                        Descramble_24bit(metadata_key, metadata_segment_size);
                         }
                         break;
             default :   ;
         }
+        Descramble_Reload();
     }
     size_t  metadata_segment_BitCountAfter=Data_BS_Remain();
     int16u  metadata_segment_size;
@@ -1883,10 +1890,7 @@ void File_DolbyE::metadata_segment()
         Get_S2 (10, channel_subsegment_size[Channel],           "channel_subsegment_size");
         channel_subsegment_sizes[Channel][channel_subsegment_size[Channel]]++;
     }
-    if (!Mpegv_frame_rate_type[frame_rate_code])
-        Get_S1 ( 8, metadata_extension_segment_size,            "metadata_extension_segment_size");
-    else
-        metadata_extension_segment_size=0;
+    Get_S1 ( 8, metadata_extension_segment_size,                "metadata_extension_segment_size");
     Get_S1 ( 8, meter_segment_size,                             "meter_segment_size");
     for (int8u Program=0; Program<DolbyE_Programs[program_config]; Program++)
     {
@@ -1957,12 +1961,14 @@ void File_DolbyE::metadata_segment()
     {
         for (;;)
         {
+            #if MEDIAINFO_TRACE
             const size_t evolution_data_segment_id_Name_Size=2;
             const char* const evolution_data_segment_id_Name[evolution_data_segment_id_Name_Size]=
             {
                 "End",
                 "intelligent_loudness_evolution_data_segment",
             };
+            #endif //MEDIAINFO_TRACE
 
             Element_Begin1("evolution_data_segment");
             int16u evolution_data_segment_length;
@@ -2312,7 +2318,7 @@ void File_DolbyE::evo_protection()
     };
     Skip_BS(len_primary,                                        "protection_bits_primary");
     if (len_second)
-        Skip_BS(len_primary,                                    "protection_bits_secondary");
+        Skip_BS(len_second,                                     "protection_bits_secondary");
 
     Element_End0();
 }
@@ -2322,6 +2328,7 @@ void File_DolbyE::evo_protection()
 void File_DolbyE::object_audio_metadata_payload()
 {
     nonstd_bed_channel_assignment_masks.clear();
+    b_object_in_bed_or_isf.clear();
     ObjectElements.clear();
 
     Element_Begin1("object_audio_metadata_payload");
@@ -2412,10 +2419,7 @@ void File_DolbyE::program_assignment()
                         nonstd_bed_channel_assignment_mask=AC3_bed_channel_assignment_mask_2_nonstd(bed_channel_assignment_mask);
                     }
                     else
-                    {
-                        int32u nonstd_bed_channel_assignment_mask;
                         Get_S3 (17, nonstd_bed_channel_assignment_mask, "nonstd_bed_channel_assignment_mask");
-                    }
                     Param_Info1(AC3_nonstd_bed_channel_assignment_mask_ChannelLayout(nonstd_bed_channel_assignment_mask));
                     nonstd_bed_channel_assignment_masks.push_back(nonstd_bed_channel_assignment_mask);
                     size_t BedChannelCount=BedChannelConfiguration_ChannelCount(nonstd_bed_channel_assignment_mask);
@@ -3016,8 +3020,8 @@ void File_DolbyE::mgi_payload()
         if (desc_packet_idx==num_desc_packets_m1 && !description_packet_data.empty())
         {
             Presets_More.clear();
-            BitStream_Fast* BS_Save=BS;
-            BS=new BitStream_Fast(&*description_packet_data.begin(), description_packet_data.size()); //In bytes, we can not provide a precise count of bits
+            BitStream_Fast_Mixed* BS_Save=BS;
+            BS=new BitStream_Fast_Mixed(&*description_packet_data.begin(), description_packet_data.size()); //In bytes, we can not provide a precise count of bits
             Element_Begin1("packet_description");
             int8u preset_description_id_bits;
             Get_S1(3, preset_description_id_bits,           "preset_description_id_bits");
@@ -3063,6 +3067,9 @@ void File_DolbyE::mgi_payload()
 //---------------------------------------------------------------------------
 void File_DolbyE::Get_V4(int8u Bits, int8u MaxLoops, int32u& Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info=0;
     #if MEDIAINFO_TRACE
         if (Trace_Activated)
@@ -3098,6 +3105,9 @@ void File_DolbyE::Get_V4(int8u Bits, int8u MaxLoops, int32u& Info, const char* N
 //---------------------------------------------------------------------------
 void File_DolbyE::Get_V4(int8u Bits, int32u& Info, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     Info=0;
     #if MEDIAINFO_TRACE
         if (Trace_Activated)
@@ -3143,6 +3153,9 @@ void File_DolbyE::Get_V4(int8u Bits, int32u& Info, const char* Name)
 //---------------------------------------------------------------------------
 void File_DolbyE::Skip_V4(int8u  Bits, const char* Name)
 {
+    #if !MEDIAINFO_TRACE
+        (void)Name;
+    #endif //MEDIAINFO_TRACE
     #if MEDIAINFO_TRACE
         if (Trace_Activated)
         {
@@ -3190,7 +3203,7 @@ void File_DolbyE::audio_segment()
     Element_Begin1("audio_segment");
     #if MEDIAINFO_TRACE
         //CRC test
-        size_t Pos_Begin=0;
+        //size_t Pos_Begin=0;
     #endif //MEDIAINFO_TRACE
     for (int8u Channel=0; Channel<DolbyE_Channels[program_config]; Channel++)
     {
@@ -3200,7 +3213,7 @@ void File_DolbyE::audio_segment()
             for (int8u ChannelForSize=0; ChannelForSize<DolbyE_Channels[program_config]/2; ChannelForSize++)
                 audio_subsegment_size+=channel_subsegment_size[((Channel<DolbyE_Channels[program_config]/2)?0:(DolbyE_Channels[program_config]/2))+ChannelForSize];
 
-            if (Data_BS_Remain()<(audio_subsegment_size+1)*(size_t)bit_depth)
+            if (Data_BS_Remain()<((size_t)audio_subsegment_size+2)*(size_t)bit_depth) //+1 for key, +1 for CRC
                 return; //There is a problem
 
             //We must change the buffer
@@ -3209,7 +3222,7 @@ void File_DolbyE::audio_segment()
                 case 16 :
                             {
                             int16u audio_subsegment_key;
-                            Get_S2 (16, audio_subsegment_key, (Channel+1==DolbyE_Channels[program_config])?"audio_subsegment1_key":"audio_subsegment0_key");
+                            Get_S2 (16, audio_subsegment_key, Channel?"audio_subsegment1_key":"audio_subsegment0_key");
 
                             int8u* Temp=Descrambled_Buffer+(size_t)Element_Size-Data_BS_Remain()/8;
                             for (int16u Pos=0; Pos<audio_subsegment_size+1; Pos++)
@@ -3219,19 +3232,28 @@ void File_DolbyE::audio_segment()
                 case 20 :
                             {
                             int32u audio_subsegment_key;
-                            Get_S3 (20, audio_subsegment_key, (Channel+1==DolbyE_Channels[program_config])?"audio_subsegment1_key":"audio_subsegment0_key");
+                            Get_S3 (20, audio_subsegment_key, Channel?"audio_subsegment1_key":"audio_subsegment0_key");
 
                             Descramble_20bit(audio_subsegment_key, audio_subsegment_size);
                             }
                             break;
+                case 24 :
+                            {
+                            int32u audio_subsegment_key;
+                            Get_S3 (24, audio_subsegment_key, Channel?"audio_subsegment1_key":"audio_subsegment0_key");
+
+                            Descramble_24bit(audio_subsegment_key, audio_subsegment_size);
+                            }
+                            break;
                 default :   ;
             }
+            Descramble_Reload();
         }
 
         #if MEDIAINFO_TRACE
             //CRC test
-            if ((Channel%(DolbyE_Channels[program_config]/2))==0)
-                Pos_Begin=Buffer_Offset*8+(size_t)Element_Size*8-Data_BS_Remain();
+            //if ((Channel%(DolbyE_Channels[program_config]/2))==0)
+            //    Pos_Begin=Buffer_Offset*8+(size_t)Element_Size*8-Data_BS_Remain();
         #endif //MEDIAINFO_TRACE
 
         Element_Begin1(__T("Channel ")+Ztring::ToZtring(Channel));
@@ -3269,11 +3291,14 @@ void File_DolbyE::audio_segment()
 //---------------------------------------------------------------------------
 void File_DolbyE::metadata_extension_segment()
 {
+    if (!metadata_extension_segment_size)
+        return; //The segment does not exist
+
     //Parsing
     Element_Begin1("metadata_extension_segment");
     if (key_present)
     {
-        if (Data_BS_Remain()<((size_t)metadata_extension_segment_size+1)*(size_t)bit_depth) //+1 for CRC
+        if (Data_BS_Remain()<((size_t)metadata_extension_segment_size+2)*(size_t)bit_depth) //+1 for key, +1 for CRC
             return; //There is a problem
 
         //We must change the buffer
@@ -3297,13 +3322,22 @@ void File_DolbyE::metadata_extension_segment()
                         Descramble_20bit(metadata_extension_segment_key, metadata_extension_segment_size);
                         }
                         break;
+            case 24 :
+                        {
+                        int32u metadata_extension_segment_key;
+                        Get_S3 (24, metadata_extension_segment_key, "metadata_extension_segment_key");
+
+                        Descramble_24bit(metadata_extension_segment_key, metadata_extension_segment_size);
+                        }
+                        break;
             default :   ;
         }
+        Descramble_Reload();
     }
 
     #if MEDIAINFO_TRACE
         //CRC test
-        size_t Pos_Begin=Buffer_Offset*8+(size_t)Element_Size*8-Data_BS_Remain();
+        //size_t Pos_Begin=Buffer_Offset*8+(size_t)Element_Size*8-Data_BS_Remain();
     #endif //MEDIAINFO_TRACE
 
     size_t  metadata_extension_segment_BitCountAfter=Data_BS_Remain();
@@ -3367,7 +3401,7 @@ void File_DolbyE::audio_extension_segment()
     Element_Begin1("audio_extension_segment");
     #if MEDIAINFO_TRACE
         //CRC test
-        size_t Pos_Begin=0;
+        //size_t Pos_Begin=0;
     #endif //MEDIAINFO_TRACE
     for (int8u Channel=0; Channel<DolbyE_Channels[program_config]; Channel++)
     {
@@ -3377,7 +3411,7 @@ void File_DolbyE::audio_extension_segment()
             for (int8u ChannelForSize=0; ChannelForSize<DolbyE_Channels[program_config]/2; ChannelForSize++)
                 audio_extension_subsegment_size+=channel_subsegment_size[((Channel<DolbyE_Channels[program_config]/2)?0:(DolbyE_Channels[program_config]/2))+ChannelForSize];
 
-            if (Data_BS_Remain()<((size_t)audio_extension_subsegment_size+1)*(size_t)bit_depth)
+            if (Data_BS_Remain()<((size_t)audio_extension_subsegment_size+2)*(size_t)bit_depth) //+1 for key, +1 for CRC
                 return; //There is a problem
 
             //We must change the buffer
@@ -3386,7 +3420,7 @@ void File_DolbyE::audio_extension_segment()
                 case 16 :
                             {
                             int16u audio_extension_subsegment_key;
-                            Get_S2 (16, audio_extension_subsegment_key, (Channel+1==DolbyE_Channels[program_config])?"audio_extension_subsegment1_key":"audio_extension_subsegment0_key");
+                            Get_S2 (16, audio_extension_subsegment_key, Channel?"audio_extension_subsegment1_key":"audio_extension_subsegment0_key");
 
                             int8u* Temp=Descrambled_Buffer+(size_t)Element_Size-Data_BS_Remain()/8;
                             for (int16u Pos=0; Pos<audio_extension_subsegment_size+1; Pos++)
@@ -3396,19 +3430,28 @@ void File_DolbyE::audio_extension_segment()
                 case 20 :
                             {
                             int32u audio_extension_subsegment_key;
-                            Get_S3 (20, audio_extension_subsegment_key, (Channel+1==DolbyE_Channels[program_config])?"audio_extension_subsegment1_key":"audio_extension_subsegment0_key");
+                            Get_S3 (20, audio_extension_subsegment_key, Channel?"audio_extension_subsegment1_key":"audio_extension_subsegment0_key");
 
                             Descramble_20bit(audio_extension_subsegment_key, audio_extension_subsegment_size);
                             }
                             break;
+                case 24 :
+                            {
+                            int32u audio_extension_subsegment_key;
+                            Get_S3 (24, audio_extension_subsegment_key, Channel?"audio_extension_subsegment1_key":"audio_extension_subsegment0_key");
+
+                            Descramble_24bit(audio_extension_subsegment_key, audio_extension_subsegment_size);
+                            }
+                            break;
                 default :   ;
             }
+            Descramble_Reload();
         }
 
         #if MEDIAINFO_TRACE
             //CRC test
-            if ((Channel%(DolbyE_Channels[program_config]/2))==0)
-                Pos_Begin=Buffer_Offset*8+(size_t)Element_Size*8-Data_BS_Remain();
+            //if ((Channel%(DolbyE_Channels[program_config]/2))==0)
+            //    Pos_Begin=Buffer_Offset*8+(size_t)Element_Size*8-Data_BS_Remain();
         #endif //MEDIAINFO_TRACE
 
         Element_Begin1(__T("Channel ")+Ztring::ToZtring(Channel));
@@ -3446,11 +3489,14 @@ void File_DolbyE::audio_extension_segment()
 //---------------------------------------------------------------------------
 void File_DolbyE::meter_segment()
 {
+    if (!meter_segment_size)
+        return; //The segment does not exist
+
     //Parsing
     Element_Begin1("meter_segment");
     if (key_present)
     {
-        if (Data_BS_Remain()<((size_t)meter_segment_size+1)*(size_t)bit_depth) //+1 for CRC
+        if (Data_BS_Remain()<((size_t)meter_segment_size+2)*(size_t)bit_depth) //+1 for key, +1 for CRC
             return; //There is a problem
 
         //We must change the buffer
@@ -3474,8 +3520,17 @@ void File_DolbyE::meter_segment()
                         Descramble_20bit(meter_segment_key, meter_segment_size);
                         }
                         break;
+            case 24 :
+                        {
+                        int32u meter_segment_key;
+                        Get_S3 (24, meter_segment_key, "meter_segment_key");
+
+                        Descramble_24bit(meter_segment_key, meter_segment_size);
+                        }
+                        break;
             default :   ;
         }
+        Descramble_Reload();
     }
     size_t  meter_segment_BitCountAfter=Data_BS_Remain();
     meter_segment_BitCountAfter-=meter_segment_size*bit_depth;
@@ -3484,7 +3539,7 @@ void File_DolbyE::meter_segment()
     for (int8u Channel=0; Channel<DolbyE_Channels[program_config]; Channel++)
         Skip_S2(10,                                             "rms_meter");
     if (Data_BS_Remain()>meter_segment_BitCountAfter)
-        Skip_BS(Data_BS_Remain()>meter_segment_BitCountAfter,   "reserved_meter_bits");
+        Skip_BS(Data_BS_Remain()-meter_segment_BitCountAfter,   "reserved_meter_bits");
     Skip_S3(bit_depth,                                          "meter_crc");
 
     #if MEDIAINFO_TRACE
@@ -3568,7 +3623,7 @@ void File_DolbyE::ac3_metadata_subsegment(bool xbsi)
         Get_S1 (2, meta[ac3_surmixlev],                     "ac3_surmixlev"); Param_Info2C(meta[ac3_surmixlev]<=2, meta[ac3_surmixlev]==2?string("-inf"):to_string(-3 - (int)meta[ac3_cmixlev] * 3), " dB");
         Get_S1 (2, meta[ac3_dsurmod],                       "ac3_dsurmod"); Param_Info1C(meta[ac3_dsurmod], "Dolby Surround");
         Get_S1 (1, meta[ac3_lfeon],                         "ac3_lfeon"); Param_Info1C(meta[ac3_lfeon], "LFE");
-        Get_S1 (5, meta[ac3_dialnorm],                      "ac3_dialnorm"); Param_Info2(Ztring::ToZtring(meta[ac3_dialnorm]==0?-31:-(int)meta[ac3_dialnorm]).To_UTF8(), " dB");
+        Get_S1 (5, meta[ac3_dialnorm],                      "ac3_dialnorm"); Param_Info2C(Trace_Activated, Ztring::ToZtring(meta[ac3_dialnorm]==0?-31:-(int)meta[ac3_dialnorm]).To_UTF8(), " dB");
         Get_S1 (1, meta[ac3_langcode],                      "ac3_langcode");
         Get_S1 (8, meta[ac3_langcod],                       "ac3_langcod");
         Get_S1 (1, meta[ac3_audprodie],                     "ac3_audprodie");
@@ -3580,10 +3635,10 @@ void File_DolbyE::ac3_metadata_subsegment(bool xbsi)
         {
             Get_S1 (1, meta[ac3_xbsi1e],                    "ac3_xbsi1e");
             Get_S1 (2, meta[ac3_dmixmod],                   "ac3_dmixmod");
-            Get_S1 (3, meta[ac3_ltrtcmixlev],               "ac3_ltrtcmixlev"); Param_Info2C(meta[ac3_xbsi1e], AC3_Level_Value(meta[ac3_ltrtcmixlev], 3, 1.5), " dB");
-            Get_S1 (3, meta[ac3_ltrtsurmixlev],             "ac3_ltrtsurmixlev"); Param_Info2C(meta[ac3_xbsi1e], AC3_Level_Value(meta[ac3_ltrtsurmixlev], 3, 1.5), " dB");
-            Get_S1 (3, meta[ac3_lorocmixlev],               "ac3_lorocmixlev"); Param_Info2C(meta[ac3_xbsi1e], AC3_Level_Value(meta[ac3_lorocmixlev], 3, 1.5), " dB");
-            Get_S1 (3, meta[ac3_lorosurmixlev],             "ac3_lorosurmixlev"); Param_Info2C(meta[ac3_xbsi1e], AC3_Level_Value(meta[ac3_lorosurmixlev], 3, 1.5), " dB");
+            Get_S1 (3, meta[ac3_ltrtcmixlev],               "ac3_ltrtcmixlev"); Param_Info2C(Trace_Activated && meta[ac3_xbsi1e], AC3_Level_Value(meta[ac3_ltrtcmixlev], 3, 1.5), " dB");
+            Get_S1 (3, meta[ac3_ltrtsurmixlev],             "ac3_ltrtsurmixlev"); Param_Info2C(Trace_Activated && meta[ac3_xbsi1e], AC3_Level_Value(meta[ac3_ltrtsurmixlev], 3, 1.5), " dB");
+            Get_S1 (3, meta[ac3_lorocmixlev],               "ac3_lorocmixlev"); Param_Info2C(Trace_Activated && meta[ac3_xbsi1e], AC3_Level_Value(meta[ac3_lorocmixlev], 3, 1.5), " dB");
+            Get_S1 (3, meta[ac3_lorosurmixlev],             "ac3_lorosurmixlev"); Param_Info2C(Trace_Activated && meta[ac3_xbsi1e], AC3_Level_Value(meta[ac3_lorosurmixlev], 3, 1.5), " dB");
             Get_S1 (1, meta[ac3_xbsi2e],                    "ac3_xbsi2e");
             Get_S1 (2, meta[ac3_dsurexmod],                 "ac3_dsurexmod"); Param_Info1C(meta[ac3_dsurexmod]>=2, meta[ac3_dsurexmod]==2?"Dolby Surround EX":"Dolby Pro Logic IIz");
             Get_S1 (2, meta[ac3_dheadphonmod],              "ac3_dheadphonmod"); Param_Info1C(meta[ac3_dheadphonmod], "Dolby Headphone");
@@ -3626,17 +3681,15 @@ void File_DolbyE::ac3_metadata_subsegment(bool xbsi)
                     Fill(Stream_Audio, program, "AC3_Metadata BitRate/String", Ztring::ToZtring(AC3_BitRate[meta[ac3_datarate]])+__T(" kbps"));
                     Fill_SetOptions(Stream_Audio, program, "AC3_Metadata BitRate/String", "Y NTN");
                 }
-                Fill(Stream_Audio, program, "AC3_Metadata ServiceKind", AC3_Mode[meta[ac3_bsmod]]);
+                Fill(Stream_Audio, program, "AC3_Metadata ServiceKind", AC3_Mode[AC3_Mode_Pos(meta[ac3_bsmod], meta[ac3_acmod])]);
                 Fill_SetOptions(Stream_Audio, program, "AC3_Metadata ServiceKind", "N NTY");
-                Fill(Stream_Audio, program, "AC3_Metadata ServiceKind/String", AC3_Mode_String[meta[ac3_bsmod]]);
+                Fill(Stream_Audio, program, "AC3_Metadata ServiceKind/String", AC3_Mode_String[AC3_Mode_Pos(meta[ac3_bsmod], meta[ac3_acmod])]);
                 Fill_SetOptions(Stream_Audio, program, "AC3_Metadata ServiceKind/String", "Y NTN");
-                int8u Channels = AC3_Channels[meta[ac3_acmod]];
                 Ztring ChannelPositions; ChannelPositions.From_UTF8(AC3_ChannelPositions[meta[ac3_acmod]]);
                 Ztring ChannelPositions2; ChannelPositions2.From_UTF8(AC3_ChannelPositions2[meta[ac3_acmod]]);
                 Ztring ChannelLayout; ChannelLayout.From_UTF8(meta[ac3_lfeon] ? AC3_ChannelLayout_lfeon[meta[ac3_acmod]] : AC3_ChannelLayout_lfeoff[meta[ac3_acmod]]);
                 if (meta[ac3_lfeon])
                 {
-                    Channels += 1;
                     ChannelPositions += __T(", LFE");
                     ChannelPositions2 += __T(".1");
                 }
@@ -3791,8 +3844,23 @@ void File_DolbyE::Descramble_20bit (int32u key, int16u size)
         Half=false;
     for (int16u Pos=0; Pos<size-(Half?1:0); Pos+=2)
         int40u2BigEndian(Temp+(Half?3:0)+Pos*5/2, BigEndian2int40u(Temp+(Half?3:0)+Pos*5/2)^keys);
-    if ((size-((size && Half)?1:0))%2==0)
-        int24u2BigEndian(Temp+(Half?3:0)+(size-((size && Half)?1:0))*5/2, BigEndian2int24u(Temp+(Half?3:0)+(size-((size && Half)?1:0))*5/2)^(key<<4));
+    if ((size+(Half?0:1))%2) //One word left after the pairs: size words and the CRC word, minus the first one if not byte aligned
+        int24u2BigEndian(Temp+(Half?3:0)+(size-(Half?1:0))*5/2, BigEndian2int24u(Temp+(Half?3:0)+(size-(Half?1:0))*5/2)^(key<<4));
+}
+
+//---------------------------------------------------------------------------
+void File_DolbyE::Descramble_24bit (int32u key, int16u size)
+{
+    int8u* Temp=Descrambled_Buffer+(size_t)Element_Size-Data_BS_Remain()/8;
+    for (int16u Pos=0; Pos<size+1; Pos++) //+1 for CRC
+        int24u2BigEndian(Temp+Pos*3, BigEndian2int24u(Temp+Pos*3)^key);
+}
+
+//---------------------------------------------------------------------------
+void File_DolbyE::Descramble_Reload()
+{
+    //Words are descrambled in place after the bitstream reader has loaded some of them
+    BS->Refresh();
 }
 
 //***************************************************************************

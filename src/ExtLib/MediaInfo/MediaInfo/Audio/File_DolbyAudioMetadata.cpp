@@ -22,8 +22,8 @@
 
 //---------------------------------------------------------------------------
 #include "MediaInfo/Audio/File_DolbyAudioMetadata.h"
-#include "MediaInfo/TimeCode.h"
-#include "tinyxml2.h"
+#include "ThirdParty/TimeCode/TimeCode.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 #include "ThirdParty/base64/base64.h"
 using namespace tinyxml2;
 using namespace std;
@@ -36,6 +36,7 @@ namespace MediaInfoLib
 // Info
 //***************************************************************************
 
+#if MEDIAINFO_TRACE
 static const char* metadata_segment_Name[] =
 {
     "End",
@@ -50,7 +51,10 @@ static const char* metadata_segment_Name[] =
     "Dolby Atmos Metadata",
     "Dolby Atmos Supplemental Metadata",
 };
+#endif //MEDIAINFO_TRACE
+#if MEDIAINFO_TRACE
 static const size_t metadata_segment_Name_Size=sizeof(metadata_segment_Name)/sizeof(const char*);
+#endif //MEDIAINFO_TRACE
 
 static const char* binaural_render_mode_Name[] =
 {
@@ -72,6 +76,7 @@ static const char* warp_mode_Name[] =
 };
 static size_t warp_mode_Name_Size=sizeof(warp_mode_Name)/sizeof(const char*);
 
+/*
 static const char* trim_bypass_Name[] =
 {
     "Trim applied",
@@ -79,6 +84,7 @@ static const char* trim_bypass_Name[] =
     "Not Indicated",
     NULL,
 };
+*/
 
 static const float32 frames_per_second_Values[] =
 {
@@ -151,26 +157,38 @@ bool File_DolbyAudioMetadata::FileHeader_Begin()
         return false;
     }
 
+    bool IsDbmd=false;
     if (const char* Text=Base64DbmdWrapper->GetText())
     {
         const int8u* Save_Buffer=Buffer;
+        size_t Save_Buffer_Offset=Buffer_Offset;
         size_t Save_Buffer_Size=Buffer_Size;
 
         string BufferS = Base64::decode(Text);
         Buffer=(const int8u*)BufferS.c_str();
+        Buffer_Offset=0;
         Element_Size=Buffer_Size=BufferS.size();
 
         Element_Begin1("Header");
         int32u Name, Size;
         Get_C4 (Name,                                           "Name");
         Get_L4 (Size,                                           "Size");
-        if (Name==0x64626D64 && Size==Element_Size-Element_Offset)
+        Element_End0();
+        IsDbmd=Element_IsOK() && Name==0x64626D64 && Size==Element_Size-Element_Offset;
+        if (IsDbmd)
             Read_Buffer_Continue();
         else
             Skip_XX(Element_Size-Element_Offset,                "Unknown");
 
         Buffer=Save_Buffer;
-        Element_Offset=Element_Size=Buffer_Size=Save_Buffer_Size;
+        Buffer_Offset=Save_Buffer_Offset;
+        Buffer_Size=Save_Buffer_Size;
+        Element_Offset=Element_Size=Buffer_Size-Buffer_Offset;
+    }
+    if (!IsDbmd)
+    {
+        Reject();
+        return false;
     }
 
     return true;
@@ -193,6 +211,7 @@ void File_DolbyAudioMetadata::Read_Buffer_Continue()
     if ((version>>24)>1)
     {
         Skip_XX(Element_Size-Element_Offset,                    "Data");
+        Finish();
         return;
     }
     while(Element_Offset<Element_Size)
@@ -346,7 +365,6 @@ void File_DolbyAudioMetadata::Dolby_Atmos_Supplemental_Metadata_Segment()
     Element_Begin1("trim_metadata");
     Skip_L1(                                                    "reserved");
     bitset<2> TrimAutoSet;
-    bool TrimNotAlwaysManual=false;
     Fill(Stream_Audio, 0, "Dolby_Atmos_Metadata TrimMode", "Yes");
     for (int cfg=0; cfg<9; cfg++)
     {
@@ -489,12 +507,12 @@ void File_DolbyAudioMetadata::Dolby_Atmos_Supplemental_Metadata_Segment()
 //***************************************************************************
 
 //---------------------------------------------------------------------------
-void File_DolbyAudioMetadata::Merge(File__Analyze& In, size_t StreamPos)
+void File_DolbyAudioMetadata::Merge(File__Analyze& In, size_t /*StreamPos*/)
 {
-    const auto& FirstFrameOfAction=In.Retrieve_Const(Stream_Audio, 0, "Dolby_Atmos_Metadata FirstFrameOfAction");
+    const auto& FirstFrameOfAction=In.Retrieve(Stream_Audio, 0, "Dolby_Atmos_Metadata FirstFrameOfAction");
     if (!FirstFrameOfAction.empty())
     {
-        const auto& Start=In.Retrieve_Const(Stream_Audio, 0, "Programme0 Start");
+        const auto& Start=In.Retrieve(Stream_Audio, 0, "Programme0 Start");
         if (!Start.empty())
         {
             TimeCode TC_FirstFrameOfAction(FirstFrameOfAction.To_UTF8());
@@ -507,7 +525,7 @@ void File_DolbyAudioMetadata::Merge(File__Analyze& In, size_t StreamPos)
     if (BinauralRenderModes.empty())
         return;
 
-    auto TransportEmpty = In.Retrieve_Const(Stream_Audio, 0, "Transport0").empty();
+    auto TransportEmpty = In.Retrieve_IsEmpty(Stream_Audio, 0, "Transport0");
     ZtringList TrackUID_Pos;
     TrackUID_Pos.Separator_Set(0, " + ");
     static const auto BinauralRenderMode_String=" BinauralRenderMode";
@@ -520,7 +538,7 @@ void File_DolbyAudioMetadata::Merge(File__Analyze& In, size_t StreamPos)
             TrackUID_Pos.Write(Ztring().From_Number(TrackIndex)); // Fallback
         else
         {
-            TrackUID_Pos.Write(In.Retrieve_Const(Stream_Audio, 0, ("Transport0 TrackIndex"+to_string(TrackIndex)+LinkedTo_TrackUID_Pos_String).c_str()));
+            TrackUID_Pos.Write(In.Retrieve(Stream_Audio, 0, ("Transport0 TrackIndex"+to_string(TrackIndex)+LinkedTo_TrackUID_Pos_String).c_str()));
             if (TrackUID_Pos.empty())
                 TrackUID_Pos.Write(Ztring().From_Number(TrackIndex)); // Fallback
         }
@@ -529,23 +547,22 @@ void File_DolbyAudioMetadata::Merge(File__Analyze& In, size_t StreamPos)
         for (const auto& Pos : TrackUID_Pos)
         {
             string Name=TrackUID_String+Pos.To_UTF8();
-            auto PosI=(size_t)Pos.To_int64u();
-            if (In.Retrieve_Const(Stream_Audio, 0, Name.c_str()).empty())
+            if (In.Retrieve_IsEmpty(Stream_Audio, 0, Name.c_str()))
                 In.Fill(Stream_Audio, 0, Name.c_str(), "Yes");
             Name+=BinauralRenderMode_String;
             In.Fill(Stream_Audio, 0, Name.c_str(), BinauralRenderMode);
         }
     }
 
-    int64u NumberOfObjects=In.Retrieve_Const(Stream_Audio, 0, "NumberOfObjects").To_int64u();
+    int64u NumberOfObjects=In.Retrieve_Value(Stream_Audio, 0, "NumberOfObjects");
     for (size_t i=0; i<NumberOfObjects; i++)
     {
         string Name="Object"+Ztring::ToZtring(i).To_UTF8();
-        const Ztring& LinkedTos=In.Retrieve_Const(Stream_Audio, 0, (Name+LinkedTo_TrackUID_Pos_String).c_str());
+        const Ztring& LinkedTos=In.Retrieve(Stream_Audio, 0, (Name+LinkedTo_TrackUID_Pos_String).c_str());
         ZtringList LinkedToList;
         LinkedToList.Separator_Set(0, " + ");
         LinkedToList.Write(LinkedTos);
-        if (In.Retrieve_Const(Stream_Audio, 0, Name.c_str()).empty())
+        if (In.Retrieve_IsEmpty(Stream_Audio, 0, Name.c_str()))
             In.Fill(Stream_Audio, 0, Name.c_str(), "Yes");
         Name+=BinauralRenderMode_String;
         ZtringList BinauralRenderModes;
@@ -554,7 +571,7 @@ void File_DolbyAudioMetadata::Merge(File__Analyze& In, size_t StreamPos)
         for (size_t i=0; i<LinkedToList.size(); i++)
         {
             const auto& LinkedTo=LinkedToList[i].To_UTF8();
-            const Ztring& BinauralRenderMode=In.Retrieve_Const(Stream_Audio, 0, (TrackUID_String+LinkedTo+BinauralRenderMode_String).c_str());
+            const Ztring& BinauralRenderMode=In.Retrieve(Stream_Audio, 0, (TrackUID_String+LinkedTo+BinauralRenderMode_String).c_str());
             BinauralRenderModes.push_back(BinauralRenderMode);
             BinauralRenderMode_Diffs.insert(BinauralRenderMode);
         }

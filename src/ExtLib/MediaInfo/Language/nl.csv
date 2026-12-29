@@ -1,4 +1,11 @@
   Language_ISO639;nl
+  Config_Text_PluralRules;1
+  Config_Text_PluralRule.zero;
+  Config_Text_PluralRule.one;v == 0 && i == 1
+  Config_Text_PluralRule.two;
+  Config_Text_PluralRule.few;
+  Config_Text_PluralRule.many;
+  Config_Text_PluralLegacy;one=1,other=2
   Author_Email;fakir@mailxxl.com
   Author_Name;bvv
   Author_OldNames;Initial translator
@@ -11,29 +18,37 @@
  audio stream1; audiostroom
  audio stream2; audiostromen
  audio stream3; audiostromen
+ audio stream4;
  bit1; bit
  bit2; bits
  bit3; bits
+ bit4;
  Bps; B/s
  bps; b/s
  Byte1; Byte
  Byte2; Bytes
  Byte3; Bytes
+ Byte4;
  channel1; kanaal
  channel2; kanalen
  channel3; kanalen
+ channel4;
  chapter1; hoofdstuk
  chapter2; hoofdstukken
  chapter3; hoofdstukken
+ chapter4;
  chapters stream1; hoofdstukkenstroom
  chapters stream2; hoofdstukkenstromen
  chapters stream3; hoofdstukkenstromen
- character1;
- character2;
- character3;
+ chapters stream4;
+ character1; teken
+ character2; tekens
+ character3; tekens
+ character4;
  day1; dag
  day2; dagen
  day3; dagen
+ day4;
  dB0;
  dB1; dB
  dB2; dB
@@ -41,35 +56,43 @@
  file1; bestand
  file2; bestanden
  file3; bestanden
+ file4;
  fps1; FPS
  fps2; FPS
  fps3; FPS
+ fps4;
  frame1; frame
  frame2; frames
  frame3; frames
+ frame4;
  GB; GB
  Gb; Gb
  GBps; GB/s
  Gbps; Gb/s
  GHz; GHz
  GiB; GiB
- GibiByte1; GibiBytes
+ GibiByte1; GibiByte
  GibiByte2; GibiBytes
  GibiByte3; GibiBytes
+ GibiByte4;
  GiBps; GiB/s
  GigaBit1; GigaBit
  GigaBit2; GigaBits
  GigaBit3; GigaBits
+ GigaBit4;
  GigaByte1; GigaByte
  GigaByte2; GigaBytes
  GigaByte3; GigaBytes
+ GigaByte4;
  hour1; uur
  hour2; uren
  hour3; uren
+ hour4;
  Hz; Hz
- image stream1; videostroom
- image stream2; videostromen
- image stream3; videostromen
+ image stream1; afbeeldingsstroom
+ image stream2; afbeeldingsstromen
+ image stream3; afbeeldingsstromen
+ image stream4;
  KB; kB
  Kb; kb
  KBps; kB/s
@@ -79,32 +102,40 @@
  KibiBit1; KibiBit
  KibiBit2; KibiBits
  KibiBit3; KibiBits
+ KibiBit4;
  KibiByte1; KibiByte
  KibiByte2; KibiBytes
  KibiByte3; KibiBytes
+ KibiByte4;
  KiBps; KiB/s
  KiloBit1; KiloBit
  KiloBit2; KiloBits
  KiloBit3; KiloBits
+ KiloBit4;
  KiloByte1; KiloByte
  KiloByte2; KiloBytes
  KiloByte3; KiloBytes
+ KiloByte4;
  MB; MB
  Mb; Mb
- MBps; MebiBytes
+ MBps; MB/s
  Mbps; Mb/s
  MebiBit1; MebiBit
  MebiBit2; MebiBits
  MebiBit3; MebiBits
+ MebiBit4;
  MebiByte1; MebiByte
  MebiByte2; MebiBytes
  MebiByte3; MebiBytes
+ MebiByte4;
  MegaBit1; MegaBit
  MegaBit2; MegaBits
  MegaBit3; MegaBits
+ MegaBit4;
  MegaByte1; MegaByte
  MegaByte2; MegaBytes
  MegaByte3; MegaBytes
+ MegaByte4;
  MHz; MHz
  MiB; MiB
  Mib; Mib
@@ -112,86 +143,99 @@
  millisecond1; milliseconde
  millisecond2; milliseconden
  millisecond3; milliseconden
+ millisecond4;
  minute1; minuut
  minute2; minuten
  minute3; minuten
+ minute4;
  month1; maand
  month2; maanden
  month3; maanden
- object1;
- object2;
- object3;
+ month4;
+ object1; object
+ object2; objecten
+ object3; objecten
+ object4;
  pixel1; pixel
  pixel2; pixels
  pixel3; pixels
+ pixel4;
  second1; seconde
  second2; seconden
  second3; seconden
+ second4;
  slice per frame1;
  slice per frame2;
  slice per frame3;
+ slice per frame4;
  text stream1; tekststroom
  text stream2; tekststromen
  text stream3; tekststromen
- video frames1; videoframes
+ text stream4;
+ video frames1; videoframe
  video frames2; videoframes
  video frames3; videoframes
+ video frames4;
  video stream1; videostroom
  video stream2; videostromen
  video stream3; videostromen
+ video stream4;
  warppoint0;Geen warppoints
  warppoint1; warppoint
  warppoint2; warppoints
  warppoint3; warppoints
+ warppoint4;
  week1; week
  week2; weken
  week3; weken
+ week4;
  year1; jaar
  year2; jaren
  year3; jaren
+ year4;
 , ;, 
 : ;: 
 3D;
-3DType;
+3DType;3D-soort
 5.1.2ch;
 5.1.4ch;
 5.1ch;
-608_Mode;
+608_Mode;EIA-608-conversiemodus
 7.1.2ch;
 7.1ch;
 About;Info
 About_Hint;Hoe neemt u contact met mij op en vindt u de nieuwste versie
-AC3_Metadata;
+AC3_Metadata;AC-3-metadata
 Accompaniment;Begeleiding
-acmod;
-Active_DisplayAspectRatio;
-Active_Height;
-Active_Width;
+acmod;AC-3-modus (acmod)
+Active_DisplayAspectRatio;Actieve beeldverhouding
+Active_Height;Actieve hoogte
+Active_Width;Actieve breedte
 ActiveFormatDescription;
-ActiveFormatDescription_MuxingMode;
+ActiveFormatDescription_MuxingMode;Active Format Description, muxingmodus
 Actor;Acteur
 Actor_Character;Personage
-Add creation date to text output;
-Add version to text output;
-Added_Date; Toegevoegde datum
+Add creation date to text output;Aanmaakdatum toevoegen aan tekstuitvoer
+Add version to text output;Versie toevoegen aan tekstuitvoer
+Added_Date;Toegevoegde datum
 Address;Adres
-AdID;
-ADM: Show ChannelFormats;
-ADM: Show TrackUIDs;
-AdmProfile;
-Advanced mode -->;
+AdID;Ad-ID-identifier
+ADM: Show ChannelFormats;ADM: ChannelFormats tonen
+ADM: Show TrackUIDs;ADM: TrackUIDs tonen
+AdmProfile;ADM-profiel
+Advanced mode -->;Geavanceerde modus -->
 Advanced mode;Geavanceerde modus
 Advanced;Geavanceerd
 Album;Album
 Album_ReplayGain_Gain;Album replay gain
 Album_ReplayGain_Peak;Album replay gain piek
-Alignment; Uitlijning
+Alignment;Uitlijning
 Alignment_Aligned;Uitgelijnd op interleaves
 Alignment_Split;Gesplitst over interleaves
 All;Alles
-AllFields;
-AlternateGroup;
-AnalyzeServicesMenu;
+AllFields;Alle velden
+AlternateGroup;Alternatieve groep
+AnalyzeServicesMenu;Analyseren met MediaInfo
 App_About;Over MediaInfo
 App_Hide;Verberg MediaInfo
 App_Quit;Stop MediaInfo
@@ -199,46 +243,46 @@ Archival_Location;Archieflocatie
 Arranger;Arrangeur
 ArtDirector;Artdirector
 AspectRatio;Beeldverhouding
-AssistantDirector;Assistant-regisseur
-AssociatedVideo_FrameRate;
+AssistantDirector;Assistent-regisseur
+AssociatedVideo_FrameRate;Framerate van bijbehorende video
 At least one file;(U moet tenminste één bestand openen)
 at;met
-Attachments;
+Attachments;Bijlagen
 Audio stream(s);Audiostromen
 Audio;Audio
-Audio_Channels_Total;
+Audio_Channels_Total;Totaal aantal audiokanalen
 Audio_Codec_List;Audiocodecs
-Audio_Format_List;
-Audio_Format_WithHint_List;
-Audio_Language_List;
+Audio_Format_List;Audioformaten
+Audio_Format_WithHint_List;Audioformaten (met hints)
+Audio_Language_List;Audiotalen
 Audio_No;Geen audio
 Audio1;Eerste audiostroom
 Audio2;Tweede audiostroom
-Audio3;
-AudioComments;
+Audio3;Derde audiostroom
+AudioComments;Audiocommentaar
 AudioCount;Telling van audiostromen
-AudioDescription;
-AudioDescriptionPresent;
-AudioDescriptionType;
-AudioLoudnessStandard;
-AudioRenderingIndication;
-AudioSceneInfoID;
-AudioTrackLayout;
+AudioDescription;Audiodescriptie
+AudioDescriptionPresent;Audiodescriptie aanwezig
+AudioDescriptionType;Soort audiodescriptie
+AudioLoudnessStandard;Luidheidsnorm audio
+AudioRenderingIndication;Indicatie audiorendering
+AudioSceneInfoID;ID audioscène-info
+AudioTrackLayout;Indeling audiotracks
 Author;Auteur
-Back4ToBack2;
-Balance_FrontBackListener;
-Balance_FrontBackOverheadFloor;
+Back4ToBack2;Vier achterkanalen naar twee achterkanalen
+Balance_FrontBackListener;Balans voor/achter luisteraar
+Balance_FrontBackOverheadFloor;Balans voor/achter, overhead/vloer
 BarCode;Streepjescode
 Basic;Elementair
 Basic_Note;Let op : voor meer informatie over dit bestand, moet u een ander beeld kiezen (Blad, Boomstructuur,...)
-BedChannelConfiguration;
-BedChannelCount;
-BinauralRenderMode;
-BitDepth;
-BitDepth_Detected;
-BitDepth_Stored;
+BedChannelConfiguration;Configuratie bedkanalen
+BedChannelCount;Aantal bedkanalen
+BinauralRenderMode;Binaurale rendermodus
+BitDepth;Bitdiepte
+BitDepth_Detected;Gedetecteerde bitdiepte
+BitDepth_Stored;Opgeslagen bitdiepte
 BitRate;Bitrate
-BitRate_Encoded;
+BitRate_Encoded;Gecodeerde bitrate
 BitRate_Maximum;Maximale bitrate
 BitRate_Minimum;Minimale bitrate
 BitRate_Mode;Bitrate-modus
@@ -246,33 +290,33 @@ BitRate_Mode_CBR;Constant
 BitRate_Mode_VBR;Variabel
 BitRate_Nominal;Nominale bitrate
 Bits-(Pixel*Frame);Bits/(Pixel*Frame)
-BitstreamLevel;
+BitstreamLevel;Bitstreamniveau
 Bring All to Front;Alles op voorgrond
-bsid;
-BufferSize;
+bsid;Bitstream-ID (bsid)
+BufferSize;Buffergrootte
 Cancel;Annuleren
-CaptionServiceName;
-CatalogNumber;
+CaptionServiceName;Servicenaam captions
+CatalogNumber;Catalogusnummer
 Channel(s);Kanaal(en)
-Channel(s)_Original;
-ChannelCoded;
-ChannelConfiguration;
-ChannelFormat;
-ChannelLayout;
-ChannelLayout_Original;
-ChannelMode;
+Channel(s)_Original;Originele kanaal(en)
+ChannelCoded;Kanaal gecodeerd
+ChannelConfiguration;Kanaalconfiguratie
+ChannelFormat;Kanaalformaat
+ChannelLayout;Kanaalindeling
+ChannelLayout_Original;Originele kanaalindeling
+ChannelMode;Kanaalmodus
 ChannelPositions;Kanaalposities
-ChannelPositions_Original;
+ChannelPositions_Original;Originele kanaalposities
 Chapter(s);Hoofdstuk(ken)
 Chapters stream(s);Hoofdstukkenstroom(en)
 Chapters;Hoofdstukken
 Chapters_Codec_List;Hoofdstukkencodecs
 Chapters_No;Geen hoofdstukken
 Chapters_Pos_Begin;
-Chapters_Pos_End;
+Chapters_Pos_End;Einde
 ChaptersCount;Telling van hoofdstukkenstromen
-CharacterSet;
-CheckNewVersion;Controleer op versie
+CharacterSet;Tekenset
+CheckNewVersion;Controleer op nieuwe versie
 Choose custom sheet;Kies uw gewenste aangepaste blad
 Choose custom text;Kies uw gewenste aangepaste tekst
 Choose custom;Kies aangepast
@@ -282,18 +326,18 @@ Choose filename;Kies uw gewenste bestandsnaam
 Choose language;Kies uw gewenste taal
 Choreographer;Choreograaf
 Chroma;Chroma
-ChromaSubsampling;
-Classifier;
-ClearList;
+ChromaSubsampling;Chroma-subsampling
+Classifier;Inhoudsclassificatie
+ClearList;Lijst wissen
 Close all before open;Sluit alle alvorens te openen
 Close;Sluiten
-CloseAll;
-ClosedCaptionsLanguage;
-ClosedCaptionsPresent;
-ClosedCaptionsType;
-CloseFile;
+CloseAll;Alle bestanden sluiten
+ClosedCaptionsLanguage;Taal closed captions
+ClosedCaptionsPresent;Closed captions aanwezig
+ClosedCaptionsType;Soort closed captions
+CloseFile;Bestand sluiten
 CloseWindow;Venster sluiten
-cmixlev;
+cmixlev;Center-mixniveau (cmixlev)
 Codec;Codec
 Codec_Description;Codecbeschrijving
 Codec_Info;Details voor codec
@@ -312,52 +356,53 @@ Codec_Settings_PacketBitStream;Codec-instellingen, Packet bitstream
 Codec_Settings_QPel;Codec-instellingen, QPel
 Codec_Settings_Sign;Codec-instellingen, Sign
 Codec_Url;Weblink voor codec
-CodecConfigurationBox;
+CodecConfigurationBox;Codecconfiguratiebox
 CodecID;Codec-ID
-CodecID_Description; Beschrijving van de codec
-CoDirector;
+CodecID_Description;Beschrijving van de codec
+CoDirector;Coregisseur
 Collection;Collectie
-Colorimetry; Colorimetrie
-ColorSpace;
-ColorTheme;
-ColorTheme_Dark;
-ColorTheme_Light;
-ColorTheme_System;
-colour_description_present;
-colour_description_present_Source;
-colour_primaries;
-colour_primaries_Source;
-colour_range;
-colour_range_Source;
+Colorimetry;Colorimetrie
+ColorSpace;Kleurruimte
+ColorTheme;Thema
+ColorTheme_Dark;Donker
+ColorTheme_Light;Licht
+ColorTheme_System;Systeeminstelling gebruiken
+colour_description_present;Kleurbeschrijving aanwezig
+colour_description_present_Source;Kleurbeschrijving aanwezig (bron)
+colour_primaries;Primaire kleuren
+colour_primaries_Source;Primaire kleuren (bron)
+colour_range;Kleurbereik
+colour_range_Source;Kleurbereik (bron)
 Comment;Commentaar
 CommissionedBy;In opdracht van
-Compare;
-CompareView;
-Compilation;
-ComplementaryObject;
+Compare;Vergelijken
+CompareView;Vergelijkingsweergave (Premium-functie)
+Compilation;Compilatie
+ComplementaryObject;Complementair object
 CompleteName;Volledige naam
-CompletionDate;
-ComplexityIndex;
+CompletionDate;Voltooiingsdatum
+ComplexityIndex;Complexiteitsindex
 Composer;Componist
-Compression_Mode;
-Compression_Mode_Lossless;
-Compression_Mode_Lossy;
+Compression_Mode;Compressiemodus
+Compression_Mode_Lossless;Verliesvrij
+Compression_Mode_Lossy;Met verlies
 Compression_Ratio;Compressieverhouding
-comprprof;
+comprprof;RF-profiel (compr)
 Conductor;Dirigent
-ConformanceCheck;
-ConformanceErrors;
-ConformanceInfos;
-ConformanceWarnings;
-ContactEmail;
-ContactTelephoneNumber;
+Conformance_EbuQcCards;HTML: EBU QC-kaart van elk conformiteitsbericht tonen
+ConformanceCheck;Conformiteitscontrole
+ConformanceErrors;Conformiteitsfouten
+ConformanceInfos;Conformiteitsinformatie
+ConformanceWarnings;Conformiteitswaarschuwingen
+ContactEmail;E-mailadres contactpersoon
+ContactTelephoneNumber;Telefoonnummer contactpersoon
 Container and general information;Container en algemene informatie
-Content;
+Content;Inhoud
 ContentType;Inhoudstype
 CoProducer;Coproducent
 Copy;Kopieer
 Copyright;Auteursrecht
-CopyrightYear;
+CopyrightYear;Jaar auteursrecht
 CostumeDesigner;Kostuumontwerper
 Count;Telling
 Country;Land
@@ -366,151 +411,152 @@ Cover_Datas;Covergegevens
 Cover_Description;Coverbeschrijving
 Cover_Mime;Cover-MIME
 Cover_Type;Coversoort
-CoverData;
-CreatedOn;
+CoverData;Coverafbeeldingen opnemen in HTML, XML en JSON
+CreatedOn;Gemaakt op
 Cropped;Cropafmetingen
 Custom;Aangepast
-CustomDownmixTargets;
+CustomDownmixTargets;Aangepaste downmixdoelen
 Customize;Aanpassen
-DarkMode;
+DarkMode;Donkere modus
 Date;Datum
 Debug;Debug
 Decimal point;Decimale punt
-Default translation;
-Default;
-Default_Setting;
-DefaultTargetDeviceConfig;
-DefaultView;
+Default translation;Standaardvertaling
+Default;Standaard
+Default_Setting;Systeemstandaard
+DefaultTargetDeviceConfig;Standaardconfiguratie doelapparaat
+DefaultView;Standaardweergave:
 Delay;Vertraging
-Delay_Source;
+Delay_Source;Vertraging, oorsprong
 Delay_Source_Container;
-Delay_Source_Stream;
+Delay_Source_Stream;Ruwe stroom
 Delete;Verwijderen
 Description;Beschrijving
 Details;
-dialnorm;
-dialnorm_Average;
-dialnorm_Count;
-dialnorm_Maximum;
-dialnorm_Minimum;
-DialogueCorrected;
-DialogueEnhancement;
-DialogueNormalization;
+dialnorm;Dialoognormalisatie
+dialnorm_Average;Dialoognormalisatie, gemiddelde
+dialnorm_Count;Aantal dialoognormalisaties
+dialnorm_Maximum;Dialoognormalisatie, maximum
+dialnorm_Minimum;Dialoognormalisatie, minimum
+DialogueCorrected;Dialoog gecorrigeerd
+DialogueEnhancement;Dialoogverbetering
+DialogueNormalization;Dialoognormalisatie
 Digitized_Date;Digitaliseringsdatum
 Dimensions;Afmetingen
 Director;Regisseur
 DirectorOfPhotography;Cinematograaf
-Disabled;
+Disabled;Uitgeschakeld
 DisplayAspectRatio;Beeldverhouding
-DisplayAspectRatio_CleanAperture;
+DisplayAspectRatio_CleanAperture;Beeldverhouding clean aperture
 DisplayAspectRatio_Original;Originele beeldverhouding
-DisplayCaptions;
-DisplayCaptions_Command;
-DisplayCaptions_Content;
-DisplayCaptions_Stream;
+DisplayCaptions;Verwerking van 608/708-stromen:
+DisplayCaptions_Command;Wanneer inhoud of een commando wordt gedetecteerd
+DisplayCaptions_Content;Wanneer inhoud wordt gedetecteerd
+DisplayCaptions_Stream;Ook wanneer geen inhoud of commando wordt gedetecteerd
 DistributedBy;Gedistribueerd door
-Distributor;
-Documents;
-Dolby_Atmos_Metadata;
+Distributor;Distributeur
+Documents;Documenten
+Dolby_Atmos_Metadata;Dolby Atmos-metadata
 DolbyAtmos;
 Donate;Doneren
 DotsPerInch;Punten per inch
-DownloadFile;
-DownloadFileError;
+DownloadFile;Bestand(en) %INDEX% van %COUNT% downloaden ...
+DownloadFileError;Kan %FILE% niet downloaden
 Downmix;
-Downmix_5.1.x;
-Downmix_5to2;
-DrcSets_Count;
-DrcSets_Effects;
+Downmix_5.1.x;Downmix 5.1 en 5.1.x
+Downmix_5to2;Downmix 5.1 naar 2.0
+DrcSets_Count;Aantal DRC-sets
+DrcSets_Effects;DRC-effectsoort(en)
 Duration;Duur
-Duration_End;
-Duration_End_Command;
-Duration_Source;
-Duration_Start;
-Duration_Start_Command;
-Duration_Start2End;
-DynamicObject;
+Duration_End;Eindtijd
+Duration_End_Command;Eindtijd (commando's)
+Duration_Source;Bron van duur
+Duration_Start;Starttijd
+Duration_Start_Command;Starttijd (commando's)
+Duration_Start2End;Duur van de zichtbare inhoud
+DynamicObject;Dynamisch object
 DynamicRangeControl;
-dynrngprof;
-Eac3DrcProfile;
+dynrngprof;Line-profiel (dynrng)
+Eac3DrcProfile;E-AC-3 DRC-profiel
+EbuQcCards;EBU QC-kaarten
 Edit;Bewerken
 EditedBy;Bewerkt door
-EditorialClassification;
-ElementaryStream;
-ElementCount;
-EMail;E-Mail
-Enable FFmpeg plugin;
+EditorialClassification;Redactionele classificatie
+ElementaryStream;Elementaire stroom
+ElementCount;Aantal elementen
+EMail;E-mail
+Enable FFmpeg plugin;FFmpeg-plug-in inschakelen
 Encoded_Application;Gebruikt programma
-Encoded_Application_Name;
-Encoded_Application_Version;
+Encoded_Application_Name;Naam gebruikt programma
+Encoded_Application_Version;Versie gebruikt programma
 Encoded_Date;Datum codering
-Encoded_Hardware;
+Encoded_Hardware;Gebruikte hardware
 Encoded_Library;Gebruikte encoderbibliotheek
-Encoded_Library_Name;
+Encoded_Library_Name;Naam gebruikte encoderbibliotheek
 Encoded_Library_Settings;Instellingen codering
-Encoded_Library_Version;
+Encoded_Library_Version;Versie gebruikte encoderbibliotheek
 Encoded_Original;Origineel
 EncodedBy;Gecodeerd door
-EPG_Positions;
-EpisodeTitleNumber;
-Error;
+EPG_Positions;EPG-posities (intern)
+EpisodeTitleNumber;Nummer afleveringstitel
+Error;Fout
 Error_File;Fout tijdens lezen bestand
-Error_File_Write;
-Error_Open;
-Error_Save;
-Events_MinDuration;
-Events_PaintOn;
-Events_PopOn;
-Events_RollUp;
-Events_Total;
+Error_File_Write;Fout tijdens schrijven bestand
+Error_Open;Kan bestand(en) niet openen
+Error_Save;Kan bestand niet opslaan
+Events_MinDuration;Minimale duur per gebeurtenis
+Events_PaintOn;Aantal PaintOn-gebeurtenissen
+Events_PopOn;Aantal PopOn-gebeurtenissen
+Events_RollUp;Aantal RollUp-gebeurtenissen
+Events_Total;Aantal gebeurtenissen
 ExecutiveProducer;Uitvoerend producent
 Exit;Afsluiten
 Exit_Hint;Beëindig het programma
 Export;Exporteren
 Export_Hint;Exporteren in aangepast formaat
 Extensions;Gebruikelijke extensies
-External_Media_NotMounted;
+External_Media_NotMounted;Externe media zijn niet toegankelijk
 Family;Familie
 Fax;Fax
-Feature_AdvancedMode;
-Feature_FilesCompare;
-Feature_More;
-Feature_SelectView;
-Field;
+Feature_AdvancedMode;Geavanceerde modus
+Feature_FilesCompare;Bestanden vergelijken
+Feature_More;Meer volgt
+Feature_SelectView;Standaardweergave kiezen
+Field;Veld
 File size;Bestandsgrootte
 File;Bestand
-File_Append;Toevoegen aan bestaande bestand (Waarschuwing : gebruik dezelfde parameters)
+File_Append;Toevoegen aan bestaand bestand (Waarschuwing : gebruik dezelfde parameters)
 File_Created_Date;Aanmaakdatum bestand
-File_Created_Date_Local;
+File_Created_Date_Local;Aanmaakdatum bestand (lokaal)
 File_Hint;Kies een te onderzoeken multimediabestand
 File_Modified_Date;Datum laatste bestandswijziging
-File_Modified_Date_Local;
+File_Modified_Date_Local;Datum laatste bestandswijziging (lokaal)
 FileExtension;Bestandsextensie
 FileName;Bestandsnaam
-FileNameExtension;
+FileNameExtension;Bestandsnaam met extensie
 FileSize;Bestandsgrootte
-Fill with a Dummy movie;
-Fill with a realistic movie;
-FirstDisplay_Delay_Frames;
-FirstDisplay_Type;
-FirstFrameOfAction;
-FlatPanelTv;
-FlowID;
+Fill with a Dummy movie;Vullen met een dummyfilm
+Fill with a realistic movie;Vullen met een realistische film
+FirstDisplay_Delay_Frames;Aantal frames vóór eerste gebeurtenis
+FirstDisplay_Type;Soort eerste gebeurtenis
+FirstFrameOfAction;Eerste frame van actie
+FlatPanelTv;Flatscreen-tv
+FlowID;Flow-ID
 Folder (R);Map (R)
 Folder (R)_Hint;Kies een te onderzoeken map (inclusief onderliggende mappen)
 Folder (Recursively);Map (Recursief)
 Folder;Map
 Folder_Hint;Kies een te onderzoeken map
 FolderName;Mapnaam
-Forced;
+Forced;Geforceerd
 Format;Formaat
-Format_AdditionalFeatures;
-Format_Commercial;
-Format_Commercial_IfAny;
-Format_Compression;
+Format_AdditionalFeatures;Aanvullende functies
+Format_Commercial;Commerciële naam
+Format_Commercial_IfAny;Commerciële naam
+Format_Compression;Compressie
 Format_Description;Formaatbeschrijving
 Format_Info;Details over formaat
-Format_Level;
+Format_Level;Formaatniveau
 Format_Profile;Formaatprofiel
 Format_Settings;Formaatinstellingen
 Format_Settings_BVOP;Formaatinstellingen, BVOP
@@ -519,51 +565,51 @@ Format_Settings_Emphasis;
 Format_Settings_Endianness;Formaatinstellingen, Endianness
 Format_Settings_Firm;Formaatinstellingen, Firm
 Format_Settings_Floor;Formaatinstellingen, Floor
-Format_Settings_FrameMode;
+Format_Settings_FrameMode;Framemodus
 Format_Settings_GMC;Formaatinstellingen, GMC
-Format_Settings_GOP;
+Format_Settings_GOP;Formaatinstellingen, GOP
 Format_Settings_ITU;Formaatinstellingen, ITU
 Format_Settings_Law;Formaatinstellingen, Law
 Format_Settings_Matrix;Formaatinstellingen, Matrix
 Format_Settings_Matrix_Custom;Aangepast
 Format_Settings_Matrix_Default;Standaard
-Format_Settings_Mode;
-Format_Settings_ModeExtension;
+Format_Settings_Mode;Modus
+Format_Settings_ModeExtension;Modusextensie
 Format_Settings_PacketBitStream;Formaatinstellingen, Packet bitstream
-Format_Settings_PictureStructure;
+Format_Settings_PictureStructure;Formaatinstellingen, beeldstructuur
 Format_Settings_PS;Formaatinstellingen, PS
 Format_Settings_Pulldown;Formaatinstellingen, Pulldown
 Format_Settings_QPel;Formaatinstellingen, Qpel
 Format_Settings_RefFrames;Formaatinstellingen, RefFrames
 Format_Settings_SBR;Formaatinstellingen, SBR
 Format_Settings_Sign;Formaatinstellingen, Sign
-Format_Settings_SliceCount;
-Format_Settings_Wrapping;
-Format_Tier;
+Format_Settings_SliceCount;Formaatinstellingen, aantal slices
+Format_Settings_Wrapping;Formaatinstellingen, wrappingmodus
+Format_Tier;Formaattier
 Format_Url;Weblink voor formaat
 Format_Version;Formaatversie
-FormatDefinition;
-FpaManufacturer;
+FormatDefinition;Formaatdefinitie
+FpaManufacturer;FPA-fabrikant
 FpaPass;
-FpaVersion;
+FpaVersion;FPA-versie
 FrameCount;Framecount
-FrameCount_Source;
+FrameCount_Source;Framecount van bron
 FrameRate;Framerate
-FrameRate_Den;
-FrameRate_Maximum;Maximale framrate
-FrameRate_Minimum;Minimale framrate
+FrameRate_Den;Noemer framerate
+FrameRate_Maximum;Maximale framerate
+FrameRate_Minimum;Minimale framerate
 FrameRate_Mode;Frameratemodus
 FrameRate_Mode_CFR;Constant
 FrameRate_Mode_VFR;Variabel
-FrameRate_Nominal;Nominale framrate
-FrameRate_Num;
+FrameRate_Nominal;Nominale framerate
+FrameRate_Num;Teller framerate
 FrameRate_Original;Originele framerate
-FrameRate_Real;
-FullParsing;
-FullParsingTips;
-Gallery;
+FrameRate_Real;Werkelijke framerate
+FullParsing;Volledige analyse
+FullParsingTips;Vollediger uitvoer (langzamer)
+Gallery;Galerij
 General;Algemeen
-GeneralCompliance;
+GeneralCompliance;Algemene conformiteit
 Genre;Muziekstijl
 Genre_000;Blues
 Genre_001;Classic Rock
@@ -593,7 +639,7 @@ Genre_024;Soundtrack
 Genre_025;Eurotechno
 Genre_026;Ambient
 Genre_027;Triphop
-Genre_028;Vocal
+Genre_028;Vocaal
 Genre_029;Jazz+Funk
 Genre_030;Fusion
 Genre_031;Trance
@@ -617,7 +663,7 @@ Genre_048;Etnisch
 Genre_049;Gothic
 Genre_050;Darkwave
 Genre_051;Techno-Industrial
-Genre_052;Electronisch
+Genre_052;Elektronisch
 Genre_053;Popfolk
 Genre_054;Eurodance
 Genre_055;Dream
@@ -629,7 +675,7 @@ Genre_060;Top 40
 Genre_061;Christelijke Rap
 Genre_062;Pop/Funk
 Genre_063;Jungle
-Genre_064;Native American
+Genre_064;Inheems-Amerikaans
 Genre_065;Cabaret
 Genre_066;New Wave
 Genre_067;Psychedelisch
@@ -650,16 +696,16 @@ Genre_081;Folkrock
 Genre_082;National Folk
 Genre_083;Swing
 Genre_084;Fast Fusion
-Genre_085;Bebob
+Genre_085;Bebop
 Genre_086;Latin
 Genre_087;Revival
 Genre_088;Keltisch
 Genre_089;Bluegrass
-Genre_090;Avantgarde
+Genre_090;Avant-garde
 Genre_091;Gothic Rock
 Genre_092;Progressive Rock
 Genre_093;Psychedelische Rock
-Genre_094;Symphonische Rock
+Genre_094;Symfonische Rock
 Genre_095;Slow Rock
 Genre_096;Bigband
 Genre_097;Koor
@@ -681,7 +727,7 @@ Genre_112;Club
 Genre_113;Tango
 Genre_114;Samba
 Genre_115;Folklore
-Genre_116;Ballad
+Genre_116;Ballade
 Genre_117;Powerballad
 Genre_118;Ritmische Soul
 Genre_119;Freestyle
@@ -698,7 +744,7 @@ Genre_129;Hardcore
 Genre_130;Terror
 Genre_131;Indie
 Genre_132;Britpop
-Genre_133;Negerpunk
+Genre_133;Afropunk
 Genre_134;Polsk Punk
 Genre_135;Beat
 Genre_136;Christian Gangsta Rap
@@ -709,13 +755,13 @@ Genre_140;Gospelrock
 Genre_141;Christelijke Rock
 Genre_142;Merengue
 Genre_143;Salsa
-Genre_144;Trash Metal
+Genre_144;Thrash Metal
 Genre_145;Anime
 Genre_146;JPop
 Genre_147;Synthpop
 Genre_148;
 Genre_149;
-Genre_150;
+Genre_150;Barok
 Genre_151;
 Genre_152;
 Genre_153;
@@ -723,11 +769,11 @@ Genre_154;
 Genre_155;
 Genre_156;
 Genre_157;
-Genre_158;
+Genre_158;Eclectisch
 Genre_159;
 Genre_160;
 Genre_161;
-Genre_162;
+Genre_162;Experimenteel
 Genre_163;
 Genre_164;
 Genre_165;
@@ -746,10 +792,10 @@ Genre_177;
 Genre_178;
 Genre_179;
 Genre_180;
-Genre_181;
-Genre_182;
-Genre_183;
-Genre_184;
+Genre_181;Wereldmuziek
+Genre_182;Neoklassiek
+Genre_183;Luisterboek
+Genre_184;Hoorspel
 Genre_185;
 Genre_186;
 Genre_187;
@@ -757,44 +803,47 @@ Genre_188;
 Genre_189;
 Genre_190;
 Genre_191;
+Geolocation_Permission_Title;Toegang tot geolocatiegegevens
+Geolocation_Permission_Summary;Toestemming voor Foto's en video's is nodig om geolocatiemetadata uit mediabestanden te lezen.
+Geolocation_Permission_Help;Volg op het volgende scherm deze stappen om het lezen van geolocatiemetadata in te schakelen:\n\n1. Open Rechten\n2. Selecteer Foto's en video's\n3. Kies Toestaan.
 Go to WebSite;Ga naar website
-Gop_OpenClosed;
-Gop_OpenClosed_Closed;
-Gop_OpenClosed_FirstFrame;Grouping
+Gop_OpenClosed;GOP, open/gesloten
+Gop_OpenClosed_Closed;Gesloten
+Gop_OpenClosed_FirstFrame;GOP, open/gesloten van eerste frame
 Gop_OpenClosed_Open;
-Graph;
-Group;
-Grouping;
-GroupPreset;
+Graph;Grafiek
+Group;Groep
+Grouping;Groepering
+GroupPreset;Groepspreset
 h; h
-HDR_Format;
+HDR_Format;HDR-formaat
 Header file;Headerbestand maken
 Height;Hoogte
-Height_CleanAperture;
-Height_Original;
+Height_CleanAperture;Hoogte clean aperture
+Height_Original;Originele hoogte
 Help;Help
 HideOthers;Anderen verbergen
 Hint;Hint
-HomeTheaterAvr;
+HomeTheaterAvr;Thuisbioscoop-AVR
 How many audio streams?;Hoeveel audiostromen?
 How many chapters streams?;Hoeveel hoofdstukstromen?
 How many text streams?;Hoeveel tekststromen?
 How many video streams?;Hoeveel videostromen?
 HTML;HTML
 ID;ID
-IdentClockStart;
-IFrameInterval;
-Image stream(s);Videostromen
-Image;Video
-Image_Codec_List;Videocodecs
-ImageCount;Telling van videostromen
-ImmersiveStereo;
+IdentClockStart;Start identklok
+IFrameInterval;I-frame-interval
+Image stream(s);Afbeeldingsstromen
+Image;Afbeelding
+Image_Codec_List;Afbeeldingscodecs
+ImageCount;Telling van afbeeldingsstromen
+ImmersiveStereo;Immersieve stereo
 Info;Info
 Instruments;Instrumenten
-IntegratedLoudness;
-IntegratedLoudness_Level;
-IntegratedLoudness_Speech;
-InteractivityEnabled;
+IntegratedLoudness;Geïntegreerde luidheid
+IntegratedLoudness_Level;Geïntegreerde luidheid (niveau-gated)
+IntegratedLoudness_Speech;Geïntegreerde luidheid (spraak-gated)
+InteractivityEnabled;Interactiviteit ingeschakeld
 Interlaced_BFF;Onderste Veld Eerst
 Interlaced_Interlaced;Interlaced
 Interlaced_PPF;Progressief
@@ -803,13 +852,13 @@ Interlaced_TFF;Bovenste Veld Eerst
 Interlacement;Interlacement
 Interleave_Duration;Interleave, duur
 Interleave_Preload;Interleave, preloadduur
-Interleave_VideoFrames;Interleave, duur
+Interleave_VideoFrames;Interleave, duur in videoframes
 Interleaved;
-InternetMediaType;
+InternetMediaType;Internetmediatype
 IRCA;IRCA
 ISBN;ISBN
 ISRC;ISRC
-IsStreamable;
+IsStreamable;Streambaar
 Keywords;Sleutelwoorden
 Known codecs;Bekende codecs
 Known formats;Bekende formaten
@@ -821,32 +870,32 @@ Language_ab;Abchazisch
 Language_ae;Avestaans
 Language_af;Afrikaans
 Language_ak;Akan
-Language_am;Amharic
+Language_am;Amhaars
 Language_an;Aragonees
 Language_ar;Arabisch
-Language_as;Assamitisch
-Language_av;Avaric
+Language_as;Assamees
+Language_av;Avarisch
 Language_ay;Aymara
 Language_az;Azerbeidzjaans
-Language_ba;Bashkir
+Language_ba;Basjkiers
 Language_be;Wit-Russisch
 Language_bg;Bulgaars
 Language_bh;Bihari
 Language_bi;Bislama
 Language_bm;Bambara
-Language_bn;Bengali
+Language_bn;Bengaals
 Language_bo;Tibetaans
 Language_br;Bretons
 Language_bs;Bosnisch
 Language_ca;Catalaans
 Language_ce;Tsjetsjeens
 Language_ch;Chamorro
-Language_cmn;
+Language_cmn;Mandarijn
 Language_co;Corsicaans
 Language_cr;Cree
 Language_cs;Tsjechisch
-Language_cu;Slave
-Language_cv;Chuvash
+Language_cu;Kerkslavisch
+Language_cv;Tsjoevasjisch
 Language_cy;Welsh
 Language_da;Deens
 Language_de;Duits
@@ -859,21 +908,21 @@ Language_en-gb;Engels (Groot-Brittannië)
 Language_en-us;Engels (Verenigde Staten)
 Language_eo;Esperanto
 Language_es;Spaans
-Language_es-419;
+Language_es-419;Spaans (Latijns-Amerika)
 Language_et;Estisch
 Language_eu;Baskisch
 Language_fa;Perzisch
 Language_ff;Fulah
 Language_fi;Fins
-Language_fil;
+Language_fil;Filipijns
 Language_fj;Fijisch
-Language_fo;Faeroërs
+Language_fo;Faeröers
 Language_fr;Frans
 Language_fy;Fries
 Language_ga;Iers
 Language_gd;Gaelisch
 Language_gl;Galicisch
-Language_gn;Guarani
+Language_gn;Guaraní
 Language_gu;Gujarati
 Language_gv;Manx
 Language_ha;Hausa
@@ -884,7 +933,7 @@ Language_hr;Kroatisch
 Language_ht;Haïtiaans
 Language_hu;Hongaars
 Language_hy;Armeens
-Language_hy-az;
+Language_hy-az;Armeens (Azerbeidzjan)
 Language_hz;Herero
 Language_ia;Interlingua
 Language_id;Indonesisch
@@ -900,7 +949,7 @@ Language_iu;Inuktitut
 Language_ja;Japans
 Language_jv;Javaans
 Language_ka;Georgisch
-Language_kg;Congolees
+Language_kg;Kongo
 Language_ki;Kikuyu
 Language_kj;Kuanyama
 Language_kk;Kazachs
@@ -923,38 +972,38 @@ Language_lo;Laotiaans
 Language_lt;Litouws
 Language_lu;Luba-Katanga
 Language_lv;Lets
-Language_mg;Malagasy
+Language_mg;Malagassisch
 Language_mh;Marshallees
 Language_mi;Maori
-Language_mis;
+Language_mis;Niet-gecodeerde talen
 Language_mk;Macedonisch
 Language_ml;Malayalam
 Language_mn;Mongools
-Language_mn-cn;
+Language_mn-cn;Mongools (China)
 Language_mo;Moldavisch
 Language_More;Taal, meer info
 Language_mr;Marathi
 Language_ms;Maleis
-Language_ms-bn;
+Language_ms-bn;Maleis (Brunei)
 Language_mt;Maltees
 Language_mul;Meerdere talen
 Language_my;Burmees
 Language_na;Nauruaans
-Language_nb;Noors Bokmal
-Language_nd;Ndebele
+Language_nb;Noors Bokmål
+Language_nd;Noord-Ndebele
 Language_ne;Nepalees
 Language_ng;Ndonga
 Language_nl;Nederlands
-Language_nl-be;
-Language_nn;Noors Bokmal
+Language_nl-be;Vlaams
+Language_nn;Noors Nynorsk
 Language_no;Noors
-Language_nr;Ndebele
-Language_nv;Navaho
+Language_nr;Zuid-Ndebele
+Language_nv;Navajo
 Language_ny;Nyanja
 Language_oc;Occitaans
 Language_oj;Ojibwa
 Language_om;Oromo
-Language_or;Oriya
+Language_or;Odia
 Language_os;Ossetisch
 Language_pa;Punjabi
 Language_pi;Pali
@@ -971,19 +1020,19 @@ Language_rw;Kinyarwanda
 Language_sa;Sanskriet
 Language_sc;Sardijns
 Language_sd;Sindhi
-Language_se;Laps
+Language_se;Noord-Samisch
 Language_sg;Sango
-Language_si;Sinhala
+Language_si;Singalees
 Language_sk;Slowaaks
 Language_sl;Sloveens
 Language_sm;Samoaans
-Language_smi;
+Language_smi;Samisch
 Language_sn;Shona
 Language_so;Somalisch
 Language_sq;Albanees
 Language_sr;Servisch
 Language_ss;Swazi
-Language_st;Sotho
+Language_st;Zuid-Sotho
 Language_su;Sundanees
 Language_sv;Zweeds
 Language_sw;Swahili
@@ -1003,102 +1052,102 @@ Language_tw;Twi
 Language_ty;Tahitiaans
 Language_ug;Oejgoers
 Language_uk;Oekraïens
-Language_und;
+Language_und;Onbepaald
 Language_ur;Urdu
 Language_uz;Oezbeeks
 Language_ve;Venda
 Language_vi;Vietnamees
-Language_vo;Volapuk
+Language_vo;Volapük
 Language_wa;Waals
 Language_wo;Wolof
 Language_xh;Xhosa
 Language_yi;Jiddisch
 Language_yo;Yoruba
-Language_yue;
+Language_yue;Kantonees
 Language_za;Zhuang
 Language_zh;Chinees
-Language_zh-cmn;
-Language_zh-CN;
+Language_zh-cmn;Mandarijn
+Language_zh-CN;Chinees (China)
 Language_zh-cn;Chinees (China)
-Language_zh-Hans;
-Language_zh-Hant;
-Language_zh-TW;
+Language_zh-Hans;Chinees (vereenvoudigd)
+Language_zh-Hant;Chinees (traditioneel)
+Language_zh-TW;Chinees (Taiwan)
 Language_zh-tw;Chinees (Taiwan)
-Language_zh-yue;
+Language_zh-yue;Kantonees
 Language_zu;Zoeloe
-Language_zxx;
-LanguageChanges;
-Languages;
+Language_zxx;Geen taalkundige inhoud of niet van toepassing
+LanguageChanges;Wijzigingen worden van kracht na het herstarten van de applicatie
+Languages;Talen
 LawRating;Wettelijke rating
 LCCN;LCCN
-LegacyStreamDisplay;
-LfeAttenuationKnown;
-LfeMixGain;
-lfeon;
+LegacyStreamDisplay;Informatie over achterwaartse compatibiliteit tonen voor HD/HE-audiostromen en 3D/HDR-videostromen
+LfeAttenuationKnown;LFE-verzwakking bekend
+LfeMixGain;LFE-mixgain
+lfeon;LFE aan
 Library;Muxingbibliotheek
-Lifetime_Subscribe_Button;
+Lifetime_Subscribe_Button;Levenslang abonnement voor %PRICE%
 Lightness;Helderheid
-Lines_Count;
-Lines_MaxCountPerEvent;
-LineUpStart;
-LinkedTo_Bed_Pos;
-LinkedTo_ChannelFormat_Pos;
-LinkedTo_ComplementaryObject_Pos;
-LinkedTo_Content_Pos;
-LinkedTo_Group_Pos;
-LinkedTo_Object_Pos;
-LinkedTo_PackFormat_Pos;
-LinkedTo_SignalGroup_Pos;
-LinkedTo_StreamFormat_Pos;
-LinkedTo_Substream_Pos;
-LinkedTo_TrackFormat_Pos;
-LinkedTo_TrackUID_Pos;
+Lines_Count;Aantal regels
+Lines_MaxCountPerEvent;Maximaal aantal regels per gebeurtenis
+LineUpStart;Start line-up
+LinkedTo_Bed_Pos;Bednummers
+LinkedTo_ChannelFormat_Pos;Kanaalformaatnummers
+LinkedTo_ComplementaryObject_Pos;Nummers complementaire objecten
+LinkedTo_Content_Pos;Inhoudsnummers
+LinkedTo_Group_Pos;Groepsnummers
+LinkedTo_Object_Pos;Objectnummers
+LinkedTo_PackFormat_Pos;Packformaatnummers
+LinkedTo_SignalGroup_Pos;Signaalgroepnummers
+LinkedTo_StreamFormat_Pos;Stroomformaatnummers
+LinkedTo_Substream_Pos;Substroomnummers
+LinkedTo_TrackFormat_Pos;Trackformaatnummers
+LinkedTo_TrackUID_Pos;Track-UID-nummers
 List;Lijst
-LongTermLoudness;
-LoRoCenterMixGain;
-LoRoSurroundMixGain;
-Loudness_Anchor;
-Loudness_Anchor_Album;
-Loudness_Count;
-Loudness_Count_Album;
-Loudness_MaximumMomentary;
-Loudness_MaximumMomentary_Album;
-Loudness_MaximumOfRange;
-Loudness_MaximumOfRange_Album;
-Loudness_MaximumShortTerm;
-Loudness_MaximumShortTerm_Album;
-Loudness_ProductionMixingLevel;
-Loudness_ProductionMixingLevel_Album;
-Loudness_Program;
-Loudness_Program_Album;
-Loudness_Range;
-Loudness_Range_Album;
-Loudness_RoomType;
-Loudness_RoomType_Album;
-LtRtCenterMixGain;
-LtRtSurroundMixGain;
+LongTermLoudness;Langetermijnluidheid
+LoRoCenterMixGain;LoRo-center-mixgain
+LoRoSurroundMixGain;LoRo-surround-mixgain
+Loudness_Anchor;Ankerluidheid
+Loudness_Anchor_Album;Ankerluidheid (album)
+Loudness_Count;Aantal luidheidsgegevens
+Loudness_Count_Album;Aantal luidheidsgegevens (album)
+Loudness_MaximumMomentary;Maximale momentane luidheid
+Loudness_MaximumMomentary_Album;Maximale momentane luidheid (album)
+Loudness_MaximumOfRange;Maximum van het bereik
+Loudness_MaximumOfRange_Album;Maximum van het bereik (album)
+Loudness_MaximumShortTerm;Maximale kortetermijnluidheid
+Loudness_MaximumShortTerm_Album;Maximale kortetermijnluidheid (album)
+Loudness_ProductionMixingLevel;Productie-mixniveau
+Loudness_ProductionMixingLevel_Album;Productie-mixniveau (album)
+Loudness_Program;Programmaluidheid
+Loudness_Program_Album;Programmaluidheid (album)
+Loudness_Range;Luidheidsbereik
+Loudness_Range_Album;Luidheidsbereik (album)
+Loudness_RoomType;Soort productieruimte
+Loudness_RoomType_Album;Soort productieruimte (album)
+LtRtCenterMixGain;LtRt-center-mixgain
+LtRtSurroundMixGain;LtRt-surround-mixgain
 Lyricist;Tekstschrijver
 Lyrics;Tekst
-MacCreatedBy;
+MacCreatedBy;GUI gemaakt door Max Pozdeev
 Mastered_Date;Datum van master
-MasteredBy;Gemastered door
-MasteringDisplay_ColorPrimaries;
-MasteringDisplay_Luminance;
-Matrix_Channel(s);
-Matrix_ChannelPositions;
-matrix_coefficients;
-matrix_coefficients_Source;
-Matrix_Format;
+MasteredBy;Gemasterd door
+MasteringDisplay_ColorPrimaries;Primaire kleuren mastering-display
+MasteringDisplay_Luminance;Luminantie mastering-display
+Matrix_Channel(s);Matrixcodering, kanaal(en)
+Matrix_ChannelPositions;Matrixcodering, kanaalposities
+matrix_coefficients;Matrixcoëfficiënten
+matrix_coefficients_Source;Matrixcoëfficiënten (bron)
+Matrix_Format;Matrixcodering, formaat
 MaxCLL;
 MaxFALL;
-MaxGain;
-MaximumMomentaryLoudness;
-MaxTruePeak;
+MaxGain;Maximale gain
+MaximumMomentaryLoudness;Maximale momentane luidheid
+MaxTruePeak;Maximale true peak
 MD5;
-MD5_Unencoded;
+MD5_Unencoded;MD5 van de ongecodeerde inhoud
 MediaInfo_About;Levert zeer gedetailleerde informatie\r\nover multimediabestanden:\r\nMatroska, OGG (inclusief OGM)\r\nMPEG1 (inclusief VCD)\r\nMPEG2 (inclusief DVD en SVCD)\r\nMPEG4 (inclusief Itunes M4A)\r\nQuicktime\r\nRealMedia\r\nWindowsMedia (inclusief WMV, WMA)\r\nMicrosoft RIFF (inclusief AVI, WAV)\r\nGeluidsformaten (AC3, DTS, AAC, AU, AIFF...)
-MediaInfo_About_About;
-MediaInfo_WebSite;
+MediaInfo_About_About;MediaInfo v%MI_VERSION% met MediaInfoLib v%MIL_VERSION%
+MediaInfo_WebSite;MediaInfo-website
 Menu stream(s);Menustromen
 Menu;Menu
 Menu_Codec_List;Menucodecs
@@ -1106,71 +1155,71 @@ Menu_Hint;Meer mogelijkheden
 Menu_No;Geen menu
 MenuCount;Telling van menustromen
 MenuID;Menu-ID
-Metadata_Format;
-Metadata_Format_Type;
-Metadata_MuxingMode;
+Metadata_Format;Metadataformaat
+Metadata_Format_Type;Soort metadataframe
+Metadata_MuxingMode;Muxingmodus metadata
 Minimize;Minimaliseer
-MixType;
+MixType;Mixsoort
 mn; min
 Mood;Stemming
 More;Meer
 Movie;Filmnaam
 ms; ms
 MSDI;MSDI
-MultipleStream;
-MultiView_Count;
+MultipleStream;Meerdere stromen
+MultiView_Count;Aantal views
 MusicBy;Muziek door
 MuxingMode;Muxingmodus
-MuxingMode_MoreInfo;
+MuxingMode_MoreInfo;Muxingmodus, meer info
 MuxingMode_PackedBitstream;Packed bitstream
 Name;Naam
 Nationality;Nationaliteit
-NetworkName;
+NetworkName;Netwerknaam
 New;Nieuw
 Newest version;Controleer op nieuwe versies (vereist internetverbinding)
-NewVersion_Menu;
-NewVersion_Question_Content;
-NewVersion_Question_Title;
+NewVersion_Menu;Er is een nieuwe versie beschikbaar
+NewVersion_Question_Content;Er is een nieuwe versie (v%Version%) beschikbaar, wilt u deze downloaden?
+NewVersion_Question_Title;Er is een nieuwe versie uitgebracht!
 No;Nee
 Not yet;Nog niet
-NumberOfChannelFormats;
-NumberOfContents;
-NumberOfDynamicObjects;
-NumberOfElementaryStreams;
-NumberOfObjects;
-NumberOfPackFormats;
-NumberOfPresentations;
-NumberOfProgrammes;
-NumberOfStreamFormats;
-NumberOfSubstreams;
-NumberOfTrackFormats;
-NumberOfTrackUIDs;
+NumberOfChannelFormats;Aantal kanaalformaten
+NumberOfContents;Aantal inhouden
+NumberOfDynamicObjects;Aantal dynamische objecten
+NumberOfElementaryStreams;Aantal elementaire stromen
+NumberOfObjects;Aantal objecten
+NumberOfPackFormats;Aantal packformaten
+NumberOfPresentations;Aantal presentaties
+NumberOfProgrammes;Aantal programma's
+NumberOfStreamFormats;Aantal stroomformaten
+NumberOfSubstreams;Aantal substromen
+NumberOfTrackFormats;Aantal trackformaten
+NumberOfTrackUIDs;Aantal track-UID's
 NumColors;Aantal kleuren
 Object;
-ObjectCount;
+ObjectCount;Aantal objecten
 OK;OK
 One output file per input file;Eén exportbestand per invoerbestand
-OnlyDiffer;
-OnlyIdentical;
-Open;Open
-OpenCaptionsLanguage;
-OpenCaptionsPresent;
-OpenCaptionsType;
-OpenFile;
-OpenFileError;
-OpenRecent;
+OnlyDiffer;Alleen velden met verschillen
+OnlyIdentical;Alleen identieke velden
+Open;Openen
+OpenCaptionsLanguage;Taal open captions
+OpenCaptionsPresent;Open captions aanwezig
+OpenCaptionsType;Soort open captions
+OpenFile;Bestand(en) %INDEX% van %COUNT% openen ...
+OpenFileError;Kan %FILE% niet openen
+OpenRecent;Open recente
 Options;Opties
 Options_Hint;Voorkeuren
 Original;Origineel
-OriginalNetworkName;
+OriginalNetworkName;Originele netwerknaam
 OriginalSourceForm;Originele bronvorm
-OriginalSourceMedium;Originele bronmedium
-OriginalSourceMedium_ID;
+OriginalSourceMedium;Origineel bronmedium
+OriginalSourceMedium_ID;ID in het originele bronmedium
 Originator;
 Other;Ander
-OtherIdentifier;
-OtherIdentifierType;
-OtherViews;
+OtherIdentifier;Andere identifier
+OtherIdentifierType;Soort andere identifier
+OtherViews;Andere weergaven
 Output format;Uitvoerformaat
 Output;Uitvoer
 OverallBitRate;Totale bitrate
@@ -1178,113 +1227,121 @@ OverallBitRate_Maximum;Maximale Totale bitrate
 OverallBitRate_Minimum;Minimale Totale bitrate
 OverallBitRate_Mode;Totale bitratemodus
 OverallBitRate_Nominal;Nominale Totale bitrate
-OverallBitRate_Precision_Max;
-OverallBitRate_Precision_Min;
-PackageName;
-PackFormat;
+OverallBitRate_Precision_Max;Maximale precisie totale bitrate
+OverallBitRate_Precision_Min;Minimale precisie totale bitrate
+PackageName;Pakketnaam
+PackFormat;Packformaat
 Part;Deel
 Part_Count;Totale telling
-PartialParsing;
-PartNumber;
-PartTotal;
+PartialParsing;Gedeeltelijke analyse
+PartNumber;Deelnummer
+PartTotal;Totaal aantal delen
 Performer;Artiest
 Period;Periode
-Phase90FilterInfo;
-Phase90FilterInfo2ch;
+Phase90FilterInfo;Info fase-90-filter
+Phase90FilterInfo2ch;Info fase-90-filter, 2 kanalen
 Phone;Telefoon
-PictureRatio;
+PictureRatio;Beeldverhouding
 PixelAspectRatio;Pixelverhouding
-PixelAspectRatio_CleanAperture;
+PixelAspectRatio_CleanAperture;Pixelverhouding clean aperture
 PixelAspectRatio_Original;Originele pixelverhouding
 PlayCounter;Teller
-Played_Count; Keren gespeeld
+Played_Count;Keren gespeeld
 Played_First_Date;Eerst gespeeld
 Played_Last_Date;Laatst gespeeld
 PlayTime;Speeltijd
-PodcastCategory;
-PortableHeadphones;
-PortableSpeakers;
+PodcastCategory;Podcastcategorie
+PortableHeadphones;Draagbare hoofdtelefoon
+PortableSpeakers;Draagbare luidsprekers
 Position;Positie
-Position_Cartesian;
-Position_Polar;
+Position_Cartesian;Positie (cartesisch)
+Position_Polar;Positie (polair)
 Position_Total;Totaal
 Preferences;Voorkeuren
-PreferredDownmix;
+PreferredDownmix;Voorkeursdownmix
 Premium;
-Premium_Feature;
-Premium_Summary;
-PreselectionLabel;
-Presentation;
-PresentationConfig;
-PresentationConfig_ContentClassifier;
-PresentationID;
-PresentationLevel;
-PreviousDownmixType5ch;
-PreviousMixType2ch;
-PrimaryAudioLanguage;
+Premium_Feature;Premium-functie van MediaInfo
+Premium_Summary;Functies voor Premium-abonnees
+PreselectionLabel;Label voorselectie
+Presentation;Presentatie
+PresentationConfig;Presentatieconfiguratie
+PresentationConfig_ContentClassifier;Presentatieconfiguratie uit inhoudsclassificaties
+PresentationID;Presentatie-ID
+PresentationLevel;Presentatieniveau
+PreviousDownmixType5ch;Vorige downmixsoort, 5 kanalen
+PreviousMixType2ch;Vorige mixsoort, 2 kanalen
+PrimaryAudioLanguage;Primaire audiotaal
 Producer;Producent
 ProductionDesigner;Productieontwerper
-ProductionNumber;
+ProductionNumber;Productienummer
 ProductionStudio;Productiestudio
-ProductPlacement;
-Program name;
-Programme;
-ProgrammeHasText;
-ProgrammeTextLanguage;
-ProgrammeTitle;
+ProductPlacement;Productplaatsing
+Program name;Programmanaam
+Programme;Programma
+ProgrammeHasText;Programma bevat tekst
+ProgrammeTextLanguage;Taal programmatekst
+ProgrammeTitle;Programmatitel
 Publisher;Uitgever
 Purchased_Date;Aankoopdatum
-PurchaseInformation;
+PurchaseInformation;Informatie over de in-app-aankoop
 Quote character;Aanhalingsteken
 RadioStation;Radiostation
 Rating;Waardering
-RealtimeLoudnessCorrected;
+RealtimeLoudnessCorrected;Luidheid in realtime gecorrigeerd
 Recorded_Date;Opnamedatum
 Recorded_Location;Opnamelocatie
 Reel;
 Released_Date;Releasedatum
-RemixedBy;Geremixed door
-RenderMode;
-Renew;
+RemixedBy;Geremixt door
+RenderMode;Rendermodus
+Renew;Verlengen
 ReplayGain_Gain;Replay gain
 ReplayGain_Peak;Replay gain piek
-Report;
-ReportBy;
+Report;Rapport
+ReportBy;Gerapporteerd door
+ReportFontSize;Lettergrootte voor de rapporten:
+ReportFontSize_ExtraLarge;Extra groot
+ReportFontSize_ExtraSmall;Extra klein
+ReportFontSize_Large;Groot
+ReportFontSize_Normal;Normaal
+ReportFontSize_Small;Klein
+ReportFontSize_VeryLarge;Zeer groot
+ReportFont_VerySmall;Zeer klein
 Resolution;Resolutie
-RestoreLifetimeSubscription;
-Retry;
-s;s
-Sampled_Height;
-Sampled_Width;
-SamplePeakLevel;
-SamplePeakLevel_Album;
+RestoreLifetimeSubscription;Levenslang abonnement herstellen
+Retry;Opnieuw proberen
+s; s
+Sampled_Height;Gesamplede hoogte
+Sampled_Width;Gesamplede breedte
+SamplePeakLevel;Samplepiekniveau
+SamplePeakLevel_Album;Samplepiekniveau (album)
 SamplesPerFrame;
-SamplingCount;
-SamplingCount_Source;
+SamplingCount;Aantal samples
+SamplingCount_Source;Aantal samples van bron
 SamplingRate;Samplerate
 Save;Opslaan
 ScanOrder;Scanvolgorde
-ScanOrder_Original;
-ScanOrder_Stored;
-ScanOrder_StoredDisplayedInverted;
-ScanOrder_StoreMethod;
+ScanOrder_Original;Originele scanvolgorde
+ScanOrder_Stored;Opgeslagen scanvolgorde
+ScanOrder_StoredDisplayedInverted;Scanvolgorde, opgeslagen/weergegeven volgorde omgekeerd
+ScanOrder_StoreMethod;Scanvolgorde, opslagmethode
 ScanType;Scansoort
-ScanType_Original;
-ScanType_StoreMethod;
+ScanType_Original;Originele scansoort
+ScanType_StoreMethod;Scansoort, opslagmethode
 ScreenplayBy;Draaiboek door
-ScreenToCenter;
-ScreenToFront;
+ScreenToCenter;Scherm naar center
+ScreenToFront;Scherm naar voor
 Season;Seizoen
-SecondaryAudioLanguage;
+SecondaryAudioLanguage;Secundaire audiotaal
 see below;zie onder
-Select your directory;
+Select your directory;Selecteer uw map
 SelectAll;Alles selecteren
 Send HeaderFile;A.u.b het Header-bestand hierheen sturen : http://sourceforge.net/projects/mediainfo/ (Bug-sectie)
 Separator_Columns;scheidingsteken kolommen
 Separator_Lines;scheidingsteken regels
-SeriesTitle;
+SeriesTitle;Serietitel
 ServiceChannel;Servicekanaalnummer
-ServiceKind;
+ServiceKind;Soort service
 ServiceName;Servicenaam
 ServiceProvider;Serviceprovider
 Services;Diensten
@@ -1295,217 +1352,217 @@ Setup;Setup
 Sharpness;Scherpte
 Sheet (Complete);Blad (Compleet)
 Sheet;Blad
-Shell extension, folder;
-Shell extension, separate instance;
+Shell extension, folder;Ook voor mappen
+Shell extension, separate instance;Elk item in een aparte instantie openen
 Shell extension;Shell-extensie (in explorer-rechtsklikmenu zal een Media Info optie te zien zijn...)
 Shell InfoTip;Shell InfoTip (houd in explorer de muiscursor boven een bestand, info wordt getoond)
-ShimName;
-ShimVersion;
+ShimName;Shim-naam
+ShimVersion;Shim-versie
 Show menu;Menu tonen
 Show toolbar;Werkbalk tonen
-Show;
+Show;Tonen:
 ShowAll;Toon alle
-ShowMore;
-SignalGroup;
-SigningPresent;
-SignLanguage;
+ShowMore;Meer tonen in de uitvoer, waaronder verschillende notaties van tijd of duur
+SignalGroup;Signaalgroep
+SigningPresent;Gebarentolk aanwezig
+SignLanguage;Gebarentaal
 Sort;Gesorteerd op
-SoundCategory;
+SoundCategory;Geluidscategorie
 SoundEngineer;Geluidstechnicus
-Source;
-Source_Duration;
-Source_FrameCount;
-Source_SamplingCount;
-Source_StreamSize;
-Source_StreamSize_Encoded;
-SpokenSubtitles;
+Source;Bron
+Source_Duration;Duur van bron
+Source_FrameCount;Framecount van bron
+Source_SamplingCount;Aantal samples van bron
+Source_StreamSize;Stroomgrootte van bron
+Source_StreamSize_Encoded;Gecodeerde stroomgrootte van bron
+SpokenSubtitles;Gesproken ondertiteling
 Standard;Standaard
-Stored_Height;
-StoreMethod_InterleavedFields;
-StoreMethod_SeparatedFields;
-StoreMethod_SeparatedFields_1;
-StoreMethod_SeparatedFields_2;
+Stored_Height;Opgeslagen hoogte
+StoreMethod_InterleavedFields;Interleaved velden
+StoreMethod_SeparatedFields;Gescheiden velden
+StoreMethod_SeparatedFields_1;Gescheiden velden (1 veld per blok)
+StoreMethod_SeparatedFields_2;Gescheiden velden (2 velden per blok)
 Stream;Stroom
 Stream_MoreInfo;Meer informatie over de stroom
 StreamCount;Telling van dit soort stromen
-StreamFormat;
+StreamFormat;Stroomformaat
 StreamID;Stroom-ID
-streamIdentifier;
+streamIdentifier;Stroomidentifier
 StreamKind;Soort stroom
 StreamKindID;Stroomidentifier
 StreamKindPos;Stroomidentifier
-StreamOrder;
-Streams;
+StreamOrder;Stroomvolgorde
+Streams;Stromen
 StreamSize;Stroomgrootte
-StreamSize_Demuxed;
-StreamSize_Encoded;
+StreamSize_Demuxed;Stroomgrootte na demuxen
+StreamSize_Encoded;Gecodeerde stroomgrootte
 StreamSize_Proportion;Proporties van deze stroom
 Subject;Onderwerp
-Subscribe;
-Subscribe_Button;
-Subscribe_Failed;
-Subscribe_Manage;
-Subscribe_Premium;
-Subscribe_Renew;
-Subscribe_Renew_Price;
-Subscribe_Unaviable;
-Subscribe_Waiting;
-Subscription_Active;
-Subscription_Android;
-Subscription_Ended;
-Subscription_Expired;
-Subscription_Lifetime;
-Subscription_Thanks;
-Substream;
+Subscribe;Abonneren
+Subscribe_Button;Abonneren (%PRICE% voor één jaar)
+Subscribe_Failed;Aankoop geannuleerd of mislukt
+Subscribe_Manage;Abonnement beheren
+Subscribe_Premium;Abonneren op Premium-functies
+Subscribe_Renew;Abonnement verlengen?
+Subscribe_Renew_Price;Abonnement verlengen (%PRICE% voor één jaar)
+Subscribe_Unaviable;Kan abonnementsgegevens niet ophalen.
+Subscribe_Waiting;Aankoop wacht op goedkeuring van ouder
+Subscription_Active;Abonnement actief tot %DATE%
+Subscription_Android;Gratis proefperiode van 3 dagen.
+Subscription_Ended;Uw abonnement is zojuist afgelopen.
+Subscription_Expired;Abonnement verlopen sinds %DATE%
+Subscription_Lifetime;Levenslang abonnement gedetecteerd
+Subscription_Thanks;Abonnement gedetecteerd. Bedankt voor uw steun!
+Substream;Substroom
 SubTrack;Ondertiteling
-SubtstreamIdChannel;
+SubtstreamIdChannel;Start-ID substroom & kanaalindex
 Summary;Samenvatting
 Supported formats;Ondersteunde formaten
 Supported?;Ondersteund?
-SupportUs;
-SupportUs2;
-surmixlev;
-SurroundAttenuationKnown;
-SwitchGroup;
+SupportUs;Steun ons. Krijg het donkere thema en meer toekomstige functies.
+SupportUs2;Steun ons met een abonnement en krijg exclusieve functies.
+surmixlev;Surround-mixniveau (surmixlev)
+SurroundAttenuationKnown;Surroundverzwakking bekend
+SwitchGroup;Schakelgroep
 Synopsis;Samenvatting
 SystemId;Id
 Tagged_Application;Tagapplicatie
 Tagged_Date;Tagdatum
-TargetDeviceConfig;
+TargetDeviceConfig;Configuratie doelapparaat
 Technician;Technicus
 TermsOfUse;Gebruiksvoorwaarden
-TertiaryAudioLanguage;
-TestContinuousFileNames;
+TertiaryAudioLanguage;Tertiaire audiotaal
+TestContinuousFileNames;Doorlopende bestandsnamen detecteren
 Text - Custom;Tekst - Aangepast
 Text (HTML);Tekst (HTML)
 Text stream(s);Tekststromen
 Text streams;Tekststromen
 Text;Tekst
 Text_Codec_List;Tekstcodecs
-Text_Format_List;
-Text_Format_WithHint_List;
-Text_Language_List;
+Text_Format_List;Tekstformaten
+Text_Format_WithHint_List;Tekstformaten (met hints)
+Text_Language_List;Teksttalen
 Text_No;Geen tekst
 Text1;Eerste tekststroom
-Text2;Tweede teksstroom
+Text2;Tweede tekststroom
 Text3;Derde tekststroom
 TextCount;Telling van tekststromen
-TextlessElementsExist;
+TextlessElementsExist;Tekstloze elementen aanwezig
 ThanksTo;Dank aan
 Thousands separator;Scheidingsteken duizendtallen
-TimeCode;
-TimeCode_FirstFrame;
-TimeCode_LastFrame;
-TimeCode_MaxFrameNumber;
-TimeCode_MaxFrameNumber_Theory;
-TimeCode_Settings;
-TimeCode_Source;
-TimeCode_Stripped;
-TimeStamp;
-TimeZone;
+TimeCode;Tijdcode
+TimeCode_FirstFrame;Tijdcode van eerste frame
+TimeCode_LastFrame;Tijdcode van laatste frame
+TimeCode_MaxFrameNumber;Maximaal framenummer in tijdcodes
+TimeCode_MaxFrameNumber_Theory;Theoretisch maximaal framenummer in tijdcodes
+TimeCode_Settings;Tijdcode-instellingen
+TimeCode_Source;Bron van tijdcode
+TimeCode_Stripped;Tijdcode, gestript
+TimeStamp;Tijdstempel
+TimeZone;Tijdzone
 Title;Titel
 Title_More;Titel, meer info
-Top4ToTop2;
-TopBackToFront;
-TopBackToSide;
-TopFrontToBack;
-TopFrontToFront;
-TopFrontToSide;
+Top4ToTop2;Vier topkanalen naar twee topkanalen
+TopBackToFront;Top-achterkanalen naar voor
+TopBackToSide;Top-achterkanalen naar zijkant
+TopFrontToBack;Top-voorkanalen naar achter
+TopFrontToFront;Top-voorkanalen naar voor
+TopFrontToSide;Top-voorkanalen naar zijkant
 Total;Totaal
-TotalNumberOfParts;
-TotalProgrammeDuration;
-TraceLevel0;
-TraceLevel5;
-TraceLevel9;
-TraceLevel10;
+TotalNumberOfParts;Totaal aantal delen
+TotalProgrammeDuration;Totale programmaduur
+TraceLevel0;Traceniveau - 0
+TraceLevel5;Traceniveau - 5
+TraceLevel9;Traceniveau - 9
+TraceLevel10;Traceniveau - 10
 Track;Tracknaam
 Track_Count;Tracktelling
-TrackFormat;
-TrackIndex;
-TrackUID;
-transfer_characteristics;
-transfer_characteristics_Source;
-Translate_Reports;
+TrackFormat;Trackformaat
+TrackIndex;Trackindex
+TrackUID;Track-UID
+transfer_characteristics;Overdrachtskarakteristieken
+transfer_characteristics_Source;Overdrachtskarakteristieken (bron)
+Translate_Reports;Rapporten vertalen
 Translator;Vertaler
 Transport;
 Tree & Text;Boomstructuur & Tekst
 Tree;Boomstructuur
-Trim_Center;
-Trim_Height;
-Trim_Surround;
-TrimMode;
-TrimMode0i;
-TrimMode1i;
-TrimMode2i;
-TrimMode3i;
-TrimMode4i;
-TrimMode5i;
-TrimMode6i;
-TrimMode7i;
-TrimMode8i;
-TruePeakLevel;
-TruePeakLevel_Album;
-Type;
-Type_Composer;
-Type_Conductor;
+Trim_Center;Centertrim
+Trim_Height;Hoogtetrim
+Trim_Surround;Surroundtrim
+TrimMode;Trimmodus
+TrimMode0i;Trimmodus voor 2.0
+TrimMode1i;Trimmodus voor 5.1
+TrimMode2i;Trimmodus voor 7.1
+TrimMode3i;Trimmodus voor 2.1.2
+TrimMode4i;Trimmodus voor 5.1.2
+TrimMode5i;Trimmodus voor 7.1.2
+TrimMode6i;Trimmodus voor 2.1.4
+TrimMode7i;Trimmodus voor 5.1.4
+TrimMode8i;Trimmodus voor 7.1.4
+TruePeakLevel;True-peakniveau
+TruePeakLevel_Album;True-peakniveau (album)
+Type;Soort
+Type_Composer;Componist
+Type_Conductor;Dirigent
 Type_Cover;
-Type_Cover_Back;
-Type_Cover_Media;
-Type_DuringPerformance;
-Type_DuringRecording;
-Type_FileIcon;
-Type_FileIcon_32x32;
-Type_Illustration;
-Type_LeafletPage;
-Type_Lyricist;
-Type_Performer;
-Type_Performer_Lead;
-Type_PerformerLogo;
-Type_Picture;
-Type_PublisherLogo;
-Type_RecordingLocation;
-Type_ScreenCapture;
-Type_Thumbnail;
-TypeDefinition;
-UniqueID;
+Type_Cover_Back;Cover (achterkant)
+Type_Cover_Media;Cover (medium)
+Type_DuringPerformance;Tijdens optreden
+Type_DuringRecording;Tijdens opname
+Type_FileIcon;Bestandspictogram
+Type_FileIcon_32x32;Bestandspictogram (32x32)
+Type_Illustration;Illustratie
+Type_LeafletPage;Bladzijde uit boekje
+Type_Lyricist;Tekstschrijver
+Type_Performer;Artiest
+Type_Performer_Lead;Hoofdartiest
+Type_PerformerLogo;Logo artiest
+Type_Picture;Afbeelding
+Type_PublisherLogo;Logo uitgever
+Type_RecordingLocation;Opnamelocatie
+Type_ScreenCapture;Schermopname
+Type_Thumbnail;Miniatuur
+TypeDefinition;Typedefinitie
+UniqueID;Unieke ID
 UniversalAdID;
-UniversalAdID_Registry;
-UniversalAdID_Value;
+UniversalAdID_Registry;Universal Ad ID-register
+UniversalAdID_Value;Universal Ad ID-waarde
 Unknown;Onbekend
 Url;Url
-Value;
+Value;Waarde
 Video stream(s);Videostroom(en)
 Video;Video
 Video_Codec_List;Videocodecs
 Video_Delay;Video vertraging
-Video_Format_List;
-Video_Format_WithHint_List;
-Video_Language_List;
+Video_Format_List;Videoformaten
+Video_Format_WithHint_List;Videoformaten (met hints)
+Video_Language_List;Videotalen
 Video_No;Geen video
 Video0_Delay;Video0 vertraging
 Video1;Eerste videostroom
-Video2;
-Video3;
-VideoComments;
+Video2;Tweede videostroom
+Video3;Derde videostroom
+VideoComments;Videocommentaar
 VideoCount;Telling van videostromen
 View;Beeld
 View_Hint;Verander de weergave van informatie
-Views;
+Views;Weergaven
 Warning : more streams in the files;Waarschuwing : er zijn meer stromen in de bestanden
 Web;Web
-WebSite;
+WebSite;Website
 WebSite_Audio;Ga naar de website van deze audiocodec
 WebSite_Audio_More;Ga naar de website (%Url%) om deze audiocodec te vinden
 WebSite_General;Ga naar de website van een speler voor dit bestand
-WebSite_General_More;Ga naar de website van een speler voor dit bestand
+WebSite_General_More;Ga naar de website (%Url%) van een speler voor dit bestand
 WebSite_Text;Ga naar de website van deze tekstcodec
 WebSite_Text_More;Ga naar de website (%Url%) om deze tekstcodec te vinden
 WebSite_Url;http://MediaArea.net/MediaInfo
 WebSite_Video;Ga naar de website van deze videocodec
 WebSite_Video_More;Ga naar de website (%Url%) om deze videocodec te vinden
 Width;Breedte
-Width_CleanAperture;
-Width_Original;
+Width_CleanAperture;Breedte clean aperture
+Width_Original;Originele breedte
 Window;Venster
 WriteMe;Schrijf mij
 WriteToTranslator;Schrijf naar vertaler
@@ -1514,7 +1571,7 @@ Written_Location;Locatie van schrijven
 WrittenBy;Geschreven door
 Yes;Ja
 Your system;Uw systeem
-Your translation;
+Your translation;Uw vertaling
 Zoom;Vergroot/verklein
 ZZ_Automatic_Percent;59
 ZZ_AutomaticLanguage_Percent;63

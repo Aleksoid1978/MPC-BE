@@ -33,6 +33,30 @@
 namespace MediaInfoLib
 {
 
+//---------------------------------------------------------------------------
+// Count of columns for an aspect ratio, limited to the room of the events (64 columns and a null character)
+static int8u Columns_Count(float64 AspectRatio)
+{
+    const auto Columns=24*AspectRatio;
+    return Columns<64?(int8u)Columns:64;
+}
+
+//---------------------------------------------------------------------------
+// C0 and C1 codes, without NUL, the codes for the extended sets and the undefined codes
+static bool IsCommand(int8u Code)
+{
+    switch (Code)
+    {
+        case 0x03 : //ETX
+        case 0x08 : //BS
+        case 0x0C : //FF
+        case 0x0D : //CR
+        case 0x0E : //HCR
+                    return true;
+        default   : return Code>=0x80 && Code<0xA0 && (Code<0x93 || Code>0x96);
+    }
+}
+
 //***************************************************************************
 // Constructor/Destructor
 //***************************************************************************
@@ -59,6 +83,7 @@ File_Eia708::File_Eia708()
     //Temp
     StandAloneCommand=false;
     HasContent=false;
+    HasJumped=false;
 }
 
 //---------------------------------------------------------------------------
@@ -143,13 +168,25 @@ void File_Eia708::Streams_Finish()
     for (size_t Pos=1; Pos<Streams.size(); Pos++)
     {
         stream* Stream=Streams[Pos];
-        if (Stream && Stream->HasContent)
+        if (Stream)
         {
             size_t StreamPos_Last=Count_Get(Stream_Text);
             for (size_t i=0; i<StreamPos_Last; i++)
             {
-                if (Retrieve(Stream_Text, i, Text_ID).To_int32u()==Pos)
+                if (Retrieve_Value(Stream_Text, i, Text_ID).To_int32u()==Pos)
                 {
+                    if (Stream->Duration_Start!=DBL_MAX && Stream->Duration_End!=DBL_MAX)
+                        Fill(Stream_Text, i, Text_Duration_Start2End, Stream->Duration_End-Stream->Duration_Start);
+                    if (Stream->Duration_Start_Command!=DBL_MAX)
+                        Fill(Stream_Text, i, Text_Duration_Start_Command, Stream->Duration_Start_Command);
+                    if (Stream->Duration_Start!=DBL_MAX)
+                        Fill(Stream_Text, i, Text_Duration_Start, Stream->Duration_Start);
+                    if (Stream->Duration_End!=DBL_MAX)
+                        Fill(Stream_Text, i, Text_Duration_End, Stream->Duration_End);
+                    if (Stream->Duration_End_Command!=DBL_MAX)
+                        Fill(Stream_Text, i, Text_Duration_End_Command, Stream->Duration_End_Command);
+                    if (!Stream->HasContent)
+                        break;
                     Fill(Stream_Text, i, Text_Events_Total, Stream->Events_Total);
                     if (Stream->Events_Total) {
                         Fill(Stream_Text, i, Text_Lines_Count, Stream->LineCount);
@@ -262,12 +299,18 @@ void File_Eia708::Read_Buffer_Unsynched()
                     Streams[service_number]->Minimal.CC[Pos_Y][Pos_X].Attribute=0;
                 }
             }
+
+            Streams[service_number]->IsDisplayed=false;
+            Streams[service_number]->Duration_End=DBL_MAX;
+            Streams[service_number]->Duration_End_Command=DBL_MAX;
         }
+
+    HasJumped=true;
 
     #if MEDIAINFO_EVENTS
         for (service_number=1; service_number<Streams.size(); service_number++)
             if (Streams[service_number])
-                HasChanged();
+                HasChanged(true);
     #endif //MEDIAINFO_EVENTS
 }
 
@@ -325,7 +368,7 @@ void File_Eia708::Service()
         Streams[service_number]=new stream;
         Streams[service_number]->Minimal.CC.resize(15);
         for (int8u Pos_Y=0; Pos_Y<15; Pos_Y++)
-            Streams[service_number]->Minimal.CC[Pos_Y].resize((size_t)(24*AspectRatio));
+            Streams[service_number]->Minimal.CC[Pos_Y].resize(Columns_Count(AspectRatio));
         Streams[service_number]->Windows.resize(8);
     }
 
@@ -333,6 +376,7 @@ void File_Eia708::Service()
     {
         int8u cc_data_1;
         Get_B1(cc_data_1,                                   "cc_data");
+        const auto HasWindow_Before=HasWindow();
         switch (cc_data_1)
         {
             //CEA-708-D, Section 7.1.4 (C0)
@@ -387,7 +431,7 @@ void File_Eia708::Service()
                                 case 0x7E : Character_Fill(L'+'     ); break;
                                 case 0x7F : Character_Fill(L'+'     ); break;
                                 //CEA-708-D, Section 7.1.9 (G3)
-                                case 0x80 : Character_Fill(L'_'     ); break; //(CC)
+                                case 0xA0 : Character_Fill(L'_'     ); break; //(CC)
                                 default   :
                                             //CEA-708-D, Section 7.1.10 (C2)
                                             if (cc_data_2>=0x08 && cc_data_2<0x10)
@@ -580,7 +624,7 @@ void File_Eia708::Service()
             case 0x90 : SPA(); Pos+=2; break; //SetPenAttributes
             case 0x91 : SPC(); Pos+=3; break; //SetPenColor
             case 0x92 : SPL(); Pos+=2; break; //SetPenLocation
-            case 0x97 : SWA(); Pos+=5; break; //SetWindowAttributes
+            case 0x97 : SWA(); Pos+=4; break; //SetWindowAttributes
             case 0x98 : //DF0
             case 0x99 : //DF1
             case 0x9A : //DF2
@@ -689,6 +733,10 @@ void File_Eia708::Service()
             case 0xFF : Character_Fill(L'\xFF'  ); break;
             default   : Illegal(1, cc_data_1);
         }
+
+        // Commands, from the first window definition (the ones before it have no effect)
+        if (IsCommand(cc_data_1) && FrameInfo.DTS!=(int64u)-1 && (HasWindow_Before || HasWindow()))
+            Command_Fill();
     }
 }
 
@@ -1335,11 +1383,6 @@ void File_Eia708::SWA()
     Skip_S1(4,                                                  "effect speed");
     Skip_S1(2,                                                  "effect direction");
     Skip_S1(2,                                                  "display effect");
-    Mark_0_NoTrustError();
-    Mark_0_NoTrustError();
-    Skip_S1(2,                                                  "edge red");
-    Skip_S1(2,                                                  "edge green");
-    Skip_S1(2,                                                  "edge blue");
     BS_End();
     Element_End0();
 }
@@ -1389,7 +1432,8 @@ void File_Eia708::DFx(int8u WindowID)
     if (relative_positioning)
     {
         Window->Minimal.Window_y=(int8u)(((float)15)*anchor_vertical/100);
-        Window->Minimal.Window_x=(int8u)(24*AspectRatio*anchor_horizontal/100);
+        const auto Window_x=24*AspectRatio*anchor_horizontal/100;
+        Window->Minimal.Window_x=Window_x<255?(int8u)Window_x:255;
     }
     else
     {
@@ -1449,21 +1493,21 @@ void File_Eia708::DFx(int8u WindowID)
     {
         Window->row_count=15; //Limitation of specifications
     }
-    if (AspectRatio && Window->column_count>(int8u)(24*AspectRatio))
+    if (AspectRatio && Window->column_count>Columns_Count(AspectRatio))
     {
-        Window->column_count=(int8u)(24*AspectRatio); //Limitation of specifications
+        Window->column_count=Columns_Count(AspectRatio); //Limitation of specifications
     }
     Window->Minimal.CC.resize(Window->row_count);
     for (int8u Pos_Y=0; Pos_Y<Window->row_count; Pos_Y++)
         Window->Minimal.CC[Pos_Y].resize(Window->column_count);
 
-    if (Window->Minimal.Window_y+Window->row_count>15 || (AspectRatio && Window->Minimal.Window_x+Window->column_count>(int8u)(24*AspectRatio)))
+    if (Window->Minimal.Window_y+Window->row_count>15 || (AspectRatio && Window->Minimal.Window_x+Window->column_count>Columns_Count(AspectRatio)))
     {
         //Correcting
         if (Window->Minimal.Window_y+Window->row_count>15)
             Window->Minimal.Window_y=15-Window->row_count;
-        if (AspectRatio && Window->Minimal.Window_x+Window->column_count>(int8u)(24*AspectRatio))
-            Window->Minimal.Window_x=(int8u)(24*AspectRatio)-Window->column_count;
+        if (AspectRatio && Window->Minimal.Window_x+Window->column_count>Columns_Count(AspectRatio))
+            Window->Minimal.Window_x=Columns_Count(AspectRatio)-Window->column_count;
     }
 }
 
@@ -1486,6 +1530,8 @@ void File_Eia708::Character_Fill(wchar_t Character)
     window* Window=Streams[service_number]->Windows[WindowID];
     if (Window==NULL)
         return; //Must wait for the corresponding DFx
+    if (FrameInfo.DTS!=(int64u)-1)
+        Command_Fill();
 
     int8u x=Window->Minimal.x;
     int8u y=Window->Minimal.y;
@@ -1551,13 +1597,32 @@ void File_Eia708::Window_HasChanged()
 }
 
 //---------------------------------------------------------------------------
-void File_Eia708::HasChanged()
+void File_Eia708::Command_Fill()
+{
+    stream& Stream=*Streams[service_number];
+    if (!HasJumped && Stream.Duration_Start_Command==DBL_MAX)
+        Stream.Duration_Start_Command=FrameInfo.DTS/1000000.0;
+    Stream.Duration_End_Command=(FrameInfo.DTS+(FrameInfo.DUR!=(int64u)-1?FrameInfo.DUR:0))/1000000.0;
+}
+
+//---------------------------------------------------------------------------
+bool File_Eia708::HasWindow()
+{
+    for (const auto Window : Streams[service_number]->Windows)
+        if (Window)
+            return true;
+    return false;
+}
+
+//---------------------------------------------------------------------------
+void File_Eia708::HasChanged(bool IsReset)
 {
     // Count lines and characters for stats
     stream* Stream=Streams[service_number];
     if (Stream)
     {
-        Stream->Events_Total++;  // Count this as an event
+        if (!IsReset)
+            Stream->Events_Total++;  // Count this as an event
 
         size_t LinesPerFrame=0;
         for (size_t Pos_Y=0; Pos_Y<Stream->Minimal.CC.size(); Pos_Y++)
@@ -1582,6 +1647,23 @@ void File_Eia708::HasChanged()
         Stream->LineCount+=LinesPerFrame;
         if (Stream->MaxCountOfLinesPerFrame<LinesPerFrame)
             Stream->MaxCountOfLinesPerFrame=LinesPerFrame;
+
+        if (!IsReset)
+        {
+            const auto IsDisplayed=LinesPerFrame!=0;
+            if (FrameInfo.DTS!=(int64u)-1)
+            {
+                if (IsDisplayed) // Displayed up to the end of this frame
+                {
+                    if (!HasJumped && Stream->Duration_Start==DBL_MAX)
+                        Stream->Duration_Start=FrameInfo.DTS/1000000.0;
+                    Stream->Duration_End=(FrameInfo.DTS+(FrameInfo.DUR!=(int64u)-1?FrameInfo.DUR:0))/1000000.0;
+                }
+                else if (Stream->IsDisplayed) // Erased at the start of this frame
+                    Stream->Duration_End=FrameInfo.DTS/1000000.0;
+            }
+            Stream->IsDisplayed=IsDisplayed;
+        }
     }
 
     #if MEDIAINFO_EVENTS
@@ -1596,14 +1678,14 @@ void File_Eia708::HasChanged()
                     Event.Row_Values[Pos_Y][Pos_X]=Streams[service_number]->Minimal.CC[Pos_Y][Pos_X].Value;
                     Event.Row_Attributes[Pos_Y][Pos_X]=Streams[service_number]->Minimal.CC[Pos_Y][Pos_X].Attribute;
                 }
-                Event.Row_Values[Pos_Y][(size_t)(24*AspectRatio)]=L'\0';
+                Event.Row_Values[Pos_Y][Columns_Count(AspectRatio)]=L'\0';
             }
         EVENT_END   ()
     #endif //MEDIAINFO_EVENTS
 }
 
 //---------------------------------------------------------------------------
-void File_Eia708::Illegal(int8u Size, int8u cc_data_1, int8u cc_data_2, int8u cc_data_3, int8u cc_data_4, int8u cc_data_5, int8u cc_data_6)
+void File_Eia708::Illegal(int8u /*Size*/, int8u /*cc_data_1*/, int8u /*cc_data_2*/, int8u /*cc_data_3*/, int8u /*cc_data_4*/, int8u /*cc_data_5*/, int8u /*cc_data_6*/)
 {
 }
 

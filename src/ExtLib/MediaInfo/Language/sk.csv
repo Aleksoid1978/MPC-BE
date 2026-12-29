@@ -1,8 +1,15 @@
   Language_ISO639;sk
+  Config_Text_PluralRules;1
+  Config_Text_PluralRule.zero;
+  Config_Text_PluralRule.one;v == 0 && i == 1
+  Config_Text_PluralRule.two;
+  Config_Text_PluralRule.few;v == 0 && i >= 2 && i <= 4
+  Config_Text_PluralRule.many;v != 0
+  Config_Text_PluralLegacy;one=1,few=2,many=4,other=3
   Author_Email;
   Author_Name;Addams
   Author_OldNames;
-  Language_Name;Slovak
+  Language_Name;Slovenčina
   Config_Text_ColumnSize;40
   Config_Text_Separator; : 
   Config_Text_NumberTag; #
@@ -10,101 +17,125 @@
   Config_Text_ThousandsSeparator; 
  audio stream1; audio stream
  audio stream2; audio streamy
- audio stream3; audio streamy
+ audio stream3; audio streamov
+ audio stream4; audio streamu
  bit1; bit
  bit2; bity
  bit3; bitov
+ bit4; bitu
  Bps; B/s
  bps; b/s
- Byte1; Byte
- Byte2; Byty
- Byte3; Bytov
+ Byte1; bajt
+ Byte2; bajty
+ Byte3; bajtov
+ Byte4; bajtu
  channel1; kanál
  channel2; kanály
  channel3; kanálov
+ channel4; kanála
  chapter1; kapitola
  chapter2; kapitoly
  chapter3; kapitol
- chapters stream1; chapters stream
- chapters stream2; chapters streams
- chapters stream3; chapters streams
- character1;
- character2;
- character3;
+ chapter4; kapitoly
+ chapters stream1; stream kapitol
+ chapters stream2; streamy kapitol
+ chapters stream3; streamov kapitol
+ chapters stream4; streamu kapitol
+ character1; znak
+ character2; znaky
+ character3; znakov
+ character4; znaku
  day1; deň
  day2; dni
  day3; dní
- dB0;
+ day4; dňa
+ dB0;0 dB
  dB1; dB
  dB2; dB
  dB3; dB
  file1; súbor
  file2; súbory
  file3; súborov
- fps1; snímok/sek.
- fps2; snímok/sek.
+ file4; súboru
+ fps1; snímka/sek.
+ fps2; snímky/sek.
  fps3; snímok/sek.
- frame1;snímka
- frame2;snímky
- frame3;snímok
+ fps4; snímky/sek.
+ frame1; snímka
+ frame2; snímky
+ frame3; snímok
+ frame4; snímky
  GB; GB
  Gb; Gb
  GBps; GB/s
  Gbps; Gb/s
  GHz; GHz
  GiB; GiB
- GibiByte1; GibiBytes
- GibiByte2; GibiBytes
- GibiByte3; GibiBytes
+ GibiByte1; gibibajt
+ GibiByte2; gibibajty
+ GibiByte3; gibibajtov
+ GibiByte4; gibibajtu
  GiBps; GiB/s
- GigaBit1; GigaBit
- GigaBit2; GigaBitov
- GigaBit3; GigaBitov
- GigaByte1; GigaByte
- GigaByte2; GigaBytov
- GigaByte3; GigaBytov
+ GigaBit1; gigabit
+ GigaBit2; gigabity
+ GigaBit3; gigabitov
+ GigaBit4; gigabitu
+ GigaByte1; gigabajt
+ GigaByte2; gigabajty
+ GigaByte3; gigabajtov
+ GigaByte4; gigabajtu
  hour1; hodina
  hour2; hodiny
  hour3; hodín
+ hour4; hodiny
  Hz; Hz
- image stream1; image stream
- image stream2; image streams
- image stream3; image streams
+ image stream1; obrazový stream
+ image stream2; obrazové streamy
+ image stream3; obrazových streamov
+ image stream4; obrazového streamu
  KB; kB
  Kb; kb
  KBps; kB/s
  Kbps; kb/s
  KHz; kHz
- KiB; kiB
- KibiBit1; kibiBit
- KibiBit2; kibiBitov
- KibiBit3; kibiBitov
- KibiByte1; kibiByte
- KibiByte2; kibiBytov
- KibiByte3; kibiBytov
- KiBps; kiB/s
- KiloBit1; kiloBit
- KiloBit2; kiloBitov
- KiloBit3; kiloBitov
- KiloByte1; kiloByte
- KiloByte2; kiloBytov
- KiloByte3; kiloBytov
+ KiB; KiB
+ KibiBit1; kibibit
+ KibiBit2; kibibity
+ KibiBit3; kibibitov
+ KibiBit4; kibibitu
+ KibiByte1; kibibajt
+ KibiByte2; kibibajty
+ KibiByte3; kibibajtov
+ KibiByte4; kibibajtu
+ KiBps; KiB/s
+ KiloBit1; kilobit
+ KiloBit2; kilobity
+ KiloBit3; kilobitov
+ KiloBit4; kilobitu
+ KiloByte1; kilobajt
+ KiloByte2; kilobajty
+ KiloByte3; kilobajtov
+ KiloByte4; kilobajtu
  MB; MB
  Mb; Mb
- MBps; MebiBytov
+ MBps; MB/s
  Mbps; Mb/s
- MebiBit1; MebiBit
- MebiBit2; MebiBitov
- MebiBit3; MebiBitov
- MebiByte1; MebiByte
- MebiByte2; MebiBytov
- MebiByte3; MebiBytov
- MegaBit1; MegaBit
- MegaBit2; MegaBitov
- MegaBit3; MegaBitov
- MegaByte1; MegaByte
- MegaByte2; MegaBytov
- MegaByte3; MegaBytov
+ MebiBit1; mebibit
+ MebiBit2; mebibity
+ MebiBit3; mebibitov
+ MebiBit4; mebibitu
+ MebiByte1; mebibajt
+ MebiByte2; mebibajty
+ MebiByte3; mebibajtov
+ MebiByte4; mebibajtu
+ MegaBit1; megabit
+ MegaBit2; megabity
+ MegaBit3; megabitov
+ MegaBit4; megabitu
+ MegaByte1; megabajt
+ MegaByte2; megabajty
+ MegaByte3; megabajtov
+ MegaByte4; megabajtu
  MHz; MHz
  MiB; MiB
  Mib; Mib
@@ -112,166 +143,179 @@
  millisecond1; milisekunda
  millisecond2; milisekundy
  millisecond3; milisekúnd
+ millisecond4; milisekundy
  minute1; minúta
  minute2; minúty
  minute3; minút
+ minute4; minúty
  month1; mesiac
  month2; mesiace
  month3; mesiacov
- object1;
- object2;
- object3;
+ month4; mesiaca
+ object1; objekt
+ object2; objekty
+ object3; objektov
+ object4; objektu
  pixel1; pixel
- pixel2; pixelov
+ pixel2; pixely
  pixel3; pixelov
+ pixel4; pixela
  second1; sekunda
- second2; sekúndy
+ second2; sekundy
  second3; sekúnd
- slice per frame1;
- slice per frame2;
- slice per frame3;
- text stream1; text stream
- text stream2; text streams
- text stream3; text streams
- video frames1;
- video frames2;
- video frames3;
+ second4; sekundy
+ slice per frame1; rez na snímku
+ slice per frame2; rezy na snímku
+ slice per frame3; rezov na snímku
+ slice per frame4; rezu na snímku
+ text stream1; textový stream
+ text stream2; textové streamy
+ text stream3; textových streamov
+ text stream4; textového streamu
+ video frames1; snímka videa
+ video frames2; snímky videa
+ video frames3; snímok videa
+ video frames4; snímky videa
  video stream1; video stream
- video stream2; video streams
- video stream3; video streams
- warppoint0;
- warppoint1;
- warppoint2;
- warppoint3;
+ video stream2; video streamy
+ video stream3; video streamov
+ video stream4; video streamu
+ warppoint0;Žiadne warppointy
+ warppoint1; warppoint
+ warppoint2; warppointy
+ warppoint3; warppointov
+ warppoint4; warppointu
  week1; týždeň
  week2; týždne
- week3; týždňo
+ week3; týždňov
+ week4; týždňa
  year1; rok
  year2; roky
  year3; rokov
+ year4; roka
 , ;, 
 : ;: 
 3D;
-3DType;
+3DType;Typ 3D
 5.1.2ch;
 5.1.4ch;
 5.1ch;
-608_Mode;
+608_Mode;Režim konverzie EIA-608
 7.1.2ch;
 7.1ch;
 About;O programe
 About_Hint;O programe
-AC3_Metadata;
-Accompaniment;Accompaniment
-acmod;
-Active_DisplayAspectRatio;
-Active_Height;
-Active_Width;
-ActiveFormatDescription;
-ActiveFormatDescription_MuxingMode;
+AC3_Metadata;Metadáta AC-3
+Accompaniment;Sprievod
+acmod;Režim AC-3 (acmod)
+Active_DisplayAspectRatio;Aktívny pomer strán
+Active_Height;Aktívna výška
+Active_Width;Aktívna šírka
+ActiveFormatDescription;Popis aktívneho formátu
+ActiveFormatDescription_MuxingMode;Popis aktívneho formátu, režim muxovania
 Actor;Herec
-Actor_Character;Character played
-Add creation date to text output;
-Add version to text output;
+Actor_Character;Stvárnená postava
+Add creation date to text output;Pridať dátum vytvorenia do textového výstupu
+Add version to text output;Pridať verziu do textového výstupu
 Added_Date;Dátum pridania
 Address;Adresa
-AdID;
-ADM: Show ChannelFormats;
-ADM: Show TrackUIDs;
-AdmProfile;
-Advanced mode -->;
+AdID;Identifikátor Ad-ID
+ADM: Show ChannelFormats;ADM: Zobraziť ChannelFormats
+ADM: Show TrackUIDs;ADM: Zobraziť TrackUIDs
+AdmProfile;Profil ADM
+Advanced mode -->;Viac detailov -->
 Advanced mode;Viac detailov
 Advanced;Pokročilé
 Album;Album
-Album_ReplayGain_Gain;
-Album_ReplayGain_Peak;
-Alignment;
-Alignment_Aligned;
-Alignment_Split;
+Album_ReplayGain_Gain;Replay gain albumu
+Album_ReplayGain_Peak;Špička replay gain albumu
+Alignment;Zarovnanie
+Alignment_Aligned;Zarovnané na prelínanie
+Alignment_Split;Rozdelené cez prelínanie
 All;Všetko
-AllFields;
-AlternateGroup;
-AnalyzeServicesMenu;
+AllFields;Všetky polia
+AlternateGroup;Alternatívna skupina
+AnalyzeServicesMenu;Analyzovať pomocou MediaInfo
 App_About;O aplikácii MediaInfo
 App_Hide;Skryť MediaInfo
 App_Quit;Ukončiť MediaInfo
-Archival_Location;Archival location
-Arranger;Arranger
-ArtDirector;ArtDirector
+Archival_Location;Miesto archivácie
+Arranger;Aranžér
+ArtDirector;Umelecký riaditeľ
 AspectRatio;Pomer strán
-AssistantDirector;AssistantDirector
-AssociatedVideo_FrameRate;
+AssistantDirector;Asistent réžie
+AssociatedVideo_FrameRate;Frekvencia snímok súvisiaceho videa
 At least one file;(Musíš najprv otvoriť súbor)
 at;pri
-Attachments;
+Attachments;Prílohy
 Audio stream(s);Audio streamy
 Audio;Audio
-Audio_Channels_Total;
+Audio_Channels_Total;Celkový počet audio kanálov
 Audio_Codec_List;Audio kodeky
-Audio_Format_List;
-Audio_Format_WithHint_List;
-Audio_Language_List;
+Audio_Format_List;Audio formáty
+Audio_Format_WithHint_List;Audio formáty (s nápovedou)
+Audio_Language_List;Jazyky audia
 Audio_No;Bez audia
 Audio1;Prvý audio stream
 Audio2;Druhý audio stream
-Audio3;
-AudioComments;
+Audio3;Tretí audio stream
+AudioComments;Komentáre k audiu
 AudioCount;Počet audio streamov
-AudioDescription;
-AudioDescriptionPresent;
-AudioDescriptionType;
-AudioLoudnessStandard;
-AudioRenderingIndication;
-AudioSceneInfoID;
-AudioTrackLayout;
+AudioDescription;Audiodeskripcia
+AudioDescriptionPresent;Audiodeskripcia prítomná
+AudioDescriptionType;Typ audiodeskripcie
+AudioLoudnessStandard;Štandard hlasitosti audia
+AudioRenderingIndication;Indikácia renderovania audia
+AudioSceneInfoID;ID informácií o zvukovej scéne
+AudioTrackLayout;Rozloženie zvukových stôp
 Author;Autor
-Back4ToBack2;
-Balance_FrontBackListener;
-Balance_FrontBackOverheadFloor;
-BarCode;BarCode
+Back4ToBack2;Štyri zadné na dva zadné
+Balance_FrontBackListener;Vyváženie predné/zadné, úroveň poslucháča
+Balance_FrontBackOverheadFloor;Vyváženie predné/zadné, stropné/podlahové
+BarCode;Čiarový kód
 Basic;Základné
 Basic_Note;Info : Pre viac detailov vyberte iný režim zobrazenia (List, Strom...)
-BedChannelConfiguration;
-BedChannelCount;
-BinauralRenderMode;
-BitDepth;
-BitDepth_Detected;
-BitDepth_Stored;
+BedChannelConfiguration;Konfigurácia kanálov bed
+BedChannelCount;Počet kanálov bed
+BinauralRenderMode;Režim binaurálneho renderovania
+BitDepth;Bitová hĺbka
+BitDepth_Detected;Zistená bitová hĺbka
+BitDepth_Stored;Uložená bitová hĺbka
 BitRate;Dátový tok
-BitRate_Encoded;
+BitRate_Encoded;Zakódovaný dátový tok
 BitRate_Maximum;Maximálny dátový tok
 BitRate_Minimum;Minimálny dátový tok
 BitRate_Mode;Režim dátového toku
 BitRate_Mode_CBR;Konštantný dátový tok
 BitRate_Mode_VBR;Variabilný dátový tok
-BitRate_Nominal;
+BitRate_Nominal;Nominálny dátový tok
 Bits-(Pixel*Frame);Bitov/(Bod*Snímka)
-BitstreamLevel;
+BitstreamLevel;Úroveň bitového toku
 Bring All to Front;Presunúť všetky do popredia
-bsid;
-BufferSize;
+bsid;ID bitového toku (bsid)
+BufferSize;Veľkosť vyrovnávacej pamäte
 Cancel;Zrušiť
-CaptionServiceName;
-CatalogNumber;
+CaptionServiceName;Názov služby titulkov
+CatalogNumber;Katalógové číslo
 Channel(s);Kanál(y)
-Channel(s)_Original;
-ChannelCoded;
-ChannelConfiguration;
-ChannelFormat;
-ChannelLayout;
-ChannelLayout_Original;
-ChannelMode;
-ChannelPositions;Channel positions
-ChannelPositions_Original;
+Channel(s)_Original;Pôvodné kanály
+ChannelCoded;Kanálovo kódované
+ChannelConfiguration;Konfigurácia kanálov
+ChannelFormat;Formát kanála
+ChannelLayout;Rozloženie kanálov
+ChannelLayout_Original;Pôvodné rozloženie kanálov
+ChannelMode;Režim kanálov
+ChannelPositions;Pozície kanálov
+ChannelPositions_Original;Pôvodné pozície kanálov
 Chapter(s);Kapitola(y)
-Chapters stream(s);Chapters stream(s)
+Chapters stream(s);Stream(y) kapitol
 Chapters;Kapitoly
-Chapters_Codec_List;Chapters Codecs
-Chapters_No;No chapters
-Chapters_Pos_Begin;
-Chapters_Pos_End;
-ChaptersCount;Count of chapter streams
-CharacterSet;
+Chapters_Codec_List;Kodeky kapitol
+Chapters_No;Žiadne kapitoly
+Chapters_Pos_Begin;Začiatok
+Chapters_Pos_End;Koniec
+ChaptersCount;Počet streamov kapitol
+CharacterSet;Znaková sada
 CheckNewVersion;Skontrolovať novú verziu
 Choose custom sheet;Vyberte požadovaný formát zobrazení
 Choose custom text;Vyberte vlastné nastavenie textu
@@ -282,201 +326,203 @@ Choose filename;Vyberte požadovaný názov súboru
 Choose language;Vybrať jazyk
 Choreographer;Choreograf
 Chroma;Chroma
-ChromaSubsampling;
-Classifier;
-ClearList;
+ChromaSubsampling;Podvzorkovanie farieb
+Classifier;Klasifikátor obsahu
+ClearList;Vymazať zoznam
 Close all before open;Zatvoriť všetko pred otvorením nového
 Close;Zatvoriť
-CloseAll;
-ClosedCaptionsLanguage;
-ClosedCaptionsPresent;
-ClosedCaptionsType;
-CloseFile;
+CloseAll;Zatvoriť všetky súbory
+ClosedCaptionsLanguage;Jazyk skrytých titulkov
+ClosedCaptionsPresent;Skryté titulky prítomné
+ClosedCaptionsType;Typ skrytých titulkov
+CloseFile;Zatvoriť súbor
 CloseWindow;Zatvoriť okno
-cmixlev;
+cmixlev;Úroveň mixu stredového kanála (cmixlev)
 Codec;Kodek
 Codec_Description;Popis kodeku
 Codec_Info;Detaily kodeku
 Codec_Profile;Profil kodeku
 Codec_Settings;Nastavenia kodeku
-Codec_Settings_BVOP;
-Codec_Settings_CABAC;
-Codec_Settings_Endianness;
-Codec_Settings_Firm;
-Codec_Settings_Floor;
-Codec_Settings_GMC;
-Codec_Settings_ITU;
-Codec_Settings_Law;
-Codec_Settings_Matrix;
-Codec_Settings_PacketBitStream;
-Codec_Settings_QPel;
-Codec_Settings_Sign;
+Codec_Settings_BVOP;Nastavenia kodeku, BVOP
+Codec_Settings_CABAC;Nastavenia kodeku, CABAC
+Codec_Settings_Endianness;Nastavenia kodeku, endianita
+Codec_Settings_Firm;Nastavenia kodeku, Firm
+Codec_Settings_Floor;Nastavenia kodeku, Floor
+Codec_Settings_GMC;Nastavenia kodeku, GMC
+Codec_Settings_ITU;Nastavenia kodeku, ITU
+Codec_Settings_Law;Nastavenia kodeku, Law
+Codec_Settings_Matrix;Nastavenia kodeku, matica
+Codec_Settings_PacketBitStream;Nastavenia kodeku, paketový bitový tok
+Codec_Settings_QPel;Nastavenia kodeku, QPel
+Codec_Settings_Sign;Nastavenia kodeku, znamienko
 Codec_Url;Adresa pre stiahnutie kodeku
-CodecConfigurationBox;
+CodecConfigurationBox;Box konfigurácie kodeku
 CodecID;Označenie kodeku
 CodecID_Description;Popis kodeku
-CoDirector;
-Collection;Collection
-Colorimetry;
-ColorSpace;
-ColorTheme;
-ColorTheme_Dark;
-ColorTheme_Light;
-ColorTheme_System;
-colour_description_present;
-colour_description_present_Source;
-colour_primaries;
-colour_primaries_Source;
-colour_range;
-colour_range_Source;
+CoDirector;Spolurežisér
+Collection;Kolekcia
+Colorimetry;Kolorimetria
+ColorSpace;Farebný priestor
+ColorTheme;Motív
+ColorTheme_Dark;Tmavý
+ColorTheme_Light;Svetlý
+ColorTheme_System;Použiť nastavenie systému
+colour_description_present;Popis farieb prítomný
+colour_description_present_Source;Popis farieb prítomný (zdroj)
+colour_primaries;Primárne farby
+colour_primaries_Source;Primárne farby (zdroj)
+colour_range;Rozsah farieb
+colour_range_Source;Rozsah farieb (zdroj)
 Comment;Komentár
-CommissionedBy;Commissioned by
-Compare;
-CompareView;
-Compilation;
-ComplementaryObject;
+CommissionedBy;Objednávateľ
+Compare;Porovnať
+CompareView;Porovnávacie zobrazenie (funkcia Premium)
+Compilation;Kompilácia
+ComplementaryObject;Doplnkový objekt
 CompleteName;Celý názov a cesta
-CompletionDate;
-ComplexityIndex;
+CompletionDate;Dátum dokončenia
+ComplexityIndex;Index zložitosti
 Composer;Skladateľ
-Compression_Mode;
-Compression_Mode_Lossless;
-Compression_Mode_Lossy;
-Compression_Ratio;
-comprprof;
-Conductor;Conductor
-ConformanceCheck;
-ConformanceErrors;
-ConformanceInfos;
-ConformanceWarnings;
-ContactEmail;
-ContactTelephoneNumber;
+Compression_Mode;Režim kompresie
+Compression_Mode_Lossless;Bezstratový
+Compression_Mode_Lossy;Stratový
+Compression_Ratio;Kompresný pomer
+comprprof;Profil RF (compr)
+Conductor;Dirigent
+Conformance_EbuQcCards;HTML: Zobraziť kartu EBU QC pri každej správe o zhode
+ConformanceCheck;Kontrola zhody
+ConformanceErrors;Chyby zhody
+ConformanceInfos;Informácie o zhode
+ConformanceWarnings;Upozornenia zhody
+ContactEmail;Kontaktný e-mail
+ContactTelephoneNumber;Kontaktné telefónne číslo
 Container and general information;Hlavné informácie
-Content;
+Content;Obsah
 ContentType;Typ obsahu
-CoProducer;sPoluproducent
+CoProducer;Koproducent
 Copy;Kopírovať
 Copyright;Autorské práva
-CopyrightYear;
-CostumeDesigner;Costume designer
-Count;Count
+CopyrightYear;Rok autorských práv
+CostumeDesigner;Kostýmový výtvarník
+Count;Počet
 Country;Krajina
 Cover;Obal
 Cover_Datas;Údaje obalu
 Cover_Description;Popis obalu
-Cover_Mime;
+Cover_Mime;MIME typ obalu
 Cover_Type;Typ obalu
-CoverData;
-CreatedOn;
-Cropped;
+CoverData;Zahrnúť obrázky obalov do HTML, XML a JSON
+CreatedOn;Vytvorené
+Cropped;Rozmery orezania
 Custom;Vlastné
-CustomDownmixTargets;
+CustomDownmixTargets;Vlastné ciele downmixu
 Customize;Prispôsobiť
-DarkMode;
+DarkMode;Tmavý režim
 Date;Dátum
-Debug;Pokročilé
-Decimal point;Decimal point
-Default translation;
-Default;
-Default_Setting;
-DefaultTargetDeviceConfig;
-DefaultView;
-Delay;Delay
-Delay_Source;
-Delay_Source_Container;
-Delay_Source_Stream;
+Debug;Ladenie
+Decimal point;Desatinný oddeľovač
+Default translation;Predvolený preklad
+Default;Predvolený
+Default_Setting;Predvolené nastavenie systému
+DefaultTargetDeviceConfig;Predvolená konfigurácia cieľového zariadenia
+DefaultView;Predvolené zobrazenie:
+Delay;Oneskorenie
+Delay_Source;Oneskorenie, pôvod
+Delay_Source_Container;Kontajner
+Delay_Source_Stream;Surový stream
 Delete;Odstrániť
 Description;Popis
 Details;
-dialnorm;
-dialnorm_Average;
-dialnorm_Count;
-dialnorm_Maximum;
-dialnorm_Minimum;
-DialogueCorrected;
-DialogueEnhancement;
-DialogueNormalization;
-Digitized_Date;Digitized date
-Dimensions;
-Director;Director
-DirectorOfPhotography;Director of photography
-Disabled;
+dialnorm;Normalizácia dialógov
+dialnorm_Average;Normalizácia dialógov, priemer
+dialnorm_Count;Počet hodnôt normalizácie dialógov
+dialnorm_Maximum;Normalizácia dialógov, maximum
+dialnorm_Minimum;Normalizácia dialógov, minimum
+DialogueCorrected;Dialógy korigované
+DialogueEnhancement;Zvýraznenie dialógov
+DialogueNormalization;Normalizácia dialógov
+Digitized_Date;Dátum digitalizácie
+Dimensions;Rozmery
+Director;Režisér
+DirectorOfPhotography;Hlavný kameraman
+Disabled;Zakázaný
 DisplayAspectRatio;Pomer strán
-DisplayAspectRatio_CleanAperture;
+DisplayAspectRatio_CleanAperture;Pomer strán čistej apertúry
 DisplayAspectRatio_Original;Pôvodný pomer strán pre zobrazenie
-DisplayCaptions;
-DisplayCaptions_Command;
-DisplayCaptions_Content;
-DisplayCaptions_Stream;
+DisplayCaptions;Spracovanie streamov 608/708:
+DisplayCaptions_Command;Keď je zistený obsah alebo príkaz
+DisplayCaptions_Content;Keď je zistený obsah
+DisplayCaptions_Stream;Aj keď nie je zistený žiadny obsah ani príkaz
 DistributedBy;Distribútor
-Distributor;
-Documents;
-Dolby_Atmos_Metadata;
+Distributor;Distribútor
+Documents;Dokumenty
+Dolby_Atmos_Metadata;Metadáta Dolby Atmos
 DolbyAtmos;
-Donate;Zaslat finančný dar
+Donate;Zaslať finančný dar
 DotsPerInch;Bodov na palec
-DownloadFile;
-DownloadFileError;
+DownloadFile;Sťahuje sa súbor %INDEX% z %COUNT% ...
+DownloadFileError;Nedá sa stiahnuť %FILE%
 Downmix;
-Downmix_5.1.x;
-Downmix_5to2;
-DrcSets_Count;
-DrcSets_Effects;
+Downmix_5.1.x;Downmix 5.1 a 5.1.x
+Downmix_5to2;Downmix z 5.1 na 2.0
+DrcSets_Count;Počet sád DRC
+DrcSets_Effects;Typ(y) efektu DRC
 Duration;Trvanie
-Duration_End;
-Duration_End_Command;
-Duration_Source;
-Duration_Start;
-Duration_Start_Command;
-Duration_Start2End;
-DynamicObject;
-DynamicRangeControl;
-dynrngprof;
-Eac3DrcProfile;
+Duration_End;Čas konca
+Duration_End_Command;Čas konca (príkazy)
+Duration_Source;Zdroj trvania
+Duration_Start;Čas začiatku
+Duration_Start_Command;Čas začiatku (príkazy)
+Duration_Start2End;Trvanie viditeľného obsahu
+DynamicObject;Dynamický objekt
+DynamicRangeControl;Riadenie dynamického rozsahu
+dynrngprof;Profil Line (dynrng)
+Eac3DrcProfile;Profil DRC E-AC-3
+EbuQcCards;Karty EBU QC
 Edit;Upraviť
 EditedBy;Upravil
-EditorialClassification;
-ElementaryStream;
-ElementCount;
-EMail;E-Mail
-Enable FFmpeg plugin;
+EditorialClassification;Redakčná klasifikácia
+ElementaryStream;Elementárny stream
+ElementCount;Počet prvkov
+EMail;E-mail
+Enable FFmpeg plugin;Povoliť zásuvný modul FFmpeg
 Encoded_Application;Použitý software
-Encoded_Application_Name;
-Encoded_Application_Version;
+Encoded_Application_Name;Názov použitého softvéru
+Encoded_Application_Version;Verzia použitého softvéru
 Encoded_Date;Dátum zakódovania
-Encoded_Hardware;
-Encoded_Library;Zakódoval
-Encoded_Library_Name;
+Encoded_Hardware;Použitý hardvér
+Encoded_Library;Kódovacia knižnica
+Encoded_Library_Name;Názov kódovacej knižnice
 Encoded_Library_Settings;Nastavenie kodéru
-Encoded_Library_Version;
+Encoded_Library_Version;Verzia kódovacej knižnice
 Encoded_Original;Originál
 EncodedBy;Zakódoval
-EPG_Positions;
-EpisodeTitleNumber;
-Error;
+EPG_Positions;Pozície EPG (interné)
+EpisodeTitleNumber;Číslo názvu epizódy
+Error;Chyba
 Error_File;Zlyhalo načítavanie súboru
-Error_File_Write;
-Error_Open;
-Error_Save;
-Events_MinDuration;
-Events_PaintOn;
-Events_PopOn;
-Events_RollUp;
-Events_Total;
-ExecutiveProducer;Executive producer
+Error_File_Write;Chyba pri zápise súboru
+Error_Open;Nedá sa otvoriť súbor(y)
+Error_Save;Nedá sa uložiť súbor
+Events_MinDuration;Minimálne trvanie udalosti
+Events_PaintOn;Počet udalostí PaintOn
+Events_PopOn;Počet udalostí PopOn
+Events_RollUp;Počet udalostí RollUp
+Events_Total;Počet udalostí
+ExecutiveProducer;Výkonný producent
 Exit;Koniec
 Exit_Hint;Ukončiť program
 Export;Exportovať
 Export_Hint;Exportovať do vybraného formátu
 Extensions;Všeobecne používaná koncovka
-External_Media_NotMounted;
-Family;
+External_Media_NotMounted;Externé médium nie je dostupné
+Family;Rodina
 Fax;Fax
-Feature_AdvancedMode;
-Feature_FilesCompare;
-Feature_More;
-Feature_SelectView;
-Field;
+Feature_AdvancedMode;Pokročilý režim
+Feature_FilesCompare;Porovnanie súborov
+Feature_More;Ďalšie pribudnú
+Feature_SelectView;Výber predvoleného zobrazenia
+Field;Pole
 File size;Veľkosť súboru
 File;Súbor
 File_Append;Pripojiť k existujúcemu súboru (Upozornenie : buďte si istý rovnakými parametrami)
@@ -487,84 +533,84 @@ File_Modified_Date;Dátum poslednej úpravy súboru
 File_Modified_Date_Local;Dátum (miestny) poslednej úpravy súboru
 FileExtension;Prípona súboru
 FileName;Názov súboru
-FileNameExtension;
+FileNameExtension;Názov súboru s príponou
 FileSize;Veľkosť súboru
-Fill with a Dummy movie;
-Fill with a realistic movie;
-FirstDisplay_Delay_Frames;
-FirstDisplay_Type;
-FirstFrameOfAction;
-FlatPanelTv;
-FlowID;
+Fill with a Dummy movie;Vyplniť fiktívnym filmom
+Fill with a realistic movie;Vyplniť realistickým filmom
+FirstDisplay_Delay_Frames;Počet snímok pred prvou udalosťou
+FirstDisplay_Type;Typ prvej udalosti
+FirstFrameOfAction;Prvá snímka deja
+FlatPanelTv;Plochý televízor
+FlowID;ID toku
 Folder (R);Adresár (R)
-Folder (R)_Hint;Select a folder to study (with all folders recursively)
-Folder (Recursively);Adresár (Recursively)
+Folder (R)_Hint;Vyberte adresár na preskúmanie (vrátane všetkých podadresárov)
+Folder (Recursively);Adresár (rekurzívne)
 Folder;Adresár
 Folder_Hint;Otvoriť všetko v adresári
 FolderName;Názov adresára
-Forced;
+Forced;Vynútený
 Format;Formát
-Format_AdditionalFeatures;
-Format_Commercial;
-Format_Commercial_IfAny;
-Format_Compression;
+Format_AdditionalFeatures;Dodatočné vlastnosti
+Format_Commercial;Komerčný názov
+Format_Commercial_IfAny;Komerčný názov
+Format_Compression;Kompresia
 Format_Description;Popis formátu
 Format_Info;Informácie o formáte
-Format_Level;
+Format_Level;Úroveň formátu
 Format_Profile;Profil formátu
 Format_Settings;Nastavenia formátu
-Format_Settings_BVOP;
-Format_Settings_CABAC;
-Format_Settings_Emphasis;
-Format_Settings_Endianness;
-Format_Settings_Firm;
-Format_Settings_Floor;
-Format_Settings_FrameMode;
-Format_Settings_GMC;
-Format_Settings_GOP;
-Format_Settings_ITU;
-Format_Settings_Law;
-Format_Settings_Matrix;
+Format_Settings_BVOP;Nastavenia formátu, BVOP
+Format_Settings_CABAC;Nastavenia formátu, CABAC
+Format_Settings_Emphasis;Emfáza
+Format_Settings_Endianness;Nastavenia formátu, endianita
+Format_Settings_Firm;Nastavenia formátu, Firm
+Format_Settings_Floor;Nastavenia formátu, Floor
+Format_Settings_FrameMode;Režim snímok
+Format_Settings_GMC;Nastavenia formátu, GMC
+Format_Settings_GOP;Nastavenia formátu, GOP
+Format_Settings_ITU;Nastavenia formátu, ITU
+Format_Settings_Law;Nastavenia formátu, Law
+Format_Settings_Matrix;Nastavenia formátu, matica
 Format_Settings_Matrix_Custom;Vlastné
 Format_Settings_Matrix_Default;Pôvodné
 Format_Settings_Mode;Režim
-Format_Settings_ModeExtension;
-Format_Settings_PacketBitStream;
-Format_Settings_PictureStructure;
-Format_Settings_PS;
-Format_Settings_Pulldown;
-Format_Settings_QPel;
-Format_Settings_RefFrames;
-Format_Settings_SBR;
-Format_Settings_Sign;
-Format_Settings_SliceCount;
-Format_Settings_Wrapping;
-Format_Tier;
-Format_Url;
-Format_Version;
-FormatDefinition;
-FpaManufacturer;
+Format_Settings_ModeExtension;Rozšírenie režimu
+Format_Settings_PacketBitStream;Nastavenia formátu, paketový bitový tok
+Format_Settings_PictureStructure;Nastavenia formátu, štruktúra obrazu
+Format_Settings_PS;Nastavenia formátu, PS
+Format_Settings_Pulldown;Nastavenia formátu, pulldown
+Format_Settings_QPel;Nastavenia formátu, QPel
+Format_Settings_RefFrames;Nastavenia formátu, referenčné snímky
+Format_Settings_SBR;Nastavenia formátu, SBR
+Format_Settings_Sign;Nastavenia formátu, znamienko
+Format_Settings_SliceCount;Nastavenia formátu, počet rezov
+Format_Settings_Wrapping;Nastavenia formátu, režim zabalenia
+Format_Tier;Stupeň formátu
+Format_Url;Webový odkaz na formát
+Format_Version;Verzia formátu
+FormatDefinition;Definícia formátu
+FpaManufacturer;Výrobca FPA
 FpaPass;
-FpaVersion;
-FrameCount;
-FrameCount_Source;
+FpaVersion;Verzia FPA
+FrameCount;Počet snímok
+FrameCount_Source;Počet snímok zdroja
 FrameRate;Frekvencia snímok
-FrameRate_Den;
+FrameRate_Den;Menovateľ frekvencie snímok
 FrameRate_Maximum;Maximálna frekvencia snímok
 FrameRate_Minimum;Minimálna frekvencia snímok
 FrameRate_Mode;Režim frekvencie snímok
 FrameRate_Mode_CFR;Konštantný
 FrameRate_Mode_VFR;Variabilný
 FrameRate_Nominal;Nominálna frekvencia snímok
-FrameRate_Num;
+FrameRate_Num;Čitateľ frekvencie snímok
 FrameRate_Original;Pôvodná frekvencia snímok
-FrameRate_Real;
-FullParsing;
-FullParsingTips;
-Gallery;
+FrameRate_Real;Skutočná frekvencia snímok
+FullParsing;Úplná analýza
+FullParsingTips;Úplnejší výstup (pomalšie)
+Gallery;Galéria
 General;Hlavné parametre
-GeneralCompliance;
-Genre;žáner
+GeneralCompliance;Všeobecná zhoda
+Genre;Žáner
 Genre_000;Blues
 Genre_001;Classic Rock
 Genre_002;Country
@@ -585,24 +631,24 @@ Genre_016;Reggae
 Genre_017;Rock
 Genre_018;Techno
 Genre_019;Industrial
-Genre_020;Alternative
+Genre_020;Alternatíva
 Genre_021;Ska
 Genre_022;Death Metal
-Genre_023;Pranks
+Genre_023;Žarty
 Genre_024;Soundtrack
 Genre_025;Euro-Techno
 Genre_026;Ambient
 Genre_027;Trip-Hop
-Genre_028;Vocal
+Genre_028;Vokálna hudba
 Genre_029;Jazz+Funk
 Genre_030;Fusion
 Genre_031;Trance
-Genre_032;Classical
-Genre_033;Instrumental
+Genre_032;Klasická hudba
+Genre_033;Inštrumentálna hudba
 Genre_034;Acid
 Genre_035;House
-Genre_036;Game
-Genre_037;Sound Clip
+Genre_036;Herná hudba
+Genre_037;Zvukový klip
 Genre_038;Gospel
 Genre_039;Noise
 Genre_040;AlternRock
@@ -610,29 +656,29 @@ Genre_041;Bass
 Genre_042;Soul
 Genre_043;Punk
 Genre_044;Space
-Genre_045;Meditative
-Genre_046;Instrumental Pop
-Genre_047;Instrumental Rock
-Genre_048;Ethnic
+Genre_045;Meditatívna hudba
+Genre_046;Inštrumentálny pop
+Genre_047;Inštrumentálny rock
+Genre_048;Etnická hudba
 Genre_049;Gothic
 Genre_050;Darkwave
 Genre_051;Techno-Industrial
-Genre_052;Electronic
+Genre_052;Elektronická hudba
 Genre_053;Pop-Folk
 Genre_054;Eurodance
 Genre_055;Dream
 Genre_056;Southern Rock
-Genre_057;Comedy
+Genre_057;Komédia
 Genre_058;Cult
 Genre_059;Gangsta
 Genre_060;Top 40
-Genre_061;Christian Rap
+Genre_061;Kresťanský rap
 Genre_062;Pop/Funk
 Genre_063;Jungle
-Genre_064;Native American
-Genre_065;Cabaret
+Genre_064;Indiánska hudba
+Genre_065;Kabaret
 Genre_066;New Wave
-Genre_067;Psychadelic
+Genre_067;Psychedelic
 Genre_068;Rave
 Genre_069;Showtunes
 Genre_070;Trailer
@@ -642,53 +688,53 @@ Genre_073;Acid Punk
 Genre_074;Acid Jazz
 Genre_075;Polka
 Genre_076;Retro
-Genre_077;Musical
+Genre_077;Muzikál
 Genre_078;Rock & Roll
 Genre_079;Hard Rock
 Genre_080;Folk
 Genre_081;Folk-Rock
-Genre_082;National Folk
+Genre_082;Ľudová hudba
 Genre_083;Swing
 Genre_084;Fast Fusion
-Genre_085;Bebob
-Genre_086;Latin
+Genre_085;Bebop
+Genre_086;Latinskoamerická hudba
 Genre_087;Revival
-Genre_088;Celtic
+Genre_088;Keltská hudba
 Genre_089;Bluegrass
-Genre_090;Avantgarde
+Genre_090;Avantgarda
 Genre_091;Gothic Rock
-Genre_092;Progressive Rock
-Genre_093;Psychedelic Rock
-Genre_094;Symphonic Rock
+Genre_092;Progresívny rock
+Genre_093;Psychedelický rock
+Genre_094;Symfonický rock
 Genre_095;Slow Rock
 Genre_096;Big Band
-Genre_097;Chorus
+Genre_097;Zbor
 Genre_098;Easy Listening
-Genre_099;Acoustic
-Genre_100;Humour
-Genre_101;Speech
-Genre_102;Chanson
+Genre_099;Akustická hudba
+Genre_100;Humor
+Genre_101;Hovorené slovo
+Genre_102;Šansón
 Genre_103;Opera
-Genre_104;Chamber Music
-Genre_105;Sonata
-Genre_106;Symphony
+Genre_104;Komorná hudba
+Genre_105;Sonáta
+Genre_106;Symfónia
 Genre_107;Booty Bass
 Genre_108;Primus
 Genre_109;Porn Groove
-Genre_110;Satire
+Genre_110;Satira
 Genre_111;Slow Jam
 Genre_112;Club
 Genre_113;Tango
 Genre_114;Samba
-Genre_115;Folklore
-Genre_116;Ballad
+Genre_115;Folklór
+Genre_116;Balada
 Genre_117;Power Ballad
 Genre_118;Rhythmic Soul
 Genre_119;Freestyle
-Genre_120;Duet
+Genre_120;Dueto
 Genre_121;Punk Rock
-Genre_122;Drum Solo
-Genre_123;A capella
+Genre_122;Bicie sólo
+Genre_123;A cappella
 Genre_124;Euro-House
 Genre_125;Dance Hall
 Genre_126;Goa
@@ -705,17 +751,17 @@ Genre_136;Christian Gangsta Rap
 Genre_137;Heavy Metal
 Genre_138;Black Metal
 Genre_139;Crossover
-Genre_140;Contemporary Christian
-Genre_141;Christian Rock
+Genre_140;Súčasná kresťanská hudba
+Genre_141;Kresťanský rock
 Genre_142;Merengue
 Genre_143;Salsa
-Genre_144;Trash Metal
+Genre_144;Thrash Metal
 Genre_145;Anime
 Genre_146;JPop
 Genre_147;Synthpop
-Genre_148;
+Genre_148;Abstraktná hudba
 Genre_149;
-Genre_150;
+Genre_150;Barok
 Genre_151;
 Genre_152;
 Genre_153;
@@ -727,7 +773,7 @@ Genre_158;
 Genre_159;
 Genre_160;
 Genre_161;
-Genre_162;
+Genre_162;Experimentálna hudba
 Genre_163;
 Genre_164;
 Genre_165;
@@ -747,9 +793,9 @@ Genre_178;
 Genre_179;
 Genre_180;
 Genre_181;
-Genre_182;
-Genre_183;
-Genre_184;
+Genre_182;Neoklasická hudba
+Genre_183;Audiokniha
+Genre_184;Rozhlasová hra
 Genre_185;
 Genre_186;
 Genre_187;
@@ -757,375 +803,378 @@ Genre_188;
 Genre_189;
 Genre_190;
 Genre_191;
+Geolocation_Permission_Title;Prístup ku geolokačným údajom
+Geolocation_Permission_Summary;Na čítanie geolokačných metadát z mediálnych súborov je potrebné povolenie pre fotky a videá.
+Geolocation_Permission_Help;Ak chcete povoliť čítanie geolokačných metadát, na ďalšej obrazovke postupujte takto:\n\n1. Otvorte Povolenia\n2. Vyberte Fotky a videá\n3. Zvoľte Povoliť.
 Go to WebSite;Web programu
-Gop_OpenClosed;
-Gop_OpenClosed_Closed;
-Gop_OpenClosed_FirstFrame;
-Gop_OpenClosed_Open;
-Graph;
-Group;
-Grouping;
-GroupPreset;
+Gop_OpenClosed;GOP, otvorená/uzavretá
+Gop_OpenClosed_Closed;Uzavretá
+Gop_OpenClosed_FirstFrame;GOP, otvorená/uzavretá pri prvej snímke
+Gop_OpenClosed_Open;Otvorená
+Graph;Graf
+Group;Skupina
+Grouping;Zoskupenie
+GroupPreset;Predvoľba skupiny
 h; h
-HDR_Format;
-Header file;Create a header file
+HDR_Format;Formát HDR
+Header file;Vytvoriť hlavičkový súbor
 Height;Výška
-Height_CleanAperture;
+Height_CleanAperture;Výška čistej apertúry
 Height_Original;Pôvodná výška
 Help;Pomocník
 HideOthers;Skryť ostatné
-Hint;
-HomeTheaterAvr;
-How many audio streams?;How many audio streams?
-How many chapters streams?;How many chapters streams?
-How many text streams?;How many text streams?
-How many video streams?;How many video streams?
+Hint;Nápoveda
+HomeTheaterAvr;AV receiver domáceho kina
+How many audio streams?;Koľko audio streamov?
+How many chapters streams?;Koľko streamov kapitol?
+How many text streams?;Koľko text streamov?
+How many video streams?;Koľko video streamov?
 HTML;HTML
 ID;ID
-IdentClockStart;
-IFrameInterval;
-Image stream(s);Image streams
+IdentClockStart;Začiatok identifikačných hodín
+IFrameInterval;Interval I-snímok
+Image stream(s);Obrazové streamy
 Image;Obrázok
-Image_Codec_List;Codecs Image
-ImageCount;Count of image streams
-ImmersiveStereo;
+Image_Codec_List;Obrazové kodeky
+ImageCount;Počet obrazových streamov
+ImmersiveStereo;Imerzívne stereo
 Info;Info
-Instruments;Instruments
-IntegratedLoudness;
-IntegratedLoudness_Level;
-IntegratedLoudness_Speech;
-InteractivityEnabled;
+Instruments;Nástroje
+IntegratedLoudness;Integrovaná hlasitosť
+IntegratedLoudness_Level;Integrovaná hlasitosť (hradlovanie podľa úrovne)
+IntegratedLoudness_Speech;Integrovaná hlasitosť (hradlovanie podľa reči)
+InteractivityEnabled;Interaktivita povolená
 Interlaced_BFF;Dolný riadok ako prvý
 Interlaced_Interlaced;Prekladané
 Interlaced_PPF;Progresívne
 Interlaced_Progressive;Progresívne
 Interlaced_TFF;Horný riadok ako prvý
 Interlacement;Prekladanie riadkov obrazu
-Interleave_Duration;
-Interleave_Preload;
-Interleave_VideoFrames;
-Interleaved;
-InternetMediaType;
+Interleave_Duration;Prelínanie, trvanie
+Interleave_Preload;Prelínanie, trvanie prednačítania
+Interleave_VideoFrames;Prelínanie, trvanie (snímky videa)
+Interleaved;Prelínané
+InternetMediaType;Typ internetového média
 IRCA;IRCA
 ISBN;ISBN
 ISRC;ISRC
-IsStreamable;
+IsStreamable;Vhodné na streamovanie
 Keywords;Identifikujúce slová
 Known codecs;Známe kodeky
 Known formats;Známe formáty
 Known parameters;Známe parametre
-Label;Label
+Label;Hudobné vydavateľstvo
 Language;Jazyk
-Language_aa;Afar
-Language_ab;Abkhazian
-Language_ae;Avestan
-Language_af;Afrikaans
-Language_ak;Akan
-Language_am;Amharic
-Language_an;Aragonese
-Language_ar;Arabic
-Language_as;Assamese
-Language_av;Avaric
-Language_ay;Aymara
-Language_az;Azerbaijani
-Language_ba;Bashkir
-Language_be;Belarusian
-Language_bg;Bulgarian
-Language_bh;Bihari
+Language_aa;Afarsky
+Language_ab;Abcházsky
+Language_ae;Avestsky
+Language_af;Afrikánsky
+Language_ak;Akansky
+Language_am;Amharsky
+Language_an;Aragónsky
+Language_ar;Arabsky
+Language_as;Ásamsky
+Language_av;Avarsky
+Language_ay;Aymarsky
+Language_az;Azerbajdžansky
+Language_ba;Baškirsky
+Language_be;Bielorusky
+Language_bg;Bulharsky
+Language_bh;Bihársky
 Language_bi;Bislama
-Language_bm;Bambara
-Language_bn;Bengali
+Language_bm;Bambarsky
+Language_bn;Bengálsky
 Language_bo;Tibetsky
-Language_br;Breton
-Language_bs;Bosansky
-Language_ca;Catalan
-Language_ce;Chechen
-Language_ch;Chamorro
-Language_cmn;
-Language_co;Corsican
-Language_cr;Cree
+Language_br;Bretónsky
+Language_bs;Bosniansky
+Language_ca;Katalánsky
+Language_ce;Čečensky
+Language_ch;Čamorsky
+Language_cmn;Mandarínsky
+Language_co;Korzicky
+Language_cr;Krí
 Language_cs;Česky
-Language_cu;Slave
-Language_cv;Chuvash
-Language_cy;Welsh
+Language_cu;Cirkevnoslovansky
+Language_cv;Čuvašsky
+Language_cy;Walesky
 Language_da;Dánsky
 Language_de;Nemecky
-Language_dv;Divehi
+Language_dv;Maldivsky
 Language_dz;Dzongkha
-Language_ee;Ewe
+Language_ee;Ewesky
 Language_el;Grécky
 Language_en;Anglicky
 Language_en-gb;Anglicky (V.Británia)
 Language_en-us;Anglicky (USA)
 Language_eo;Esperanto
 Language_es;Španielsky
-Language_es-419;
+Language_es-419;Španielsky (Latinská Amerika)
 Language_et;Estónsky
-Language_eu;Baskidsky
+Language_eu;Baskicky
 Language_fa;Perzsky
-Language_ff;Fulah
+Language_ff;Fulbsky
 Language_fi;Fínsky
-Language_fil;
-Language_fj;Fijian
-Language_fo;Faroese
+Language_fil;Filipínsky
+Language_fj;Fidžijsky
+Language_fo;Faersky
 Language_fr;Francúzsky
-Language_fy;Frisian
+Language_fy;Frízsky
 Language_ga;Írsky
-Language_gd;Gaelic
-Language_gl;Galician
-Language_gn;Guarani
-Language_gu;Gujarati
-Language_gv;Manx
-Language_ha;Hausa
-Language_he;Hebrew
+Language_gd;Škótsky gaelsky
+Language_gl;Galícijsky
+Language_gn;Guaraníjsky
+Language_gu;Gudžarátsky
+Language_gv;Mansky
+Language_ha;Hausky
+Language_he;Hebrejsky
 Language_hi;Hindsky
 Language_ho;Hiri Motu
 Language_hr;Chorvátsky
-Language_ht;Haitian
+Language_ht;Haitsky
 Language_hu;Maďarsky
 Language_hy;Arménsky
-Language_hy-az;
+Language_hy-az;Arménsky (Azerbajdžan)
 Language_hz;Herero
-Language_ia;Auxiliary Language Association
-Language_id;Indonesian
+Language_ia;Interlingua
+Language_id;Indonézsky
 Language_ie;Interlingue
-Language_ig;Igbo
+Language_ig;Igbosky
 Language_ii;Sichuan Yi
-Language_ik;Inupiaq
+Language_ik;Inupik
 Language_Info;Informácie o jazyku
 Language_io;Ido
 Language_is;Islandsky
 Language_it;Taliansky
 Language_iu;Inuktitut
 Language_ja;Japonsky
-Language_jv;Javanese
-Language_ka;Georgian
-Language_kg;Kongo
-Language_ki;Kikuyu
-Language_kj;Kuanyama
+Language_jv;Jávsky
+Language_ka;Gruzínsky
+Language_kg;Konžsky
+Language_ki;Kikujsky
+Language_kj;Kuaňama
 Language_kk;Kazašsky
-Language_kl;Kalaallisut
-Language_km;Khmer
-Language_kn;Kannada
+Language_kl;Grónsky
+Language_km;Khmérsky
+Language_kn;Kannadsky
 Language_ko;Kórejsky
-Language_kr;Kanuri
-Language_ks;Kashmiri
+Language_kr;Kanurijsky
+Language_ks;Kašmírsky
 Language_ku;Kurdsky
-Language_kv;Komi
-Language_kw;Cornish
-Language_ky;Kirgyzsky
-Language_la;Latin
+Language_kv;Komijsky
+Language_kw;Kornsky
+Language_ky;Kirgizsky
+Language_la;Latinsky
 Language_lb;Luxembursky
-Language_lg;Ganda
-Language_li;Limburgish
-Language_ln;Lingala
-Language_lo;Lao
-Language_lt;Lithuanian
-Language_lu;Luba-Katanga
-Language_lv;Lytovsky
-Language_mg;Malagasy
-Language_mh;Marshallese
-Language_mi;Maori
-Language_mis;
+Language_lg;Gandsky
+Language_li;Limbursky
+Language_ln;Lingalsky
+Language_lo;Laosky
+Language_lt;Litovsky
+Language_lu;Lubsky (Katanga)
+Language_lv;Lotyšsky
+Language_mg;Malgašsky
+Language_mh;Marshallsky
+Language_mi;Maorijsky
+Language_mis;Nekódované jazyky
 Language_mk;Macedónsky
-Language_ml;Malayalam
+Language_ml;Malajálamsky
 Language_mn;Mongolsky
-Language_mn-cn;
+Language_mn-cn;Mongolsky (Čína)
 Language_mo;Moldavsky
-Language_More;
-Language_mr;Marathi
-Language_ms;Malay
-Language_ms-bn;
-Language_mt;Maltese
-Language_mul;Multiple languages
-Language_my;Burmese
-Language_na;Nauru
-Language_nb;Norwegian Bokmal
-Language_nd;Ndebele
-Language_ne;Nepali
+Language_More;Jazyk, ďalšie informácie
+Language_mr;Maráthsky
+Language_ms;Malajsky
+Language_ms-bn;Malajsky (Brunej)
+Language_mt;Maltsky
+Language_mul;Viaceré jazyky
+Language_my;Barmsky
+Language_na;Nauruánsky
+Language_nb;Nórsky (bokmål)
+Language_nd;Ndebelsky
+Language_ne;Nepálsky
 Language_ng;Ndonga
 Language_nl;Holandsky
-Language_nl-be;
-Language_nn;Norwegian Nynorsk
+Language_nl-be;Flámsky
+Language_nn;Nórsky (nynorsk)
 Language_no;Nórsky
-Language_nr;Ndebele
+Language_nr;Ndebelsky
 Language_nv;Navaho
-Language_ny;Nyanja
-Language_oc;Occitan
-Language_oj;Ojibwa
-Language_om;Oromo
-Language_or;Oriya
-Language_os;Ossetic
-Language_pa;Panjabi
-Language_pi;Pali
+Language_ny;Ňandža
+Language_oc;Okcitánsky
+Language_oj;Odžibva
+Language_om;Oromsky
+Language_or;Uríjsky
+Language_os;Osetsky
+Language_pa;Pandžábsky
+Language_pi;Páli
 Language_pl;Poľsky
-Language_ps;Pushto
+Language_ps;Paštsky
 Language_pt;Portugalsky
 Language_pt-br;Portugalsky (Brazília)
-Language_qu;Quechua
-Language_rm;Raeto-Romance
-Language_rn;Rundi
+Language_qu;Kečuánsky
+Language_rm;Rétorománsky
+Language_rn;Rundsky
 Language_ro;Rumunsky
 Language_ru;Rusky
-Language_rw;Kinyarwanda
-Language_sa;Sanskrit
-Language_sc;Sardinian
-Language_sd;Sindhi
-Language_se;Northern Sami
+Language_rw;Rwandsky
+Language_sa;Sanskrt
+Language_sc;Sardínsky
+Language_sd;Sindhsky
+Language_se;Severosámsky
 Language_sg;Sango
-Language_si;Sinhala
+Language_si;Sinhálsky
 Language_sk;Slovensky
 Language_sl;Slovinsky
-Language_sm;Samoan
-Language_smi;
-Language_sn;Shona
-Language_so;Somali
+Language_sm;Samojsky
+Language_smi;Sámske jazyky
+Language_sn;Šonsky
+Language_so;Somálsky
 Language_sq;Albánsky
 Language_sr;Srbsky
-Language_ss;Swati
-Language_st;Sotho
-Language_su;Sundanese
+Language_ss;Svazijsky
+Language_st;Sothsky
+Language_su;Sundsky
 Language_sv;Švédsky
-Language_sw;Swahili
-Language_ta;Tamil
-Language_te;Telugu
-Language_tg;Tajik
-Language_th;Thai
-Language_ti;Tigrinya
+Language_sw;Svahilsky
+Language_ta;Tamilsky
+Language_te;Telugsky
+Language_tg;Tadžicky
+Language_th;Thajsky
+Language_ti;Tigriňa
 Language_tk;Turkménsky
-Language_tl;Tagalog
-Language_tn;Tswana
-Language_to;Tonga
+Language_tl;Tagalsky
+Language_tn;Tswansky
+Language_to;Tongsky
 Language_tr;Turecky
-Language_ts;Tsonga
-Language_tt;Tatar
+Language_ts;Tsongsky
+Language_tt;Tatársky
 Language_tw;Twi
-Language_ty;Tahitian
-Language_ug;Uighur
+Language_ty;Tahitsky
+Language_ug;Ujgursky
 Language_uk;Ukrajinsky
-Language_und;
-Language_ur;Urdu
+Language_und;Neurčený
+Language_ur;Urdsky
 Language_uz;Uzbecky
-Language_ve;Venda
+Language_ve;Vendsky
 Language_vi;Vietnamsky
-Language_vo;Volapuk
-Language_wa;Walloon
-Language_wo;Wolof
-Language_xh;Xhosa
-Language_yi;Yiddish
-Language_yo;Yoruba
-Language_yue;
-Language_za;Zhuang
+Language_vo;Volapük
+Language_wa;Valónsky
+Language_wo;Wolofsky
+Language_xh;Xhosky
+Language_yi;Jidiš
+Language_yo;Jorubsky
+Language_yue;Kantonsky
+Language_za;Čuangsky
 Language_zh;Čínsky
-Language_zh-cmn;
-Language_zh-CN;
+Language_zh-cmn;Mandarínsky
+Language_zh-CN;Čínsky (Čína)
 Language_zh-cn;Čínsky (Čína)
-Language_zh-Hans;
-Language_zh-Hant;
-Language_zh-TW;
+Language_zh-Hans;Čínsky (zjednodušená)
+Language_zh-Hant;Čínsky (tradičná)
+Language_zh-TW;Čínsky (Taiwan)
 Language_zh-tw;Čínsky (Taiwan)
-Language_zh-yue;
-Language_zu;Zulu
-Language_zxx;
-LanguageChanges;
-Languages;
-LawRating;Law rating
+Language_zh-yue;Kantonsky
+Language_zu;Zulusky
+Language_zxx;Bez jazykového obsahu alebo sa neuplatňuje
+LanguageChanges;Zmeny sa prejavia po reštarte aplikácie
+Languages;Jazyky
+LawRating;Veková prístupnosť
 LCCN;LCCN
-LegacyStreamDisplay;
-LfeAttenuationKnown;
-LfeMixGain;
-lfeon;
-Library;Muxing library
-Lifetime_Subscribe_Button;
-Lightness;
-Lines_Count;
-Lines_MaxCountPerEvent;
-LineUpStart;
-LinkedTo_Bed_Pos;
-LinkedTo_ChannelFormat_Pos;
-LinkedTo_ComplementaryObject_Pos;
-LinkedTo_Content_Pos;
-LinkedTo_Group_Pos;
-LinkedTo_Object_Pos;
-LinkedTo_PackFormat_Pos;
-LinkedTo_SignalGroup_Pos;
-LinkedTo_StreamFormat_Pos;
-LinkedTo_Substream_Pos;
-LinkedTo_TrackFormat_Pos;
-LinkedTo_TrackUID_Pos;
+LegacyStreamDisplay;Zobraziť informácie o spätnej kompatibilite pre audio streamy HD/HE a video streamy 3D/HDR
+LfeAttenuationKnown;Útlm LFE známy
+LfeMixGain;Zisk mixu LFE
+lfeon;LFE zapnuté
+Library;Muxovacia knižnica
+Lifetime_Subscribe_Button;Doživotné predplatné za %PRICE%
+Lightness;Svetlosť
+Lines_Count;Počet riadkov
+Lines_MaxCountPerEvent;Maximálny počet riadkov na udalosť
+LineUpStart;Začiatok line-up
+LinkedTo_Bed_Pos;Bed č.
+LinkedTo_ChannelFormat_Pos;Formát kanála č.
+LinkedTo_ComplementaryObject_Pos;Doplnkový objekt č.
+LinkedTo_Content_Pos;Obsah č.
+LinkedTo_Group_Pos;Skupina č.
+LinkedTo_Object_Pos;Objekt č.
+LinkedTo_PackFormat_Pos;Formát balíka č.
+LinkedTo_SignalGroup_Pos;Skupina signálov č.
+LinkedTo_StreamFormat_Pos;Formát streamu č.
+LinkedTo_Substream_Pos;Substream č.
+LinkedTo_TrackFormat_Pos;Formát stopy č.
+LinkedTo_TrackUID_Pos;UID stopy č.
 List;Zoznam
-LongTermLoudness;
-LoRoCenterMixGain;
-LoRoSurroundMixGain;
-Loudness_Anchor;
-Loudness_Anchor_Album;
-Loudness_Count;
-Loudness_Count_Album;
-Loudness_MaximumMomentary;
-Loudness_MaximumMomentary_Album;
-Loudness_MaximumOfRange;
-Loudness_MaximumOfRange_Album;
-Loudness_MaximumShortTerm;
-Loudness_MaximumShortTerm_Album;
-Loudness_ProductionMixingLevel;
-Loudness_ProductionMixingLevel_Album;
-Loudness_Program;
-Loudness_Program_Album;
-Loudness_Range;
-Loudness_Range_Album;
-Loudness_RoomType;
-Loudness_RoomType_Album;
-LtRtCenterMixGain;
-LtRtSurroundMixGain;
+LongTermLoudness;Dlhodobá hlasitosť
+LoRoCenterMixGain;Zisk mixu stredu LoRo
+LoRoSurroundMixGain;Zisk mixu surroundu LoRo
+Loudness_Anchor;Hlasitosť kotvy
+Loudness_Anchor_Album;Hlasitosť kotvy (album)
+Loudness_Count;Počet informácií o hlasitosti
+Loudness_Count_Album;Počet informácií o hlasitosti (album)
+Loudness_MaximumMomentary;Maximálna okamžitá hlasitosť
+Loudness_MaximumMomentary_Album;Maximálna okamžitá hlasitosť (album)
+Loudness_MaximumOfRange;Maximum rozsahu
+Loudness_MaximumOfRange_Album;Maximum rozsahu (album)
+Loudness_MaximumShortTerm;Maximálna krátkodobá hlasitosť
+Loudness_MaximumShortTerm_Album;Maximálna krátkodobá hlasitosť (album)
+Loudness_ProductionMixingLevel;Úroveň produkčného mixu
+Loudness_ProductionMixingLevel_Album;Úroveň produkčného mixu (album)
+Loudness_Program;Hlasitosť programu
+Loudness_Program_Album;Hlasitosť programu (album)
+Loudness_Range;Rozsah hlasitosti
+Loudness_Range_Album;Rozsah hlasitosti (album)
+Loudness_RoomType;Typ produkčnej miestnosti
+Loudness_RoomType_Album;Typ produkčnej miestnosti (album)
+LtRtCenterMixGain;Zisk mixu stredu LtRt
+LtRtSurroundMixGain;Zisk mixu surroundu LtRt
 Lyricist;Textár
 Lyrics;Text
-MacCreatedBy;
-Mastered_Date;Mastered date
-MasteredBy;Mastered by
-MasteringDisplay_ColorPrimaries;
-MasteringDisplay_Luminance;
-Matrix_Channel(s);
-Matrix_ChannelPositions;
-matrix_coefficients;
-matrix_coefficients_Source;
-Matrix_Format;
-MaxCLL;
-MaxFALL;
-MaxGain;
-MaximumMomentaryLoudness;
-MaxTruePeak;
+MacCreatedBy;GUI vytvoril Max Pozdeev
+Mastered_Date;Dátum masteringu
+MasteredBy;Mastering
+MasteringDisplay_ColorPrimaries;Primárne farby masteringového displeja
+MasteringDisplay_Luminance;Jas masteringového displeja
+Matrix_Channel(s);Maticové kódovanie, kanál(y)
+Matrix_ChannelPositions;Maticové kódovanie, pozície kanálov
+matrix_coefficients;Maticové koeficienty
+matrix_coefficients_Source;Maticové koeficienty (zdroj)
+Matrix_Format;Maticové kódovanie, formát
+MaxCLL;Maximálna úroveň jasu obsahu
+MaxFALL;Maximálna priemerná úroveň jasu snímky
+MaxGain;Max. zisk
+MaximumMomentaryLoudness;Maximálna okamžitá hlasitosť
+MaxTruePeak;Max. skutočná špička
 MD5;
-MD5_Unencoded;
-MediaInfo_About;Supply very detailled information\r\nabout a multimedia file:\r\nMatroska, OGG (including OGM)\r\nMPEG1 (including VCD)\r\nMPEG2 (including DVD and SVCD)\r\nMPEG4 (including Itunes M4A)\r\nQuicktime\r\nRealMedia\r\nWindowsMedia (including WMV, WMA)\r\nMicrosoft RIFF (including AVI, WAV)\r\nSound-only formats (AC3, DTS, AAC, AU, AIFF...)
-MediaInfo_About_About;
-MediaInfo_WebSite;
-Menu stream(s);Menu streams
+MD5_Unencoded;MD5 nezakódovaného obsahu
+MediaInfo_About;MediaInfo poskytuje jednoduchý prístup k technickým informáciám a tagom video a audio súborov.\r\nOkrem grafického rozhrania pre Mac App Store ide o softvér s otvoreným zdrojovým kódom, čo znamená, že je pre koncového používateľa bezplatný a vývojári ho môžu slobodne študovať, vylepšovať a ďalej šíriť (licencia BSD)
+MediaInfo_About_About;MediaInfo v%MI_VERSION% používa MediaInfoLib v%MIL_VERSION%
+MediaInfo_WebSite;Webová stránka MediaInfo
+Menu stream(s);Menu streamy
 Menu;Menu
-Menu_Codec_List;
-Menu_Hint;More possibilities
+Menu_Codec_List;Kodeky menu
+Menu_Hint;Viac možností
 Menu_No;Žiadne menu
-MenuCount;Count of menu streams
+MenuCount;Počet menu streamov
 MenuID;Označenie menu
-Metadata_Format;
-Metadata_Format_Type;
-Metadata_MuxingMode;
+Metadata_Format;Formát metadát
+Metadata_Format_Type;Typ rámca metadát
+Metadata_MuxingMode;Režim muxovania metadát
 Minimize;Minimalizovať
-MixType;
+MixType;Typ mixu
 mn; min
-Mood;Mood
+Mood;Nálada
 More;Viac
 Movie;Názov filmu
 ms; ms
 MSDI;MSDI
-MultipleStream;
-MultiView_Count;
+MultipleStream;Viacnásobný stream
+MultiView_Count;Počet pohľadov
 MusicBy;Hudbu zložil
-MuxingMode;
-MuxingMode_MoreInfo;
-MuxingMode_PackedBitstream;
+MuxingMode;Režim muxovania
+MuxingMode_MoreInfo;Režim muxovania, ďalšie informácie
+MuxingMode_PackedBitstream;Zbalený bitový tok
 Name;Názov
 Nationality;Národnosť
-NetworkName;
+NetworkName;Názov siete
 New;Nový
 Newest version;Pri spustení kontrolovať nové verzie
 NewVersion_Menu;Nová verzia je k dispozícii
@@ -1133,388 +1182,396 @@ NewVersion_Question_Content;K dispozícii je nová verzia (v%Version%), chcete s
 NewVersion_Question_Title;Bola vydaná nová verzia!
 No;Nie
 Not yet;Ešte nie
-NumberOfChannelFormats;
-NumberOfContents;
-NumberOfDynamicObjects;
-NumberOfElementaryStreams;
-NumberOfObjects;
-NumberOfPackFormats;
-NumberOfPresentations;
-NumberOfProgrammes;
-NumberOfStreamFormats;
-NumberOfSubstreams;
-NumberOfTrackFormats;
-NumberOfTrackUIDs;
-NumColors;
-Object;
-ObjectCount;
+NumberOfChannelFormats;Počet formátov kanála
+NumberOfContents;Počet obsahov
+NumberOfDynamicObjects;Počet dynamických objektov
+NumberOfElementaryStreams;Počet elementárnych streamov
+NumberOfObjects;Počet objektov
+NumberOfPackFormats;Počet formátov balíka
+NumberOfPresentations;Počet prezentácií
+NumberOfProgrammes;Počet programov
+NumberOfStreamFormats;Počet formátov streamu
+NumberOfSubstreams;Počet substreamov
+NumberOfTrackFormats;Počet formátov stopy
+NumberOfTrackUIDs;Počet UID stôp
+NumColors;Počet farieb
+Object;Objekt
+ObjectCount;Počet objektov
 OK;OK
-One output file per input file;One output file per input file
-OnlyDiffer;
-OnlyIdentical;
+One output file per input file;Jeden výstupný súbor pre každý vstupný súbor
+OnlyDiffer;Len polia s rozdielmi
+OnlyIdentical;Len zhodné polia
 Open;Otvoriť
-OpenCaptionsLanguage;
-OpenCaptionsPresent;
-OpenCaptionsType;
-OpenFile;
-OpenFileError;
-OpenRecent;
+OpenCaptionsLanguage;Jazyk otvorených titulkov
+OpenCaptionsPresent;Otvorené titulky prítomné
+OpenCaptionsType;Typ otvorených titulkov
+OpenFile;Otvára sa súbor %INDEX% z %COUNT% ...
+OpenFileError;Nedá sa otvoriť %FILE%
+OpenRecent;Otvoriť nedávne
 Options;Nastavenie
 Options_Hint;Predvoľby
 Original;Originál
-OriginalNetworkName;
-OriginalSourceForm;
-OriginalSourceMedium;
-OriginalSourceMedium_ID;
-Originator;
+OriginalNetworkName;Názov pôvodnej siete
+OriginalSourceForm;Pôvodná forma zdroja
+OriginalSourceMedium;Pôvodné zdrojové médium
+OriginalSourceMedium_ID;ID v pôvodnom zdrojovom médiu
+Originator;Pôvodca
 Other;Rôzne
-OtherIdentifier;
-OtherIdentifierType;
-OtherViews;
+OtherIdentifier;Iný identifikátor
+OtherIdentifierType;Typ iného identifikátora
+OtherViews;Ďalšie zobrazenia
 Output format;Zobraziť ako
 Output;Výstup
 OverallBitRate;Celkový dátový tok
-OverallBitRate_Maximum;
-OverallBitRate_Minimum;
-OverallBitRate_Mode;
-OverallBitRate_Nominal;
-OverallBitRate_Precision_Max;
-OverallBitRate_Precision_Min;
-PackageName;
-PackFormat;
+OverallBitRate_Maximum;Maximálny celkový dátový tok
+OverallBitRate_Minimum;Minimálny celkový dátový tok
+OverallBitRate_Mode;Režim celkového dátového toku
+OverallBitRate_Nominal;Nominálny celkový dátový tok
+OverallBitRate_Precision_Max;Maximálna presnosť celkového dátového toku
+OverallBitRate_Precision_Min;Minimálna presnosť celkového dátového toku
+PackageName;Názov balíka
+PackFormat;Formát balíka
 Part;Časť
 Part_Count;Celkový počet
-PartialParsing;
-PartNumber;
-PartTotal;
+PartialParsing;Čiastočná analýza
+PartNumber;Číslo časti
+PartTotal;Počet častí
 Performer;Umelec
-Period;Period
-Phase90FilterInfo;
-Phase90FilterInfo2ch;
+Period;Obdobie
+Phase90FilterInfo;Informácie o 90° fázovom filtri
+Phase90FilterInfo2ch;Informácie o 90° fázovom filtri, 2 kanály
 Phone;Telefón
-PictureRatio;
+PictureRatio;Pomer strán obrazu
 PixelAspectRatio;Pomer bodov
-PixelAspectRatio_CleanAperture;
-PixelAspectRatio_Original;Pomer bodov
-PlayCounter;PlayCounter
-Played_Count;
+PixelAspectRatio_CleanAperture;Pomer bodov čistej apertúry
+PixelAspectRatio_Original;Pôvodný pomer bodov
+PlayCounter;Počítadlo prehratí
+Played_Count;Počet prehratí
 Played_First_Date;Dátum prvého prehratia
 Played_Last_Date;Dátum posledného prehratia
 PlayTime;Hrací čas
-PodcastCategory;
-PortableHeadphones;
-PortableSpeakers;
+PodcastCategory;Kategória podcastu
+PortableHeadphones;Prenosné slúchadlá
+PortableSpeakers;Prenosné reproduktory
 Position;Pozícia
-Position_Cartesian;
-Position_Polar;
+Position_Cartesian;Pozícia (karteziánska)
+Position_Polar;Pozícia (polárna)
 Position_Total;Celkom
 Preferences;Predvoľby
-PreferredDownmix;
+PreferredDownmix;Preferovaný downmix
 Premium;
-Premium_Feature;
-Premium_Summary;
-PreselectionLabel;
-Presentation;
-PresentationConfig;
-PresentationConfig_ContentClassifier;
-PresentationID;
-PresentationLevel;
-PreviousDownmixType5ch;
-PreviousMixType2ch;
-PrimaryAudioLanguage;
+Premium_Feature;Funkcia MediaInfo Premium
+Premium_Summary;Funkcie pre predplatiteľov Premium
+PreselectionLabel;Označenie predvýberu
+Presentation;Prezentácia
+PresentationConfig;Konfigurácia prezentácie
+PresentationConfig_ContentClassifier;Konfigurácia prezentácie z klasifikátorov obsahu
+PresentationID;ID prezentácie
+PresentationLevel;Úroveň prezentácie
+PreviousDownmixType5ch;Predchádzajúci typ downmixu, 5 kanálov
+PreviousMixType2ch;Predchádzajúci typ mixu, 2 kanály
+PrimaryAudioLanguage;Primárny jazyk audia
 Producer;Producent
 ProductionDesigner;ProductionDesigner
-ProductionNumber;
+ProductionNumber;Produkčné číslo
 ProductionStudio;ProductionStudio
-ProductPlacement;
-Program name;
-Programme;
-ProgrammeHasText;
-ProgrammeTextLanguage;
-ProgrammeTitle;
-Publisher;Publisher
+ProductPlacement;Umiestňovanie produktov
+Program name;Názov programu
+Programme;Program
+ProgrammeHasText;Program obsahuje text
+ProgrammeTextLanguage;Jazyk textu programu
+ProgrammeTitle;Názov programu
+Publisher;Vydavateľ
 Purchased_Date;Dátum zakúpenia
-PurchaseInformation;
-Quote character;Quote character
+PurchaseInformation;Informácie o nákupe v aplikácii
+Quote character;Znak úvodzoviek
 RadioStation;Rozhlasová stanica
 Rating;Hodnotenie
-RealtimeLoudnessCorrected;
+RealtimeLoudnessCorrected;Hlasitosť korigovaná v reálnom čase
 Recorded_Date;Dátum nahrávania
 Recorded_Location;Lokalita nahrávania
-Reel;
+Reel;Kotúč
 Released_Date;Dátum vydania
 RemixedBy;Remixoval/-a
-RenderMode;
-Renew;
+RenderMode;Režim renderovania
+Renew;Obnoviť
 ReplayGain_Gain;
-ReplayGain_Peak;
-Report;
-ReportBy;
+ReplayGain_Peak;Špička replay gain
+Report;Správa
+ReportBy;Nahlásil
+ReportFontSize;Veľkosť písma v správach:
+ReportFontSize_ExtraLarge;Extra veľké
+ReportFontSize_ExtraSmall;Extra malé
+ReportFontSize_Large;Veľké
+ReportFontSize_Normal;Normálne
+ReportFontSize_Small;Malé
+ReportFontSize_VeryLarge;Veľmi veľké
+ReportFont_VerySmall;Veľmi malé
 Resolution;Rozlíšenie
-RestoreLifetimeSubscription;
-Retry;
+RestoreLifetimeSubscription;Obnoviť doživotné predplatné
+Retry;Skúsiť znova
 s; sek.
-Sampled_Height;
-Sampled_Width;
-SamplePeakLevel;
-SamplePeakLevel_Album;
-SamplesPerFrame;
-SamplingCount;
-SamplingCount_Source;
-SamplingRate;Sampling rate
+Sampled_Height;Vzorkovaná výška
+Sampled_Width;Vzorkovaná šírka
+SamplePeakLevel;Špičková úroveň vzoriek
+SamplePeakLevel_Album;Špičková úroveň vzoriek (album)
+SamplesPerFrame;Vzorky na rámec
+SamplingCount;Počet vzoriek
+SamplingCount_Source;Počet vzoriek zdroja
+SamplingRate;Vzorkovacia frekvencia
 Save;Uložiť
-ScanOrder;
-ScanOrder_Original;
-ScanOrder_Stored;
-ScanOrder_StoredDisplayedInverted;
-ScanOrder_StoreMethod;
-ScanType;
-ScanType_Original;
-ScanType_StoreMethod;
-ScreenplayBy;Screenplay by
-ScreenToCenter;
-ScreenToFront;
-Season;Season
-SecondaryAudioLanguage;
+ScanOrder;Poradie riadkovania
+ScanOrder_Original;Pôvodné poradie riadkovania
+ScanOrder_Stored;Uložené poradie riadkovania
+ScanOrder_StoredDisplayedInverted;Poradie riadkovania, obrátené poradie uloženia/zobrazenia
+ScanOrder_StoreMethod;Poradie riadkovania, spôsob uloženia
+ScanType;Typ riadkovania
+ScanType_Original;Pôvodný typ riadkovania
+ScanType_StoreMethod;Typ riadkovania, spôsob uloženia
+ScreenplayBy;Scenár
+ScreenToCenter;Obrazovka na stred
+ScreenToFront;Obrazovka na predné
+Season;Séria
+SecondaryAudioLanguage;Sekundárny jazyk audia
 see below;pozri nižšie
-Select your directory;
+Select your directory;Vyberte adresár
 SelectAll;Označiť všetko
-Send HeaderFile;
+Send HeaderFile;Prosím, pošlite mi hlavičkový súbor sem: http://sourceforge.net/projects/mediainfo/ (sekcia Bug)
 Separator_Columns;Oddeľovač stĺpcov
 Separator_Lines;Oddeľovač riadkov
-SeriesTitle;
-ServiceChannel;
-ServiceKind;
-ServiceName;
-ServiceProvider;
+SeriesTitle;Názov seriálu
+ServiceChannel;Číslo kanála služby
+ServiceKind;Druh služby
+ServiceName;Názov služby
+ServiceProvider;Poskytovateľ služby
 Services;Služby
-ServiceType;
+ServiceType;Typ služby
 Set;Nastaviť
-Set_Count;Set count
+Set_Count;Počet sád
 Setup;Hlavné
-Sharpness;
-Sheet (Complete);List (kompletný) 
+Sharpness;Ostrosť
+Sheet (Complete);List (kompletný)
 Sheet;List
-Shell extension, folder;
-Shell extension, separate instance;
-Shell extension;Integrovať do kontextového menu Prieskumníka (pravé tlačíidlo myši)
-Shell InfoTip;Integrovať do kontextového menu (pri nadídení myši na súbor)
-ShimName;
-ShimVersion;
+Shell extension, folder;Aj pre adresáre
+Shell extension, separate instance;Otvoriť každú položku v samostatnej inštancii
+Shell extension;Integrovať do kontextového menu Prieskumníka (pravé tlačidlo myši)
+Shell InfoTip;Integrovať do kontextového menu (pri prejdení myšou ponad súbor)
+ShimName;Názov shimu
+ShimVersion;Verzia shimu
 Show menu;Zobraziť menu
 Show toolbar;Zobraziť nástrojovú lištu
-Show;
+Show;Zobraziť:
 ShowAll;Zobraziť všetky
-ShowMore;
-SignalGroup;
-SigningPresent;
-SignLanguage;
+ShowMore;Zobraziť vo výstupe viac, vrátane rôznych formátov času alebo trvania
+SignalGroup;Skupina signálov
+SigningPresent;Tlmočenie do posunkového jazyka prítomné
+SignLanguage;Posunkový jazyk
 Sort;Zoradiť podľa
-SoundCategory;
-SoundEngineer;Sound engineer
-Source;
-Source_Duration;
-Source_FrameCount;
-Source_SamplingCount;
-Source_StreamSize;
-Source_StreamSize_Encoded;
-SpokenSubtitles;
+SoundCategory;Kategória zvuku
+SoundEngineer;Majster zvuku
+Source;Zdroj
+Source_Duration;Trvanie zdroja
+Source_FrameCount;Počet snímok zdroja
+Source_SamplingCount;Počet vzoriek zdroja
+Source_StreamSize;Veľkosť streamu zdroja
+Source_StreamSize_Encoded;Veľkosť zakódovaného streamu zdroja
+SpokenSubtitles;Hovorené titulky
 Standard;Štandard
-Stored_Height;
-StoreMethod_InterleavedFields;
-StoreMethod_SeparatedFields;
-StoreMethod_SeparatedFields_1;
-StoreMethod_SeparatedFields_2;
+Stored_Height;Uložená výška
+StoreMethod_InterleavedFields;Prelínané polsnímky
+StoreMethod_SeparatedFields;Oddelené polsnímky
+StoreMethod_SeparatedFields_1;Oddelené polsnímky (1 polsnímka na blok)
+StoreMethod_SeparatedFields_2;Oddelené polsnímky (2 polsnímky na blok)
 Stream;Dátový stream
-Stream_MoreInfo;More information about the stream
-StreamCount;Count of stream of this kind
-StreamFormat;
-StreamID;Stream ID
-streamIdentifier;
-StreamKind;Kind of stream
-StreamKindID;
-StreamKindPos;
-StreamOrder;
-Streams;
-StreamSize;
-StreamSize_Demuxed;
-StreamSize_Encoded;
-StreamSize_Proportion;
+Stream_MoreInfo;Ďalšie informácie o streame
+StreamCount;Počet streamov tohto druhu
+StreamFormat;Formát streamu
+StreamID;ID streamu
+streamIdentifier;Identifikátor streamu
+StreamKind;Druh streamu
+StreamKindID;Identifikátor streamu
+StreamKindPos;Identifikátor streamu
+StreamOrder;Poradie streamu
+Streams;Streamy
+StreamSize;Veľkosť streamu
+StreamSize_Demuxed;Veľkosť streamu po demuxovaní
+StreamSize_Encoded;Veľkosť zakódovaného streamu
+StreamSize_Proportion;Podiel tohto streamu
 Subject;Subjekt
-Subscribe;
-Subscribe_Button;
-Subscribe_Failed;
-Subscribe_Manage;
-Subscribe_Premium;
-Subscribe_Renew;
-Subscribe_Renew_Price;
-Subscribe_Unaviable;
-Subscribe_Waiting;
-Subscription_Active;
-Subscription_Android;
-Subscription_Ended;
-Subscription_Expired;
-Subscription_Lifetime;
-Subscription_Thanks;
+Subscribe;Predplatiť
+Subscribe_Button;Predplatiť (%PRICE% na jeden rok)
+Subscribe_Failed;Nákup bol zrušený alebo zlyhal
+Subscribe_Manage;Spravovať predplatné
+Subscribe_Premium;Predplatiť prémiové funkcie
+Subscribe_Renew;Obnoviť predplatné?
+Subscribe_Renew_Price;Obnoviť predplatné (%PRICE% na jeden rok)
+Subscribe_Unaviable;Nepodarilo sa získať podrobnosti o predplatnom.
+Subscribe_Waiting;Nákup čaká na schválenie rodičom
+Subscription_Active;Predplatné aktívne do %DATE%
+Subscription_Android;Bezplatné 3-dňové skúšobné obdobie.
+Subscription_Ended;Vaše predplatné sa práve skončilo.
+Subscription_Expired;Predplatné vypršalo %DATE%
+Subscription_Lifetime;Zistené doživotné predplatné
+Subscription_Thanks;Predplatné zistené. Ďakujeme za vašu podporu!
 Substream;
 SubTrack;SubTrack
-SubtstreamIdChannel;
-Summary;Summary
+SubtstreamIdChannel;Počiatočné ID substreamu a index kanála
+Summary;Zhrnutie
 Supported formats;Podporované formáty
 Supported?;Podporovaný?
-SupportUs;
-SupportUs2;
-surmixlev;
-SurroundAttenuationKnown;
-SwitchGroup;
-Synopsis;Synopsis
+SupportUs;Podporte nás. Získajte tmavý motív a ďalšie pripravované funkcie.
+SupportUs2;Podporte nás predplatným a získajte exkluzívne funkcie.
+surmixlev;Úroveň mixu surroundových kanálov (surmixlev)
+SurroundAttenuationKnown;Útlm surroundu známy
+SwitchGroup;Skupina prepínania
+Synopsis;Synopsa
 SystemId;Id
-Tagged_Application;
-Tagged_Date;Tagged date
-TargetDeviceConfig;
-Technician;Technician
-TermsOfUse;Terms of use
-TertiaryAudioLanguage;
-TestContinuousFileNames;
+Tagged_Application;Tagovacia aplikácia
+Tagged_Date;Dátum tagovania
+TargetDeviceConfig;Konfigurácia cieľového zariadenia
+Technician;Technik
+TermsOfUse;Podmienky používania
+TertiaryAudioLanguage;Terciárny jazyk audia
+TestContinuousFileNames;Zisťovať súvislé názvy súborov
 Text - Custom;Text - Vlastný
 Text (HTML);Text (HTML)
-Text stream(s);Text streams
-Text streams;Text streams
+Text stream(s);Text streamy
+Text streams;Text streamy
 Text;Text
-Text_Codec_List;Text codecs
-Text_Format_List;
-Text_Format_WithHint_List;
-Text_Language_List;
+Text_Codec_List;Textové kodeky
+Text_Format_List;Textové formáty
+Text_Format_WithHint_List;Textové formáty (s nápovedou)
+Text_Language_List;Jazyky textu
 Text_No;Bez textu
 Text1;Prvý text stream
 Text2;Druhý text stream
 Text3;Tretí text stream
-TextCount;Count of text streams
-TextlessElementsExist;
+TextCount;Počet text streamov
+TextlessElementsExist;Existujú prvky bez textu
 ThanksTo;Poďakovanie
 Thousands separator;Oddeľovač tisícok
-TimeCode;
-TimeCode_FirstFrame;
-TimeCode_LastFrame;
-TimeCode_MaxFrameNumber;
-TimeCode_MaxFrameNumber_Theory;
-TimeCode_Settings;
-TimeCode_Source;
+TimeCode;Časový kód
+TimeCode_FirstFrame;Časový kód prvej snímky
+TimeCode_LastFrame;Časový kód poslednej snímky
+TimeCode_MaxFrameNumber;Maximálne číslo snímky v časových kódoch
+TimeCode_MaxFrameNumber_Theory;Teoretické maximálne číslo snímky v časových kódoch
+TimeCode_Settings;Nastavenia časového kódu
+TimeCode_Source;Zdroj časového kódu
 TimeCode_Stripped;
-TimeStamp;
+TimeStamp;Časová značka
 TimeZone;Časová zóna
 Title;Titul
 Title_More;Titul, ďalšie informácie
-Top4ToTop2;
-TopBackToFront;
-TopBackToSide;
-TopFrontToBack;
-TopFrontToFront;
-TopFrontToSide;
+Top4ToTop2;Štyri horné na dva horné
+TopBackToFront;Horné zadné na predné
+TopBackToSide;Horné zadné na bočné
+TopFrontToBack;Horné predné na zadné
+TopFrontToFront;Horné predné na predné
+TopFrontToSide;Horné predné na bočné
 Total;Celkom
-TotalNumberOfParts;
-TotalProgrammeDuration;
-TraceLevel0;
-TraceLevel5;
-TraceLevel9;
-TraceLevel10;
+TotalNumberOfParts;Celkový počet častí
+TotalProgrammeDuration;Celkové trvanie programu
+TraceLevel0;Úroveň trasovania - 0
+TraceLevel5;Úroveň trasovania - 5
+TraceLevel9;Úroveň trasovania - 9
+TraceLevel10;Úroveň trasovania - 10
 Track;Názov stopy
 Track_Count;Počet stôp
-TrackFormat;
-TrackIndex;
-TrackUID;
-transfer_characteristics;
-transfer_characteristics_Source;
-Translate_Reports;
+TrackFormat;Formát stopy
+TrackIndex;Index stopy
+TrackUID;UID stopy
+transfer_characteristics;Prenosová charakteristika
+transfer_characteristics_Source;Prenosová charakteristika (zdroj)
+Translate_Reports;Prekladať správy
 Translator;Preložil
 Transport;
 Tree & Text;Strom a text
 Tree;Strom
-Trim_Center;
-Trim_Height;
-Trim_Surround;
-TrimMode;
-TrimMode0i;
-TrimMode1i;
-TrimMode2i;
-TrimMode3i;
-TrimMode4i;
-TrimMode5i;
-TrimMode6i;
-TrimMode7i;
-TrimMode8i;
-TruePeakLevel;
-TruePeakLevel_Album;
-Type;
-Type_Composer;
-Type_Conductor;
-Type_Cover;
-Type_Cover_Back;
-Type_Cover_Media;
-Type_DuringPerformance;
-Type_DuringRecording;
-Type_FileIcon;
-Type_FileIcon_32x32;
-Type_Illustration;
-Type_LeafletPage;
-Type_Lyricist;
-Type_Performer;
-Type_Performer_Lead;
-Type_PerformerLogo;
-Type_Picture;
-Type_PublisherLogo;
-Type_RecordingLocation;
-Type_ScreenCapture;
-Type_Thumbnail;
-TypeDefinition;
-UniqueID;
+Trim_Center;Trim stredu
+Trim_Height;Trim výškových kanálov
+Trim_Surround;Trim surroundu
+TrimMode;Režim trimu
+TrimMode0i;Režim trimu pre 2.0
+TrimMode1i;Režim trimu pre 5.1
+TrimMode2i;Režim trimu pre 7.1
+TrimMode3i;Režim trimu pre 2.1.2
+TrimMode4i;Režim trimu pre 5.1.2
+TrimMode5i;Režim trimu pre 7.1.2
+TrimMode6i;Režim trimu pre 2.1.4
+TrimMode7i;Režim trimu pre 5.1.4
+TrimMode8i;Režim trimu pre 7.1.4
+TruePeakLevel;Skutočná špičková úroveň
+TruePeakLevel_Album;Skutočná špičková úroveň (album)
+Type;Typ
+Type_Composer;Skladateľ
+Type_Conductor;Dirigent
+Type_Cover;Obal
+Type_Cover_Back;Obal (zadná strana)
+Type_Cover_Media;Obal (médium)
+Type_DuringPerformance;Počas vystúpenia
+Type_DuringRecording;Počas nahrávania
+Type_FileIcon;Ikona súboru
+Type_FileIcon_32x32;Ikona súboru (32x32)
+Type_Illustration;Ilustrácia
+Type_LeafletPage;Strana bookletu
+Type_Lyricist;Textár
+Type_Performer;Umelec
+Type_Performer_Lead;Umelec (hlavný)
+Type_PerformerLogo;Logo umelca
+Type_Picture;Obrázok
+Type_PublisherLogo;Logo vydavateľa
+Type_RecordingLocation;Lokalita nahrávania
+Type_ScreenCapture;Snímka obrazovky
+Type_Thumbnail;Miniatúra
+TypeDefinition;Definícia typu
+UniqueID;Jedinečné ID
 UniversalAdID;
-UniversalAdID_Registry;
-UniversalAdID_Value;
+UniversalAdID_Registry;Register Universal Ad ID
+UniversalAdID_Value;Hodnota Universal Ad ID
 Unknown;Neznámy
 Url;Url
-Value;
+Value;Hodnota
 Video stream(s);Video stream(y)
 Video;Video
 Video_Codec_List;Video kodeky
-Video_Delay;Video delay
-Video_Format_List;
-Video_Format_WithHint_List;
-Video_Language_List;
+Video_Delay;Oneskorenie voči videu
+Video_Format_List;Video formáty
+Video_Format_WithHint_List;Video formáty (s nápovedou)
+Video_Language_List;Jazyky videa
 Video_No;Žiadne video
-Video0_Delay;Video0 delay
+Video0_Delay;Oneskorenie Video0
 Video1;Prvý video stream
-Video2;
-Video3;
-VideoComments;
+Video2;Druhý video stream
+Video3;Tretí video stream
+VideoComments;Komentáre k videu
 VideoCount;Počet video streamov
 View;Zobraziť
 View_Hint;Zobraziť
-Views;
+Views;Zobrazenia
 Warning : more streams in the files;Pozor: v súboroch je viacero streamov !
 Web;Web
-WebSite;
+WebSite;Webová stránka
 WebSite_Audio;Navštív webstránku tohoto audiokodeku
 WebSite_Audio_More;Vyhľadaj tento audiokodek na webstránke (%Url%)
-WebSite_General;Go to the web site of a player for this file
-WebSite_General_More;Go to the web site of a player for this file
-WebSite_Text;Go to the web site of this text codec
-WebSite_Text_More;Go to the web site (%Url%) to find this text codec
+WebSite_General;Prejsť na webovú stránku prehrávača pre tento súbor
+WebSite_General_More;Prejsť na webovú stránku (%Url%) prehrávača pre tento súbor
+WebSite_Text;Prejsť na webovú stránku tohto textového kodeku
+WebSite_Text_More;Vyhľadaj tento textový kodek na webstránke (%Url%)
 WebSite_Url;http://MediaArea.net/MediaInfo
 WebSite_Video;Ísť na stránku s týmto video-kodekom
 WebSite_Video_More;Vyhľadaj tento videokodek na webstránke (%Url%)
 Width;Šírka
-Width_CleanAperture;
-Width_Original;
+Width_CleanAperture;Šírka čistej apertúry
+Width_Original;Pôvodná šírka
 Window;Okno
 WriteMe;Napíš autorovi
 WriteToTranslator;Napíš prekladateľovi
-Written_Date;Written date
-Written_Location;Written location
+Written_Date;Dátum napísania
+Written_Location;Miesto napísania
 WrittenBy;Napísal
 Yes;Áno
 Your system;Váš systém
-Your translation;
+Your translation;Váš preklad
 Zoom;Zmeniť veľkosť
 ZZ_Automatic_Percent;54
 ZZ_AutomaticLanguage_Percent;58

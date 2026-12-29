@@ -54,10 +54,6 @@ namespace Elements
     const int64u ISO__c2pa = ISO(0x63327061);
     const int64u ISO__c2pa_c2ma = ISO(0x63326D61);
     const int64u ISO__c2pa_c2ma_c2as = ISO(0x63326173);
-    const int64u ISO__c2pa_c2ma_c2as_bfdb = ISO(0x62666462);
-    const int64u ISO__c2pa_c2ma_c2as_bidb = ISO(0x62696462);
-    const int64u ISO__c2pa_c2ma_c2as_cbor = ISO(0x63626F72);
-    const int64u ISO__c2pa_c2ma_c2as_json = ISO(0x6A736F6E);
     const int64u ISO__c2pa_c2ma_c2cl = ISO(0x6332636C);
     const int64u ISO__c2pa_c2ma_c2cs = ISO(0x63326373);
 }
@@ -218,8 +214,10 @@ void File_C2pa::Header_Parse()
 //---------------------------------------------------------------------------
 void File_C2pa::Data_Parse()
 {
+    #if defined(_MSC_VER)
     #pragma warning(push)
     #pragma warning(disable: 4065) // switch statement contains 'default' but no 'case' labels
+    #endif
 
     //Parsing
     DATA_BEGIN
@@ -282,7 +280,9 @@ void File_C2pa::Data_Parse()
         ATOM_END_DEFAULT
     DATA_END_DEFAULT
 
+    #if defined(_MSC_VER)
     #pragma warning(pop)
+    #endif
 }
 
 //***************************************************************************

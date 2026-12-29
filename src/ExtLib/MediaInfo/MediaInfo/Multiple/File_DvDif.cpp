@@ -17,6 +17,82 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+#if defined(MEDIAINFO_DVDIF_YES) || defined(MEDIAINFO_AVC_YES)
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
+using namespace ZenLib;
+
+//---------------------------------------------------------------------------
+const char*  Dv_consumer_camera_1_ae_mode[]=
+{
+    "full automatic",
+    "gain priority mode",
+    "shutter priority mode",
+    "iris priority mode",
+    "manual",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "", //no info
+};
+
+//---------------------------------------------------------------------------
+const char*  Dv_consumer_camera_1_wb_mode[]=
+{
+    "automatic",
+    "hold",
+    "one push",
+    "pre-set",
+    "",
+    "",
+    "",
+    "", //no info
+};
+
+//---------------------------------------------------------------------------
+const char* Dv_consumer_camera_1_white_balance(int8u white_balance)
+{
+    switch (white_balance)
+    {
+        case 0x00 : return "candle";
+        case 0x01 : return "incandescent lamp";
+        case 0x02 : return "low color temperature; florescent lamp";
+        case 0x03 : return "high color temperature; florescent lamp";
+        case 0x04 : return "sunlight";
+        case 0x05 : return "cloudy weather";
+        case 0x1F : return ""; //No info
+        default   : return "";
+    }
+}
+
+//---------------------------------------------------------------------------
+const char*  Dv_consumer_camera_1_fcm[]=
+{
+    "auto focus",
+    "manual focus",
+};
+
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //...
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
 #if defined(MEDIAINFO_DVDIF_YES)
 //---------------------------------------------------------------------------
 
@@ -36,6 +112,7 @@ namespace MediaInfoLib
 {
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char*  Dv_sct[]=
 {
     "Header",
@@ -60,6 +137,7 @@ static const char*  Dv_Disp[]=
     "",
     "16/9 or 4/3 depends of ssyb AP3", //Which spec?
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const int32u  Dv_Audio_SamplingRate[]=
@@ -75,11 +153,13 @@ static const int32u  Dv_Audio_SamplingRate[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char*  Dv_StereoMode[]=
 {
     "Multi-Stero",
     "Lumped",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const int32u  Dv_Audio_BitDepth[]=
@@ -95,6 +175,7 @@ static const int32u  Dv_Audio_BitDepth[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const int8u  Dv_ChannelsPerBlock[]=
 {
     1,
@@ -102,8 +183,10 @@ static const int8u  Dv_ChannelsPerBlock[]=
     0,
     0,
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char*  Dv_Pair[]=
 {
     "One pair of channels",
@@ -145,76 +228,8 @@ static const char*  Dv_Emphasis[]=
     "Reserved",
     "Reserved",
 };
+#endif //MEDIAINFO_TRACE
 
-//---------------------------------------------------------------------------
-const char*  Dv_consumer_camera_1_ae_mode[]=
-{
-    "full automatic",
-    "gain priority mode",
-    "shutter priority mode",
-    "iris priority mode",
-    "manual",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "", //no info
-};
-
-//---------------------------------------------------------------------------
-const char*  Dv_consumer_camera_1_wb_mode[]=
-{
-    "automatic",
-    "hold",
-    "one push",
-    "pre-set",
-    "",
-    "",
-    "",
-    "", //no info
-};
-
-//---------------------------------------------------------------------------
-static const char*  Dv_APT[] =
-{
-    "IEC",
-    "SMPTE",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "", //no info
-};
-
-//---------------------------------------------------------------------------
-const char* Dv_consumer_camera_1_white_balance(int8u white_balance)
-{
-    switch (white_balance)
-    {
-        case 0x00 : return "candle";
-        case 0x01 : return "incandescent lamp";
-        case 0x02 : return "low color temperature; florescent lamp";
-        case 0x03 : return "high color temperature; florescent lamp";
-        case 0x04 : return "sunlight";
-        case 0x05 : return "cloudy weather";
-        case 0x1F : return ""; //No info
-        default   : return "";
-    }
-}
-
-//---------------------------------------------------------------------------
-const char*  Dv_consumer_camera_1_fcm[]=
-{
-    "auto focus",
-    "manual focus",
-};
 
 //---------------------------------------------------------------------------
 static std::array<char, 10> DvDif_Date2String(int32u Value)
@@ -331,6 +346,7 @@ File_DvDif::File_DvDif()
     //Temp
     FrameSize_Theory=0;
     Synched_Test_Reset();
+    DSF=false;
     DSF_IsValid=false;
     APT=0xFF; //Impossible
     video_source_stype=0xFF;
@@ -341,6 +357,8 @@ File_DvDif::File_DvDif()
     TF2=false; //Valid by default, for direct analyze
     TF3=false; //Valid by default, for direct analyze
     system=false;
+    FSC=false;
+    FSP=false;
     FSC_WasSet=false;
     FSP_WasNotSet=false;
     video_sourcecontrol_IsParsed=false;
@@ -363,6 +381,7 @@ File_DvDif::File_DvDif()
     Speed_FrameCount_Stts_Fluctuation=0;
     Speed_FrameCount_system[0]=0;
     Speed_FrameCount_system[1]=0;
+    FrameIsNotFake=false;
     FSC_WasSet_Sum=0;
     FSC_WasNotSet_Sum=0;
     AbstBf_Current=(0x7FFFFF)<<1;
@@ -406,6 +425,8 @@ File_DvDif::~File_DvDif()
 void File_DvDif::Streams_Fill()
 {
     Fill(Stream_General, 0, General_Format, "DV", Unlimited, true, true);
+    if (video_source_stype==(int8u)-1 && DSF_IsValid) //No video source pack parsed
+        system=DSF;
 
     Stream_Prepare(Stream_Video);
     Fill(Stream_Video, 0, Video_Format, "DV");
@@ -435,7 +456,9 @@ void File_DvDif::Streams_Fill()
                     break;
         default   : ;
     }
-    Fill(Stream_Video, 0, Video_FrameRate, (system?25.000:29.970)*FrameRate_Multiplicator);
+    Fill(Stream_Video, 0, Video_FrameRate, (system?25.000:(30000.0/1001))*FrameRate_Multiplicator);
+    Fill(Stream_Video, 0, Video_FrameRate_Num, (system?25:30000)*(int)FrameRate_Multiplicator, 10, true);
+    Fill(Stream_Video, 0, Video_FrameRate_Den, system?1:1001, 10, true);
     Fill(Stream_Video, 0, Video_FrameRate_Mode, "CFR");
     if (video_sourcecontrol_IsParsed)
     {
@@ -547,7 +570,7 @@ void File_DvDif::Streams_Fill()
                 Fill(Stream_Audio, StreamPos_Last, Audio_BitRate_Encoded, 0);
         }
 
-    if (Stream_BitRateFromContainer && Retrieve(Stream_Video, 0, Video_BitRate).empty())
+    if (Stream_BitRateFromContainer && Retrieve_IsEmpty(Stream_Video, 0, Video_BitRate))
     {
         if (Stream_BitRateFromContainer>=28800000*0.98 && Stream_BitRateFromContainer<=28800000*1.02)
         {
@@ -648,7 +671,7 @@ void File_DvDif::Streams_Finish()
         if (Date[0]) {
             string Recorded_Date(Date.data(), sizeof(Date));
             const auto Time = DvDif_Time2String(Recorded_Date_Time, DSF);
-            if (Time[0]) {
+            if (Recorded_Date_Time && Time[0]) {
                 Recorded_Date += ' ';
                 Recorded_Date.append(Time.data(), Time[8] ? sizeof(Time) : 8);
             }
@@ -658,7 +681,7 @@ void File_DvDif::Streams_Finish()
         }
     }
 
-    float64 OverallBitRate=Retrieve_Const(Stream_General, 0, General_OverallBitRate).To_float64();
+    float64 OverallBitRate=Retrieve_Value(Stream_General, 0, General_OverallBitRate);
     if (OverallBitRate && File_Size && File_Size!=(int64u)-1)
     {
         float64 Duration=File_Size/OverallBitRate*8*1000;
@@ -699,7 +722,9 @@ bool File_DvDif::FileHeader_Begin()
      || CC4(Buffer+4)==0x6D6F6F76  //moov
      || CC4(Buffer+4)==0x736B6970  //skip
      || CC4(Buffer+4)==0x77696465  //wide
-     || CC4(Buffer)==0x060E2B34) //MXF begin
+     || CC4(Buffer)==0x060E2B34  //MXF begin
+     || ((!IsSub || IsFormatCandidate) && CC4(Buffer)==0x1A45DFA3)  //Matroska
+     || ((!IsSub || IsFormatCandidate) && CC4(Buffer)==0x25504446)) //PDF
     {
         Finish();
         return false;
@@ -959,9 +984,6 @@ bool File_DvDif::Demux_UnpacketizeContainer_Test()
         Element_Code=-1;
     #ifdef MEDIAINFO_DVDIF_ANALYZE_YES
         FrameInfo.DTS=FrameInfo.PTS=Speed_FrameCount_system[0]*100100000/3+Speed_FrameCount_system[1]*40000000;
-        Speed_FrameCount_system[system]++;
-        int64u NextPTS=Speed_FrameCount_system[0]*100100000/3+Speed_FrameCount_system[1]*40000000;
-        Speed_FrameCount_system[system]--;
     #endif //MEDIAINFO_DVDIF_ANALYZE_YES
         FrameInfo.DUR=(int64u)-1; // Unknown, system flag is not yet checked
         Demux_UnpacketizeContainer_Demux();
@@ -1379,7 +1401,6 @@ void File_DvDif::Audio()
 //---------------------------------------------------------------------------
 void File_DvDif::Video()
 {
-    #if MEDIAINFO_TRACE
     //Present?
     if (TF2)
     {
@@ -1395,7 +1416,6 @@ void File_DvDif::Video()
     Skip_S1(4,                                                  "QNO");
     BS_End();
     Skip_XX(Element_Size-Element_Offset,                        "Unknown");
-    #endif //MEDIAINFO_TRACE
 
     FILLING_BEGIN();
         if (DBN==134 && video_source_stype!=(int8u)-1)
@@ -1545,7 +1565,7 @@ void File_DvDif::timecode()
                              SS,
                              (DSF_IsValid && FF!=45)?FF:0, //if all bits are set to 1, this is not a valid frame number
                              -1, //Unknown
-                             TimeCode::DropFrame(DropFrame));
+                             TimeCode::DropFrame(DropFrame).FPS1001(DropFrame));
             Element_Info1(TC.ToString());
             if (!TimeCode_FirstFrame.IsSet())
                 TimeCode_FirstFrame=TC;
@@ -1727,7 +1747,7 @@ void File_DvDif::video_source()
             Frame_Count++;
             if (Frame_Count_NotParsedIncluded!=(int64u)-1)
                 Frame_Count_NotParsedIncluded++;
-            FrameInfo.DUR=float64_int64s(((float64)1000000000)/(DSF?25.000:29.970));
+            FrameInfo.DUR=float64_int64s(((float64)1000000000)/(DSF?25.000:(30000.0/1001)));
             if (FrameInfo.DTS!=(int64u)-1)
                 FrameInfo.DTS+=FrameInfo.DUR;
             if (FrameInfo.PTS!=(int64u)-1)
@@ -1860,9 +1880,10 @@ void File_DvDif::consumer_camera_1()
 
     if (Encoded_Library_Settings.empty())
     {
-        if (ae_mode<0x0F) Encoded_Library_Settings+=__T("ae mode=")+Ztring(Dv_consumer_camera_1_ae_mode[ae_mode])+__T(" / ");
-        if (wb_mode<0x08) Encoded_Library_Settings+=__T("wb mode=")+Ztring(Dv_consumer_camera_1_wb_mode[wb_mode])+__T(" / ");
-        if (wb_mode<0x1F) Encoded_Library_Settings+=__T("white balance=")+Ztring(Dv_consumer_camera_1_white_balance(white_balance))+__T(" / ");
+        //Not for the values without name (reserved or no info)
+        if (Dv_consumer_camera_1_ae_mode[ae_mode][0]) Encoded_Library_Settings+=__T("ae mode=")+Ztring(Dv_consumer_camera_1_ae_mode[ae_mode])+__T(" / ");
+        if (Dv_consumer_camera_1_wb_mode[wb_mode][0]) Encoded_Library_Settings+=__T("wb mode=")+Ztring(Dv_consumer_camera_1_wb_mode[wb_mode])+__T(" / ");
+        if (Dv_consumer_camera_1_white_balance(white_balance)[0]) Encoded_Library_Settings+=__T("white balance=")+Ztring(Dv_consumer_camera_1_white_balance(white_balance))+__T(" / ");
         Encoded_Library_Settings+=__T("fcm=")+Ztring(Dv_consumer_camera_1_fcm[fcm]);
     }
 }

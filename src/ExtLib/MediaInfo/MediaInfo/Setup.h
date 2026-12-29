@@ -20,6 +20,14 @@
 //Needed in the whole library
 #include "ZenLib/Conf.h"
 
+//---------------------------------------------------------------------------
+// MSVC warning suppression for the next line, other compilers warn about unknown pragmas
+#if defined(_MSC_VER)
+    #define MEDIAINFO_MSVC_SUPPRESS(...) __pragma(warning(suppress : __VA_ARGS__))
+#else
+    #define MEDIAINFO_MSVC_SUPPRESS(...)
+#endif
+
 //***************************************************************************
 // General configuration
 //***************************************************************************
@@ -420,6 +428,9 @@
 #if !defined(MEDIAINFO_EXPORT_NO) && !defined(MEDIAINFO_EBUCORE_NO) && !defined(MEDIAINFO_EBUCORE_YES)
     #define MEDIAINFO_EBUCORE_YES
 #endif
+#if !defined(MEDIAINFO_EXPORT_NO) && !defined(MEDIAINFO_EBUQC_NO) && !defined(MEDIAINFO_EBUQC_YES)
+    #define MEDIAINFO_EBUQC_YES
+#endif
 #if !defined(MEDIAINFO_EXPORT_NO) && !defined(MEDIAINFO_FIMS_NO) && !defined(MEDIAINFO_FIMS_YES)
     #define MEDIAINFO_FIMS_YES
 #endif
@@ -537,6 +548,9 @@
 #if !defined(MEDIAINFO_MULTI_NO) && !defined(MEDIAINFO_MIXML_NO) && !defined(MEDIAINFO_MIXML_YES)
     #define MEDIAINFO_MIXML_YES
 #endif
+#if !defined(MEDIAINFO_MULTI_NO) && !defined(MEDIAINFO_MMT_NO) && !defined(MEDIAINFO_MMT_YES)
+    #define MEDIAINFO_MMT_YES
+#endif
 #if !defined(MEDIAINFO_MULTI_NO) && !defined(MEDIAINFO_MPEG4_NO) && !defined(MEDIAINFO_MPEG4_YES)
     #define MEDIAINFO_MPEG4_YES
 #endif
@@ -588,6 +602,9 @@
 #if !defined(MEDIAINFO_MULTI_NO) && !defined(MEDIAINFO_SWF_NO) && !defined(MEDIAINFO_SWF_YES)
     #define MEDIAINFO_SWF_YES
 #endif
+#if !defined(MEDIAINFO_MULTI_NO) && !defined(MEDIAINFO_TLV_NO) && !defined(MEDIAINFO_TLV_YES)
+    #define MEDIAINFO_TLV_YES
+#endif
 #if !defined(MEDIAINFO_MULTI_NO) && !defined(MEDIAINFO_TSP_NO) && !defined(MEDIAINFO_TSP_YES)
     #define MEDIAINFO_TSP_YES
 #endif
@@ -633,7 +650,7 @@
 #if !defined(MEDIAINFO_VIDEO_NO) && !defined(MEDIAINFO_AVSV_NO) && !defined(MEDIAINFO_AVSV_YES)
     #define MEDIAINFO_AVSV_YES
 #endif
-#if !defined(MEDIAINFO_VIDEO_NO) && !defined(MEDIAINFO_AVSV3_NO) && !defined(MEDIAINFO_AVS3V_YES)
+#if !defined(MEDIAINFO_VIDEO_NO) && !defined(MEDIAINFO_AVS3V_NO) && !defined(MEDIAINFO_AVS3V_YES)
     #define MEDIAINFO_AVS3V_YES
 #endif
 #if !defined(MEDIAINFO_VIDEO_NO) && !defined(MEDIAINFO_CANOPUS_NO) && !defined(MEDIAINFO_CANOPUS_YES)
@@ -792,7 +809,7 @@
 #if !defined(MEDIAINFO_AUDIO_NO) && !defined(MEDIAINFO_MPEGA_NO) && !defined(MEDIAINFO_MPEGA_YES)
     #define MEDIAINFO_MPEGA_YES
 #endif
-#if !defined(MEDIAINFO_AUDIO_NO) && !defined(MEDIAINFO_MPEGHA_NO) && !defined(MEDIAINFO_MPEGH3DA_YES)
+#if !defined(MEDIAINFO_AUDIO_NO) && !defined(MEDIAINFO_MPEGH3DA_NO) && !defined(MEDIAINFO_MPEGH3DA_YES)
     #define MEDIAINFO_MPEGH3DA_YES
 #endif
 #if !defined(MEDIAINFO_AUDIO_NO) && !defined(MEDIAINFO_OPENMG_NO) && !defined(MEDIAINFO_OPENMG_YES)
@@ -848,6 +865,12 @@
 #endif
 #if !defined(MEDIAINFO_AUDIO_NO) && !defined(MEDIAINFO_XM_NO) && !defined(MEDIAINFO_XM_YES)
     #define MEDIAINFO_XM_YES
+#endif
+
+//---------------------------------------------------------------------------
+// Multiple, carried by the formats above
+#if !defined(MEDIAINFO_T35_NO) && !defined(MEDIAINFO_T35_YES) && (defined(MEDIAINFO_AV1_YES) || defined(MEDIAINFO_AV2_YES) || defined(MEDIAINFO_AVC_YES) || defined(MEDIAINFO_HEVC_YES) || defined(MEDIAINFO_IAMF_YES) || defined(MEDIAINFO_MK_YES) || defined(MEDIAINFO_MPEG4_YES) || defined(MEDIAINFO_VVC_YES))
+    #define MEDIAINFO_T35_YES
 #endif
 
 //---------------------------------------------------------------------------
@@ -944,6 +967,9 @@
 #endif
 #if !defined(MEDIAINFO_IMAGE_NO) && !defined(MEDIAINFO_JPEG_NO) && !defined(MEDIAINFO_JPEG_YES)
     #define MEDIAINFO_JPEG_YES
+#endif
+#if !defined(MEDIAINFO_IMAGE_NO) && !defined(MEDIAINFO_JPEGXL_NO) && !defined(MEDIAINFO_JPEGXL_YES)
+    #define MEDIAINFO_JPEGXL_YES
 #endif
 #if !defined(MEDIAINFO_IMAGE_NO) && !defined(MEDIAINFO_PCX_NO) && !defined(MEDIAINFO_PCX_YES)
     #define MEDIAINFO_PCX_YES
@@ -1046,6 +1072,12 @@
 #endif
 #if !defined(MEDIAINFO_TAG_NO) && !defined(MEDIAINFO_XMP_NO) && !defined(MEDIAINFO_XMP_YES)
     #define MEDIAINFO_XMP_YES
+#endif
+
+//---------------------------------------------------------------------------
+// Image or video metadata, carried by the formats above
+#if !defined(MEDIAINFO_SMPTEST209450_NO) && !defined(MEDIAINFO_SMPTEST209450_YES) && (defined(MEDIAINFO_ICC_YES) || defined(MEDIAINFO_PNG_YES) || defined(MEDIAINFO_T35_YES))
+    #define MEDIAINFO_SMPTEST209450_YES
 #endif
 
 //---------------------------------------------------------------------------

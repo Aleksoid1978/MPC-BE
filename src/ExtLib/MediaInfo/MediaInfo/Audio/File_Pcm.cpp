@@ -23,6 +23,8 @@
 //---------------------------------------------------------------------------
 #include "MediaInfo/Audio/File_Pcm.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
+#include "MediaInfo/Audio/Auro.h"
+#include <cstring>
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -50,7 +52,7 @@ static const char* Smpte_St0302_ChannelsPositions2(int8u Channels)
 {
     switch (Channels)
     {
-        case  2 : return "2/0/0.0";                                     //2 channels
+        case  2 : return "2/0/0";                                       //2 channels
         case  4 : return "3/0/0.1";                                     //4 channels
         case  6 : return "3/2/0.1";                                     //6 channels
         case  8 : return "3/2/2.1";                                     //8 channels
@@ -87,9 +89,28 @@ File_Pcm::File_Pcm()
     Sign='\0';
 
     //Temp
+    Auro_Detected=false;
     #if MEDIAINFO_CONFORMANCE
     IsNotSilence=false;
     #endif
+}
+
+//***************************************************************************
+// Out
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+bool File_Pcm::IsComplete() const
+{
+    if (!Status[IsAccepted])
+        return false;
+    if (BitDepth==24 && Channels && (Endianness=='L' || !Endianness) && !Auro_Detected)
+        return false; //Auro-3D detection not done
+    #if MEDIAINFO_CONFORMANCE
+    if (Config->ParseSpeed>=1 && !IsNotSilence)
+        return false; //Silence detection
+    #endif
+    return true;
 }
 
 //***************************************************************************
@@ -123,10 +144,13 @@ void File_Pcm::Streams_Fill()
     else if (Codec==__T("A_PCM/INT/LIT"))    {Firm=__T("");      Endianness='L';}
     else if (Codec==__T("A_PCM/INT/LITTLE")) {Firm=__T("");      Endianness='L';}
     else if (Codec==__T("A_PCM/INT/FLOAT"))  {Firm=__T("");      Endianness='B';            Sign='F';}
-    else if (Codec==__T("fl32"))             {  if (!Endianness) Endianness='B'; if (!Sign) Sign='F'; BitDepth=32;}
-    else if (Codec==__T("fl64"))             {  if (!Endianness) Endianness='B'; if (!Sign) Sign='F'; BitDepth=64;}
-    else if (Codec==__T("in24"))             {  if (!Endianness) Endianness='B'; if (!Sign) Sign='U'; BitDepth=24;}
-    else if (Codec==__T("in32"))             {  if (!Endianness) Endianness='B'; if (!Sign) Sign='U'; BitDepth=32;}
+    else if (Codec==__T("fl32") || Codec==__T("FL32")) {if (!Endianness) Endianness='B';    Sign='F'; BitDepth=32;}
+    else if (Codec==__T("fl64") || Codec==__T("FL64")) {if (!Endianness) Endianness='B';    Sign='F'; BitDepth=64;}
+    else if (Codec==__T("fpcm"))             {  if (!Endianness) Endianness='B';            Sign='F';}
+    else if (Codec==__T("in24"))             {  if (!Endianness) Endianness='B'; if (!Sign) Sign='S'; BitDepth=24;}
+    else if (Codec==__T("in32"))             {  if (!Endianness) Endianness='B'; if (!Sign) Sign='S'; BitDepth=32;}
+    else if (Codec==__T("42n1"))             {                   Endianness='L';            Sign='S'; BitDepth=24;} //AIFF-C of libsndfile
+    else if (Codec==__T("23ni"))             {                   Endianness='L';            Sign='S'; BitDepth=32;} //AIFF-C of libsndfile
     else if (Codec==__T("raw "))             {  if (!Endianness) Endianness='L';            Sign='U';}
     else if (Codec==__T("twos"))             {                   Endianness='B';            Sign='S';}
     else if (Codec==__T("sowt"))             {                   Endianness='L';            Sign='S';}
@@ -180,6 +204,8 @@ void File_Pcm::Streams_Fill()
     else if (Codec==__T("A107"))             {ITU=__T("G.726");}
 
     //Format
+    if (Sign=='F' || Endianness=='F')
+        Fill(Stream_Audio, 0, Audio_Format_Profile, "Float");
     Fill(Stream_Audio, 0, Audio_Codec_String, "PCM");
     Fill(Stream_Audio, 0, Audio_Codec_Family, "PCM");
     Fill(Stream_Audio, 0, Audio_BitRate_Mode, "CBR");
@@ -240,7 +266,12 @@ void File_Pcm::Streams_Fill()
 
     //Bit rate
     if (SamplingRate && BitDepth && Channels)
-        Fill(Stream_Audio, 0, Audio_BitRate, SamplingRate*BitDepth*Channels);
+    {
+        bool HasPadding=BitDepth_Significant && BitDepth_Significant<BitDepth;
+        Fill(Stream_Audio, 0, Audio_BitRate, SamplingRate*(HasPadding?BitDepth_Significant:BitDepth)*Channels);
+        if (HasPadding)
+            Fill(Stream_Audio, 0, Audio_BitRate_Encoded, SamplingRate*BitDepth*Channels); //With the padding of the stored size
+    }
 
     //ChannelsPositions
     if (Codec==__T("SMPTE ST 337"))
@@ -257,13 +288,33 @@ void File_Pcm::Streams_Finish()
     Frame_Count=(int64u)-1;
     Frame_Count_NotParsedIncluded=(int64u)-1;
 
+    if (!Auro_Detected)
+        Auro_Detect(); //Less than the wanted duration was parsed
+
     #if MEDIAINFO_CONFORMANCE
     if (Config->ParseSpeed>=1 && !IsNotSilence)
     {
         Fill(Stream_Audio, 0, "ConformanceInfos", "1");
-        Fill(Stream_Audio, 0, "ConformanceInfos Content", "Content is silence");
+        Fill_Conformance_Field(Stream_Audio, 0, conformance::Pcm_Silence_Present);
     }
     #endif
+}
+
+//***************************************************************************
+// Auro-3D
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+void File_Pcm::Auro_Detect()
+{
+    Auro_Detected=true;
+    if (Channels && Auro_Buffer.size()>=1000*3*(size_t)Channels)
+    {
+        std::string layout=Auro_DetectInPcm24Le((const unsigned char*)Auro_Buffer.data(), Auro_Buffer.size(), Channels);
+        if (!layout.empty())
+            Fill(Stream_Audio, 0, Audio_Format_Commercial_IfAny, Ztring(__T("Auro-3D ("))+Ztring().From_UTF8(layout)+__T(")"));
+    }
+    std::vector<int8u>().swap(Auro_Buffer); //Memory is freed
 }
 
 //***************************************************************************
@@ -443,6 +494,26 @@ void File_Pcm::Data_Parse()
         Frame_Count++;
         if (Frame_Count_NotParsedIncluded!=(int64u)-1)
             Frame_Count_NotParsedIncluded++;
+    }
+    if (BitDepth==24 && Channels && (Endianness=='L' || !Endianness) && !Auro_Detected && Element_Size)
+    {
+        const size_t frame_bytes=3*(size_t)Channels;
+        if ((size_t)Element_Size%frame_bytes==0)
+        {
+            //About 2 seconds of audio are enough (Auro-3D data repeats about 50 times per second), detection done once on them
+            size_t target_size=frame_bytes*(SamplingRate?SamplingRate*2:96000);
+            const size_t max_auro_buffer=4*1024*1024;
+            if (target_size>max_auro_buffer)
+                target_size=max_auro_buffer/frame_bytes*frame_bytes;
+            size_t old_size=Auro_Buffer.size();
+            size_t to_add=(size_t)Element_Size;
+            if (to_add>target_size-old_size)
+                to_add=target_size-old_size;
+            Auro_Buffer.resize(old_size+to_add);
+            std::memcpy(Auro_Buffer.data()+old_size, Buffer+Buffer_Offset, to_add);
+            if (Auro_Buffer.size()>=target_size)
+                Auro_Detect();
+        }
     }
     if ((!Status[IsAccepted] && Frame_Count>=Frame_Count_Valid) || File_Offset+Buffer_Size>=File_Size)
     {

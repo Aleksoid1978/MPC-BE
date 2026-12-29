@@ -28,7 +28,7 @@
 #if defined(MEDIAINFO_REFERENCES_YES)
 #include "ZenLib/File.h"
 #endif //defined(MEDIAINFO_REFERENCES_YES)
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 using namespace ZenLib;
 using namespace tinyxml2;
 //---------------------------------------------------------------------------
@@ -66,7 +66,9 @@ bool File_HdsF4m::FileHeader_Begin()
         if (Root)
         {
             const char* Attribute=Root->Attribute("xmlns");
-            if (Attribute==NULL || Ztring().From_UTF8(Attribute)!=__T("http://ns.adobe.com/f4m/1.0"))
+            if (Attribute==NULL
+             || (Ztring().From_UTF8(Attribute)!=__T("http://ns.adobe.com/f4m/1.0")
+              && Ztring().From_UTF8(Attribute)!=__T("http://ns.adobe.com/f4m/2.0")))
             {
                 Reject("HdsF4m");
                 return false;
@@ -79,6 +81,7 @@ bool File_HdsF4m::FileHeader_Begin()
             ReferenceFiles_Accept(this, Config);
 
             #if defined(MEDIAINFO_REFERENCES_YES)
+            ReferenceFiles->NamesAreUris=true;
             //Parsing main elements
             Ztring BaseURL;
 
@@ -96,8 +99,11 @@ bool File_HdsF4m::FileHeader_Begin()
                 {
                     sequence* Sequence=new sequence;
                     //Attributes - mineType
+                    const char* Href=Root_Item->Attribute("href"); //Stream-level manifest
                     const char* Attribute=Root_Item->Attribute("url");
-                    if (Attribute)
+                    if (Href)
+                        Sequence->AddFileName(Ztring().From_UTF8(Href));
+                    else if (Attribute)
                         Sequence->AddFileName(Ztring().From_UTF8(Attribute)+__T("Seg1.f4f"));
 
                     Sequence->StreamID=ReferenceFiles->Sequences_Size()+1;

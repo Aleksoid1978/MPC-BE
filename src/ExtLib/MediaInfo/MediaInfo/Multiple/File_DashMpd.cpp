@@ -38,7 +38,7 @@
 #if defined(MEDIAINFO_REFERENCES_YES)
 #include "ZenLib/File.h"
 #endif //defined(MEDIAINFO_REFERENCES_YES)
-#include "tinyxml2.h"
+#include "ThirdParty/tfsxml/tfsxml_tinyxml2.h"
 using namespace ZenLib;
 using namespace tinyxml2;
 //---------------------------------------------------------------------------
@@ -118,10 +118,40 @@ static Ztring DashMpd_codecid_CodecID (const char* codecid)
 }
 
 //---------------------------------------------------------------------------
+// Segment file found from the folder of SourceName: as listed, also with "/" as path separator outside Windows, as the names given to
+// File__ReferenceFilesHelper (e.g. "video\1\seg-1.m4f" written by a Windows tool)
+static bool DashMpd_Segment_Exists (const Ztring& SourceName, const Ztring& File_Name)
+{
+    if (File::Exists(FileName::FromFolder_Get(SourceName, File_Name)))
+        return true;
+    #ifndef __WINDOWS__
+        if (File_Name.find(__T('\\'))!=string::npos)
+        {
+            Ztring Name(File_Name);
+            Name.FindAndReplace(__T("\\"), __T("/"), 0, Ztring_Recursive);
+            return File::Exists(FileName::FromFolder_Get(SourceName, Name));
+        }
+    #endif //__WINDOWS__
+    return false;
+}
+
+//---------------------------------------------------------------------------
+static void DashMpd_codecs_Fill (const char* codecs, sequence* Sequence)
+{
+    Sequence->Infos["CodecID"]=DashMpd_codecid_CodecID(codecs);
+
+    //MPEG-4 Audio, format depends on the audio object type
+    if (!strcmp(codecs, "mp4a.40.2") || !strcmp(codecs, "mp4a.40.5") || !strcmp(codecs, "mp4a.40.29"))
+        Sequence->Infos["Format"].From_UTF8("AAC");
+    else
+        Sequence->Infos.erase("Format");
+}
+
+//---------------------------------------------------------------------------
 struct template_generic
 {
     sequence* Sequence;
-    Ztring SourceDir;
+    Ztring SourceName;
     Ztring BaseURL;
     Ztring initialization;
     Ztring media;
@@ -145,11 +175,11 @@ struct template_generic
     std::vector<segmenttimeline> SegmentTimeLines;
     std::map<Ztring, Ztring> Attributes_ForMedia;
 
-    template_generic(const Ztring &BaseURL=Ztring(), const Ztring &SourceDir=Ztring())
+    template_generic(const Ztring &BaseURL=Ztring(), const Ztring &SourceName=Ztring())
     {
         Sequence=new sequence;
         template_generic::BaseURL=BaseURL;
-        template_generic::SourceDir=SourceDir;
+        template_generic::SourceName=SourceName;
         duration=1;
         startNumber=1;
         duration_Max=0;
@@ -163,13 +193,14 @@ struct template_generic
         Sequence=new sequence;
         *Sequence=*ToCopy.Sequence;
         template_generic::BaseURL=ToCopy.BaseURL;
-        template_generic::SourceDir=ToCopy.SourceDir;
+        template_generic::SourceName=ToCopy.SourceName;
         initialization=ToCopy.initialization;
         media=ToCopy.media;
         duration=ToCopy.duration;
         startNumber=ToCopy.startNumber;
         duration_Max=ToCopy.duration_Max;
         startNumber_Max=ToCopy.startNumber_Max;
+        SegmentTimeLines=ToCopy.SegmentTimeLines;
     }
 
     ~template_generic()
@@ -182,7 +213,7 @@ struct template_generic
     void SegmentTimeline_Attributes_Parse   (XMLElement* Item);
     void Representation_Attributes_Parse    (XMLElement* Item);
 
-    void Decode ();
+    void Decode (int64u& Names_Remaining_Total);
 private:
     template_generic &operator =(const template_generic &);
 };
@@ -197,7 +228,7 @@ void template_generic::AdaptationSet_Attributes_Parse (XMLElement* Item)
     //Attributes - codecs
     Attribute=Item->Attribute("codecs");
     if (Attribute)
-        Sequence->Infos["CodecID"]=DashMpd_codecid_CodecID(Attribute);
+        DashMpd_codecs_Fill(Attribute, Sequence);
 
     //Attributes - lang
     Attribute=Item->Attribute("lang");
@@ -247,7 +278,7 @@ void template_generic::SegmentTimeline_Attributes_Parse (XMLElement* Item)
         SegmentTimeLine.t=Ztring().From_UTF8(Attribute).To_int64u();
     }
     else
-        SegmentTimeLine.t=startNumber;
+        SegmentTimeLine.t=(int64u)-1; //Continuation of the previous segment
 
     //Attributes - d (duration per segment)
     Attribute=Item->Attribute("d");
@@ -262,12 +293,18 @@ void template_generic::SegmentTimeline_Attributes_Parse (XMLElement* Item)
     Attribute=Item->Attribute("r");
     if (Attribute)
     {
-        SegmentTimeLine.r=Ztring().From_UTF8(Attribute).To_int64u();
+        if (*Attribute=='-')
+            SegmentTimeLine.r=(int64u)-1; //Negative value: repeated until the next S element, resolved by Decode()
+        else
+            SegmentTimeLine.r=Ztring().From_UTF8(Attribute).To_int64u();
     }
 
     SegmentTimeLines.push_back(SegmentTimeLine);
-    duration_Max+=SegmentTimeLine.d*(SegmentTimeLine.r+1);
-    startNumber_Max+=SegmentTimeLine.r+1;
+    if (SegmentTimeLine.r!=(int64u)-1)
+    {
+        duration_Max+=SegmentTimeLine.d*(SegmentTimeLine.r+1);
+        startNumber_Max+=SegmentTimeLine.r+1;
+    }
 }
 
 void template_generic::Representation_Attributes_Parse (XMLElement* Item)
@@ -276,7 +313,9 @@ void template_generic::Representation_Attributes_Parse (XMLElement* Item)
     const char* Attribute=Item->Attribute("id");
     if (Attribute)
     {
-        Sequence->StreamID=Ztring().From_UTF8(Attribute).To_int64u(16);
+        Ztring ID; ID.From_UTF8(Attribute);
+        if (!ID.empty() && ID.find_first_not_of(__T("0123456789"))==string::npos)
+            Sequence->StreamID=ID.To_int64u();
     }
 
     //Attributes - bandwidth
@@ -306,7 +345,7 @@ void template_generic::Representation_Attributes_Parse (XMLElement* Item)
     //Attributes - codecs
     Attribute=Item->Attribute("codecs");
     if (Attribute)
-        Sequence->Infos["CodecID"]=DashMpd_codecid_CodecID(Attribute);
+        DashMpd_codecs_Fill(Attribute, Sequence);
 
     //Attributes - lang
     Attribute=Item->Attribute("lang");
@@ -323,7 +362,7 @@ void template_generic::Representation_Attributes_Parse (XMLElement* Item)
 }
 
 //---------------------------------------------------------------------------
-void template_generic::Decode()
+void template_generic::Decode(int64u& Names_Remaining_Total)
 {
     //initialization - URL decoding, template adaptation and add it
     if (!initialization.empty())
@@ -344,12 +383,14 @@ void template_generic::Decode()
             Index_StringSize++;
         }
         int8u Index_Size=1;
+        size_t Index_Length=1+Index_StringSize+1;
         if (Index_Pos!=string::npos)
         {
             size_t Index_Pos_End=media.find(__T('$'), Index_Pos+1+Index_StringSize);
             if (Index_Pos_End!=string::npos && Index_Pos+1+Index_StringSize+2<Index_Pos_End && media[Index_Pos+1+Index_StringSize]=='%' && media[Index_Pos+1+Index_StringSize+1]=='0')
             {
                 Index_Size=Ztring(media.substr(Index_Pos+1+Index_StringSize+2, Index_Pos_End-(Index_Pos+1+Index_StringSize+2))).To_int8u();
+                Index_Length=Index_Pos_End-Index_Pos+1;
             }
             else if (Index_Pos_End==string::npos || Index_Pos+1+Index_StringSize!=Index_Pos_End)
                 Index_Pos=string::npos;
@@ -360,9 +401,9 @@ void template_generic::Decode()
             Ztring Media_Name(media);
             if (Index_Pos!=string::npos)
             {
-                Media_Name.erase(Index_Pos, 1+Index_StringSize+1);
+                Media_Name.erase(Index_Pos, Index_Length);
                 if (Time_Pos!=string::npos && Time_Pos>Index_Pos)
-                    Time_Pos-=1+Index_StringSize+1;
+                    Time_Pos-=Index_Length;
             }
             if (Time_Pos!=string::npos)
             {
@@ -384,13 +425,8 @@ void template_generic::Decode()
                     else
                         Media_Name_Temp.insert(Time_Pos, Index);
 
-                    Ztring File_Name;
-                    Ztring File_Name_With_Path;
-                    if (!SourceDir.empty())
-                        File_Name_With_Path+=SourceDir+PathSeparator;
-                    File_Name+=BaseURL+Media_Name_Temp;
-                    File_Name_With_Path+=BaseURL+Media_Name_Temp;
-                    if (!File::Exists(File_Name_With_Path))
+                    Ztring File_Name=BaseURL+Media_Name_Temp;
+                    if (!RelatedFiles_CanBeSearched(SourceName) || !DashMpd_Segment_Exists(SourceName, File_Name))
                         break;
                     Sequence->AddFileName(File_Name);
                     Index_Pos_Temp++;
@@ -400,9 +436,32 @@ void template_generic::Decode()
             {
                 int64u SegmentTimeLines_duration=0;
                 int64u SegmentTimeLines_startNumber=startNumber;
-                for (size_t SegmentTimeLines_Pos=0; SegmentTimeLines_Pos<SegmentTimeLines.size(); SegmentTimeLines_Pos++)
+                int64u Names_Remaining=Names_Remaining_Total?Names_Remaining_Total:1; //At least the first segment, else the stream is not listed
+                for (size_t SegmentTimeLines_Pos=0; SegmentTimeLines_Pos<SegmentTimeLines.size() && Names_Remaining; SegmentTimeLines_Pos++)
                 {
-                    for (int64u Pos=0; Pos<=SegmentTimeLines[SegmentTimeLines_Pos].r; Pos++)
+                    const segmenttimeline& SegmentTimeLine=SegmentTimeLines[SegmentTimeLines_Pos];
+                    if (SegmentTimeLine.t!=(int64u)-1)
+                        SegmentTimeLines_duration=SegmentTimeLine.t;
+                    int64u r=SegmentTimeLine.r;
+                    if (r==(int64u)-1)
+                    {
+                        //Repeated until the start time of the next S element, else the end of the period is not known (only 1 segment)
+                        r=0;
+                        if (SegmentTimeLines_Pos+1<SegmentTimeLines.size())
+                        {
+                            int64u t_Next=SegmentTimeLines[SegmentTimeLines_Pos+1].t;
+                            if (t_Next!=(int64u)-1 && SegmentTimeLine.d && t_Next>SegmentTimeLines_duration)
+                            {
+                                r=(t_Next-SegmentTimeLines_duration+SegmentTimeLine.d-1)/SegmentTimeLine.d;
+                                if (r)
+                                    r--;
+                            }
+                        }
+                    }
+                    if (r>=Names_Remaining)
+                        r=Names_Remaining-1;
+                    Names_Remaining-=r+1;
+                    for (int64u Pos=0; Pos<=r; Pos++)
                     {
                         Ztring Media_Name_Temp(Media_Name);
                         size_t Time_Pos_Temp=Time_Pos;
@@ -426,6 +485,8 @@ void template_generic::Decode()
                         SegmentTimeLines_startNumber++;
                     }
                 }
+                if (Names_Remaining_Total)
+                    Names_Remaining_Total=Names_Remaining;
             }
         }
         else
@@ -480,8 +541,10 @@ bool File_DashMpd::FileHeader_Begin()
             ReferenceFiles_Accept(this, Config);
 
             #if defined(MEDIAINFO_REFERENCES_YES)
+            ReferenceFiles->NamesAreUris=true;
             //Parsing main elements
             Ztring BaseURL;
+            int64u Names_Remaining=0x10000; //Segment names from the segment timelines of the whole file, limit against malformed repeat counts
 
             for (XMLElement* Root_Item=Root->FirstChildElement(); Root_Item; Root_Item=Root_Item->NextSiblingElement())
             {
@@ -500,7 +563,7 @@ bool File_DashMpd::FileHeader_Begin()
                         //AdaptationSet (=a stream)
                         if (string(Period_Item->Value())=="AdaptationSet")
                         {
-                            template_generic Template_Generic(BaseURL, FileName(File_Name).Path_Get());
+                            template_generic Template_Generic(BaseURL, File_Name);
 
                             Template_Generic.AdaptationSet_Attributes_Parse(Period_Item);
 
@@ -605,7 +668,7 @@ bool File_DashMpd::FileHeader_Begin()
                                         }
                                     }
 
-                                    Template_Generic_PerRepresentation.Decode();
+                                    Template_Generic_PerRepresentation.Decode(Names_Remaining);
                                     ReferenceFiles->AddSequence(Template_Generic_PerRepresentation.Sequence);
                                     Template_Generic_PerRepresentation.Sequence=NULL; //Ownership transfered
                                 }
@@ -626,7 +689,7 @@ bool File_DashMpd::FileHeader_Begin()
                             //Attributes - codecs
                             Attribute=Period_Item->Attribute("codecs");
                             if (Attribute)
-                                Sequence->Infos["CodecID"]=DashMpd_codecid_CodecID(Attribute);
+                                DashMpd_codecs_Fill(Attribute, Sequence);
 
                             //Attributes - lang
                             Attribute=Period_Item->Attribute("lang");

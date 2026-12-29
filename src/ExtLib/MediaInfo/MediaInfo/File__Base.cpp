@@ -76,9 +76,9 @@ File__Base::~File__Base ()
 //---------------------------------------------------------------------------
 //Base
 #if MEDIAINFO_TRACE
-void File__Base::Init (MediaInfo_Config_MediaInfo * Config_, string* Details_, std::vector<std::vector<ZtringList> > * Stream_, std::vector<std::vector<ZtringListList> > * Stream_More_)
+void File__Base::Init (MediaInfo_Config_MediaInfo * Config_, string* Details_, std::vector<std::vector<Variant> > * Stream_, std::vector<std::vector<Variant> > * Stream_More_)
 #else //MEDIAINFO_TRACE
-void File__Base::Init (MediaInfo_Config_MediaInfo * Config_, std::vector<std::vector<ZtringList> > * Stream_, std::vector<std::vector<ZtringListList> > * Stream_More_)
+void File__Base::Init (MediaInfo_Config_MediaInfo * Config_, std::vector<std::vector<Variant> > * Stream_, std::vector<std::vector<Variant> > * Stream_More_)
 #endif //MEDIAINFO_TRACE
 {
     if (Config)
@@ -92,9 +92,9 @@ void File__Base::Init (MediaInfo_Config_MediaInfo * Config_, std::vector<std::ve
     }
     else
     {
-        Stream=new std::vector<std::vector<ZtringList> >;
+        Stream=new std::vector<std::vector<Variant> >;
         Stream->resize(Stream_Max);
-        Stream_More=new std::vector<std::vector<ZtringListList> >;
+        Stream_More=new std::vector<std::vector<Variant> >;
         Stream_More->resize(Stream_Max);
         Stream_MustBeDeleted=true;
     }
@@ -131,7 +131,43 @@ size_t File__Base::Count_Get (stream_t StreamKind, size_t Pos) const
 }
 
 //---------------------------------------------------------------------------
-const Ztring &File__Base::Get (stream_t StreamKind, size_t StreamNumber, size_t Parameter, info_t KindOfInfo)
+ZtringList File__Base::Stream_Texts(const Variant& Stream_Item)
+{
+    ZtringList Texts;
+    Texts.resize(Stream_Item.size());
+    Stream_Item.ForEach([&](size_t Parameter, const Variant& Item)
+    {
+        Texts[Parameter]=Item.To_Ztring();
+    });
+    return Texts;
+}
+
+//---------------------------------------------------------------------------
+ZtringListList File__Base::Stream_More_Texts(const Variant& Lines)
+{
+    ZtringListList Texts;
+    const size_t Lines_Size=Lines.size();
+    Texts.reserve(Lines_Size);
+    for (size_t Pos=0; Pos<Lines_Size; Pos++)
+        Texts.push_back(Stream_Texts(Lines[Pos]));
+    return Texts;
+}
+
+//---------------------------------------------------------------------------
+size_t File__Base::Stream_More_Line_Find(const Variant& Lines, const Ztring& ToFind, size_t KindOfSearch)
+{
+    const size_t Lines_Size=Lines.size();
+    for (size_t Pos=0; Pos<Lines_Size; Pos++)
+    {
+        const Variant& Line=Lines[Pos];
+        if (Line.size()>KindOfSearch && Line[KindOfSearch]==ToFind)
+            return Pos;
+    }
+    return Error;
+}
+
+//---------------------------------------------------------------------------
+Ztring File__Base::Get (stream_t StreamKind, size_t StreamNumber, size_t Parameter, info_t KindOfInfo)
 {
     //Check integrity
     if (StreamKind>=Stream_Max || StreamNumber>=(*Stream)[StreamKind].size() || Parameter>=MediaInfoLib::Config.Info_Get(StreamKind).size()+(StreamNumber>=(*Stream_More)[StreamKind].size()?0:(*Stream_More)[StreamKind][StreamNumber].size()) || KindOfInfo>=Info_Max)
@@ -143,33 +179,33 @@ const Ztring &File__Base::Get (stream_t StreamKind, size_t StreamNumber, size_t 
         if (KindOfInfo!=Info_Text)
             return MediaInfoLib::Config.Info_Get(StreamKind)[Parameter][KindOfInfo]; //look for static information only
         else if (Parameter<(*Stream)[StreamKind][StreamNumber].size())
-            return (*Stream)[StreamKind][StreamNumber][Parameter];
+            return (*Stream)[StreamKind][StreamNumber][Parameter].To_Ztring();
         else
             return MediaInfoLib::Config.EmptyString_Get(); //This parameter is known, but not filled
     }
     else
     {
         if (((size_t)(Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size()))<(*Stream_More)[StreamKind][StreamNumber].size() && ((size_t)KindOfInfo)<(*Stream_More)[StreamKind][StreamNumber][Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size()].size())
-            return (*Stream_More)[StreamKind][StreamNumber][Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size()][KindOfInfo];
+            return (*Stream_More)[StreamKind][StreamNumber][Parameter-MediaInfoLib::Config.Info_Get(StreamKind).size()][KindOfInfo].To_Ztring();
         else
             return MediaInfoLib::Config.EmptyString_Get(); //Not filled
     }
 }
 
 //---------------------------------------------------------------------------
-const Ztring &File__Base::Get (stream_t StreamKind, size_t StreamPos, const Ztring &Parameter, info_t KindOfInfo, info_t KindOfSearch)
+Ztring File__Base::Get (stream_t StreamKind, size_t StreamPos, const Ztring &Parameter, info_t KindOfInfo, info_t KindOfSearch)
 {
     size_t ParameterI=0;
 
     //Check integrity
     if (StreamKind>=Stream_Max || StreamPos>=(*Stream)[StreamKind].size() || KindOfInfo>=Info_Max)
         return MediaInfoLib::Config.EmptyString_Get();
-    if ((ParameterI=MediaInfoLib::Config.Info_Get(StreamKind).Find(Parameter, KindOfSearch))==Error)
+    if ((ParameterI=MediaInfoLib::Config.Info_Find(StreamKind, Parameter, KindOfSearch))==Error)
     {
-        ParameterI=(*Stream_More)[StreamKind][StreamPos].Find(Parameter, KindOfSearch);
+        ParameterI=Stream_More_Line_Find((*Stream_More)[StreamKind][StreamPos], Parameter, KindOfSearch);
         if (ParameterI==Error)
             return MediaInfoLib::Config.EmptyString_Get(); //Parameter is unknown
-        return (*Stream_More)[StreamKind][StreamPos][ParameterI](KindOfInfo);
+        return (*Stream_More)[StreamKind][StreamPos](ParameterI)(KindOfInfo).To_Ztring();
     }
 
     return Get(StreamKind, StreamPos, ParameterI, KindOfInfo);

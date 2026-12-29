@@ -1,4 +1,11 @@
   Language_ISO639;ru
+  Config_Text_PluralRules;1
+  Config_Text_PluralRule.zero;
+  Config_Text_PluralRule.one;v == 0 && i % 10 == 1 && i % 100 != 11
+  Config_Text_PluralRule.two;
+  Config_Text_PluralRule.few;v == 0 && i % 10 >= 2 && i % 10 <= 4 && (i % 100 < 12 || i % 100 > 14)
+  Config_Text_PluralRule.many;v == 0
+  Config_Text_PluralLegacy;one=1,few=2,many=3,other=4
   Author_Email;solokot@gmail.com
   Author_Name;solokot
   Author_OldNames;Kazorin Sergey
@@ -7,33 +14,41 @@
   Config_Text_Separator; : 
   Config_Text_NumberTag; #
   Config_Text_FloatSeparator;,
-  Config_Text_ThousandsSeparator;
+  Config_Text_ThousandsSeparator; 
  audio stream1; аудиопоток
  audio stream2; аудиопотока
  audio stream3; аудиопотоков
+ audio stream4; аудиопотока
  bit1; бит
  bit2; бита
  bit3; бит
+ bit4; бита
  Bps; байт/сек
  bps; бит/сек
  Byte1; байт
  Byte2; байта
  Byte3; байт
+ Byte4; байта
  channel1; канал
  channel2; канала
  channel3; каналов
+ channel4; канала
  chapter1; раздел
  chapter2; раздела
  chapter3; разделов
+ chapter4; раздела
  chapters stream1; поток разделов
  chapters stream2; потока разделов
  chapters stream3; потоков разделов
- character1; герой
- character2; героя
- character3; героев
+ chapters stream4; потока разделов
+ character1; символ
+ character2; символа
+ character3; символов
+ character4; символа
  day1; день
  day2; дня
  day3; дней
+ day4; дня
  dB0;0 дБ
  dB1; дБ
  dB2; дБ
@@ -41,12 +56,15 @@
  file1; файл
  file2; файла
  file3; файлов
+ file4; файла
  fps1; кадр/сек
  fps2; кадра/сек
  fps3; кадров/сек
+ fps4; кадра/сек
  frame1; кадр
  frame2; кадра
  frame3; кадров
+ frame4; кадра
  GB; ГБ
  Gb; Гб
  GBps; Гбайт/сек
@@ -56,39 +74,48 @@
  GibiByte1; Гибибайт
  GibiByte2; Гибибайта
  GibiByte3; Гибибайт
+ GibiByte4; Гибибайта
  GiBps; Гбайт/сек
  GigaBit1; Гигабит
  GigaBit2; Гигабита
  GigaBit3; Гигабит
+ GigaBit4; Гигабита
  GigaByte1; Гигабайт
  GigaByte2; Гигабайта
  GigaByte3; Гигабайт
+ GigaByte4; Гигабайта
  hour1; час
  hour2; часа
  hour3; часов
+ hour4; часа
  Hz; Гц
  image stream1; поток изображений
  image stream2; потока изображений
  image stream3; потоков изображений
+ image stream4; потока изображений
  KB; КБ
  Kb; Кб
  KBps; Кбайт/сек
  Kbps; Кбит/сек
- KHz; КГц
+ KHz; кГц
  KiB; КиБ
  KibiBit1; Кибибит
  KibiBit2; Кибибита
  KibiBit3; Кибибит
+ KibiBit4; Кибибита
  KibiByte1; Кибибайт
  KibiByte2; Кибибайта
  KibiByte3; Кибибайт
+ KibiByte4; Кибибайта
  KiBps; КиБ/сек
  KiloBit1; Килобит
  KiloBit2; Килобита
  KiloBit3; Килобит
+ KiloBit4; Килобита
  KiloByte1; Килобайт
  KiloByte2; Килобайта
  KiloByte3; Килобайт
+ KiloByte4; Килобайта
  MB; МБ
  Mb; Мб
  MBps; Мбайт/сек
@@ -96,15 +123,19 @@
  MebiBit1; Мебибит
  MebiBit2; Мебибита
  MebiBit3; Мебибит
+ MebiBit4; Мебибита
  MebiByte1; Мебибайт
  MebiByte2; Мебибайта
  MebiByte3; Мебибайт
+ MebiByte4; Мебибайта
  MegaBit1; Мегабит
  MegaBit2; Мегабита
  MegaBit3; Мегабит
+ MegaBit4; Мегабита
  MegaByte1; Мегабайт
  MegaByte2; Мегабайта
  MegaByte3; Мегабайт
+ MegaByte4; Мегабайта
  MHz; МГц
  MiB; Мбайт
  Mib; Миб
@@ -112,43 +143,56 @@
  millisecond1; миллисекунда
  millisecond2; миллисекунды
  millisecond3; миллисекунд
+ millisecond4; миллисекунды
  minute1; минута
  minute2; минуты
  minute3; минут
+ minute4; минуты
  month1; месяц
  month2; месяца
  month3; месяцев
+ month4; месяца
  object1; объект
  object2; объекта
  object3; объектов
+ object4; объекта
  pixel1; пиксель
  pixel2; пикселя
  pixel3; пикселей
+ pixel4; пикселя
  second1; секунда
  second2; секунды
  second3; секунд
+ second4; секунды
  slice per frame1; фрагмент на кадр
  slice per frame2; фрагмента на кадр
  slice per frame3; фрагментов на кадр
+ slice per frame4; фрагмента на кадр
  text stream1; текстовый поток
  text stream2; текстовых потока
  text stream3; текстовых потоков
+ text stream4; текстового потока
  video frames1; видеокадр
  video frames2; видеокадра
  video frames3; видеокадров
+ video frames4; видеокадра
  video stream1; видеопоток
  video stream2; видеопотока
  video stream3; видеопотоков
+ video stream4; видеопотока
  warppoint0;Без точки перехода
  warppoint1; точка перехода
  warppoint2; точки перехода
  warppoint3; точек перехода
+ warppoint4; точки перехода
  week1; неделя
  week2; недели
  week3; недель
+ week4; недели
  year1; год
  year2; года
  year3; лет
+ year4; года
 , ;, 
 : ;: 
 3D;3D
@@ -206,7 +250,7 @@ at;в
 Attachments;Вложения
 Audio stream(s);Аудиопотоки
 Audio;Аудио
-Audio_Channels_Total;Всего аудиопотоков
+Audio_Channels_Total;Всего аудиоканалов
 Audio_Codec_List;Аудиокодеки
 Audio_Format_List;Аудиоформаты
 Audio_Format_WithHint_List;Аудиоформаты с подсказкой
@@ -230,7 +274,7 @@ Balance_FrontBackListener;Баланс переднего/заднего кан�
 Balance_FrontBackOverheadFloor;Баланс переднего/заднего потолочного/нижнего канала
 BarCode;Штрихкод
 Basic;Кратко
-Basic_Note;Примечание: для получения дополнительной информации об этом файле выберите другой вид (таблица,дерево,...)
+Basic_Note;Примечание: для получения дополнительной информации об этом файле выберите другой вид (таблица, дерево...)
 BedChannelConfiguration;Конфигурация каналов бэда
 BedChannelCount;Количество каналов бэда
 BinauralRenderMode;Бинауральный режим воспроизведения
@@ -270,7 +314,7 @@ Chapters_Codec_List;Кодеки разделов
 Chapters_No;Нет разделов
 Chapters_Pos_Begin;В начале
 Chapters_Pos_End;В конце
-ChaptersCount;Количество потоков в разделах
+ChaptersCount;Количество потоков разделов
 CharacterSet;Набор символов
 CheckNewVersion;Проверить наличие новой версии
 Choose custom sheet;Выбрать таблицу
@@ -315,7 +359,7 @@ Codec_Url;Ссылка на кодек
 CodecConfigurationBox;Поле конфигурации кодека
 CodecID;Идентификатор кодека
 CodecID_Description;Описание кодека
-CoDirector;Содиректор
+CoDirector;Сорежиссёр
 Collection;Коллекция
 Colorimetry;Колориметрия
 ColorSpace;Цветовое пространство
@@ -345,6 +389,7 @@ Compression_Mode_Lossy;С потерями
 Compression_Ratio;Степень сжатия
 comprprof;Профиль RF (compr)
 Conductor;Дирижёр
+Conformance_EbuQcCards;HTML: показывать карточку EBU QC для каждого сообщения о соответствии
 ConformanceCheck;Проверка соответствия
 ConformanceErrors;Ошибки соответствия
 ConformanceInfos;Информация о соответствии
@@ -382,7 +427,7 @@ Default_Setting;Системное значение по умолчанию
 DefaultTargetDeviceConfig;Конфигурация целевого устройства по умолчанию
 DefaultView;Вид по умолчанию:
 Delay;Задержка
-Delay_Source;Задержка в оригинале
+Delay_Source;Источник задержки
 Delay_Source_Container;Контейнер
 Delay_Source_Stream;Необработанный поток
 Delete;Удалить
@@ -425,14 +470,15 @@ DrcSets_Effects;Тип(ы) эффектов УДД
 Duration;Продолжительность
 Duration_End;Время окончания
 Duration_End_Command;Время окончания (команды)
-Duration_Source;Время оригинала
+Duration_Source;Источник продолжительности
 Duration_Start;Время начала
 Duration_Start_Command;Время начала (команды)
-Duration_Start2End;Продолжительность воспроизведения видео
+Duration_Start2End;Продолжительность видимого содержимого
 DynamicObject;Динамический объект
 DynamicRangeControl;Управление динамическим диапазоном
 dynrngprof;Профиль Line (dynrng)
 Eac3DrcProfile;Профиль УДД E-AC-3
+EbuQcCards;Карточки EBU QC
 Edit;Изменить
 EditedBy;Изменено
 EditorialClassification;Рубрикация
@@ -515,7 +561,7 @@ Format_Profile;Профиль формата
 Format_Settings;Настройки формата
 Format_Settings_BVOP;Параметр BVOP формата
 Format_Settings_CABAC;Параметр CABAC формата
-Format_Settings_Emphasis;Акцент
+Format_Settings_Emphasis;Предыскажения
 Format_Settings_Endianness;Параметр Endianness формата
 Format_Settings_Firm;Параметр Firm формата
 Format_Settings_Floor;Параметр Floor формата
@@ -544,7 +590,7 @@ Format_Url;Ссылка на формат
 Format_Version;Версия формата
 FormatDefinition;Определение формата
 FpaManufacturer;Производитель FPA
-FpaPass;Пароль FPA
+FpaPass;Прохождение FPA
 FpaVersion;Версия FPA
 FrameCount;Счётчик кадров
 FrameCount_Source;Счётчик кадров оригинала
@@ -574,13 +620,13 @@ Genre_005;Фанк
 Genre_006;Гранж
 Genre_007;Хип-хоп
 Genre_008;Джаз
-Genre_009;Металл
+Genre_009;Метал
 Genre_010;Нью эйдж
 Genre_011;Старое доброе
 Genre_012;Другая
 Genre_013;Поп
 Genre_014;Ритм-н-блюз
-Genre_015;Реп
+Genre_015;Рэп
 Genre_016;Регги
 Genre_017;Рок
 Genre_018;Техно
@@ -654,7 +700,7 @@ Genre_085;Бибоп
 Genre_086;Латиноамериканская
 Genre_087;Возрождение
 Genre_088;Кельтская
-Genre_089;Блуграс
+Genre_089;Блюграсс
 Genre_090;Авангард
 Genre_091;Готический рок
 Genre_092;Прогрессивный рок
@@ -692,7 +738,7 @@ Genre_123;Без инструментального сопровождения
 Genre_124;Еврохаус
 Genre_125;Дансинг-музыка
 Genre_126;Гоа
-Genre_127;Ударные и басы
+Genre_127;Драм-н-бейс
 Genre_128;Клуб-хаус
 Genre_129;Хард-кор
 Genre_130;Агрессивная
@@ -722,9 +768,9 @@ Genre_153;Брейкбит
 Genre_154;Чилаут
 Genre_155;Даунтемпо
 Genre_156;Даб
-Genre_157;Электронная музыка тела (ΕΒΜ)
+Genre_157;Электронная музыка тела (EBM)
 Genre_158;Эклектика
-Genre_159;Электронная
+Genre_159;Электро
 Genre_160;Электроклэш
 Genre_161;Эмо
 Genre_162;Экспериментальная
@@ -806,9 +852,9 @@ Interlaced_TFF;Сначала верхнее поле
 Interlacement;Чересстрочность
 Interleave_Duration;Чередование, продолжительность
 Interleave_Preload;Чередование, продолжительность предзагрузки
-Interleave_VideoFrames;Чередование, продолжительность
+Interleave_VideoFrames;Чередование, видеокадры
 Interleaved;Чередующаяся
-InternetMediaType;Интернет-тип носителя
+InternetMediaType;MIME-тип
 IRCA;IRCA
 ISBN;ISBN
 ISRC;ISRC
@@ -982,7 +1028,7 @@ Language_sl;Словенский
 Language_sm;Самоанский
 Language_smi;Саамский
 Language_sn;Шона
-Language_so;Cомалийский
+Language_so;Сомалийский
 Language_sq;Албанский
 Language_sr;Сербский
 Language_ss;Свати
@@ -997,7 +1043,7 @@ Language_th;Тайский
 Language_ti;Тигринья
 Language_tk;Туркменский
 Language_tl;Тагальский
-Language_tn;Свана
+Language_tn;Тсвана
 Language_to;Тонга
 Language_tr;Турецкий
 Language_ts;Тсонга
@@ -1085,8 +1131,8 @@ Lyrics;Текст песни
 MacCreatedBy;Графический интерфейс создал Max Pozdeev
 Mastered_Date;Дата мастеринга
 MasteredBy;Мастеринг произвёл
-MasteringDisplay_ColorPrimaries;Мастеринг основных цветов дисплея
-MasteringDisplay_Luminance;Мастеринг яркости дисплея
+MasteringDisplay_ColorPrimaries;Основные цвета мастеринг-дисплея
+MasteringDisplay_Luminance;Яркость мастеринг-дисплея
 Matrix_Channel(s);Каналы кодирования матрицы
 Matrix_ChannelPositions;Позиции каналов кодирования матрицы
 matrix_coefficients;Коэффициенты матрицы
@@ -1102,9 +1148,9 @@ MD5_Unencoded;MD5 некодированного содержимого
 MediaInfo_About;MediaInfo позволяет получить доступ к подробной информации\r\nо следующих медиафайлах:\r\nMatroska,\r\nOGG (включая OGM),\r\nMPEG1 (включая VCD),\r\nMPEG2 (включая DVD и SVCD),\r\nMPEG4 (включая iTunes M4A),\r\nQuicktime,\r\nRealMedia,\r\nWindowsMedia (включая WMV, WMA),\r\nMicrosoft RIFF (включая AVI, WAV, DivX),\r\nзвуковых форматах (AC3, DTS, SSC, AU, AIFF).\r\n\r\nЗа исключением графического пользовательского интерфейса Mac App Store, это программное обеспечение с открытым исходным кодом, что означает, что оно является бесплатным для конечного пользователя, а разработчики могут свободно изучать, улучшать и распространять программу (лицензия BSD).
 MediaInfo_About_About;MediaInfo v%MI_VERSION% использует MediaInfoLib v%MIL_VERSION%
 MediaInfo_WebSite;Сайт MediaInfo
-Menu stream(s);Меню потоков
+Menu stream(s);Потоки меню
 Menu;Меню
-Menu_Codec_List;Меню кодеков
+Menu_Codec_List;Кодеки меню
 Menu_Hint;Дополнительные возможности
 Menu_No;Нет меню
 MenuCount;Количество потоков меню
@@ -1121,7 +1167,7 @@ Movie;Название фильма
 ms; мс.
 MSDI;MSDI
 MultipleStream;Несколько потоков
-MultiView_Count;Количество просмотров
+MultiView_Count;Количество видов
 MusicBy;Композитор
 MuxingMode;Режим сведения
 MuxingMode_MoreInfo;Режим сведения, доп. информация
@@ -1229,7 +1275,7 @@ Producer;Продюсер
 ProductionDesigner;Художник-постановщик
 ProductionNumber;Номер постановки
 ProductionStudio;Студия-производитель
-ProductPlacement;Размещение постановки
+ProductPlacement;Продакт-плейсмент
 Program name;Название программы
 Programme;Программа
 ProgrammeHasText;Текст в программе
@@ -1253,6 +1299,14 @@ ReplayGain_Gain;Нормализатор звука
 ReplayGain_Peak;Пик нормализатора звука
 Report;Сообщение
 ReportBy;Сообщено
+ReportFont_VerySmall;Очень маленький
+ReportFontSize;Размер шрифта отчётов:
+ReportFontSize_ExtraLarge;Наибольший
+ReportFontSize_ExtraSmall;Наименьший
+ReportFontSize_Large;Большой
+ReportFontSize_Normal;Обычный
+ReportFontSize_Small;Маленький
+ReportFontSize_VeryLarge;Очень большой
 Resolution;Разрешение
 RestoreLifetimeSubscription;Восстановить пожизненную подписку
 Retry;Повторить
@@ -1310,8 +1364,8 @@ Show;Показать:
 ShowAll;Показать все
 ShowMore;Показывать больше информации в выводе, включая различные форматы времени или продолжительности
 SignalGroup;Группа сигналов
-SigningPresent;Наличие подписи
-SignLanguage;Язык подписи
+SigningPresent;Наличие сурдоперевода
+SignLanguage;Жестовый язык
 Sort;Сортировка
 SoundCategory;Категория звука
 SoundEngineer;Звукорежиссёр
@@ -1393,7 +1447,7 @@ Text1;Первый текстовый поток
 Text2;Второй текстовый поток
 Text3;Третий текстовый поток
 TextCount;Количество текстовых потоков
-TextlessElementsExist;Наличие безтекствовых объектов
+TextlessElementsExist;Наличие бестекстовых объектов
 ThanksTo;Благодарности
 Thousands separator;Разделитель тысяч
 TimeCode;Временной код
@@ -1402,13 +1456,13 @@ TimeCode_LastFrame;Временной код последнего кадра
 TimeCode_MaxFrameNumber;Максимальное число кадров во временных кодах
 TimeCode_MaxFrameNumber_Theory;Теоретическое максимальное число кадров во временных кодах
 TimeCode_Settings;Параметры временного кода
-TimeCode_Source;Исходный временной код
+TimeCode_Source;Источник временного кода
 TimeCode_Stripped;Временной код, чередующийся
 TimeStamp;Временная метка
 TimeZone;Часовой пояс
 Title;Заголовок
 Title_More;Заголовок, дополнительно
-Top4ToTop2;Четыре передних канала в два передних канала
+Top4ToTop2;Четыре верхних канала в два верхних канала
 TopBackToFront;Верхние задние каналы в передний канал
 TopBackToSide;Верхние задние каналы в боковой канал
 TopFrontToBack;Верхние передние каналы в задний канал
@@ -1456,8 +1510,8 @@ Type_Cover_Back;Обложка (задняя)
 Type_Cover_Media;Обложка (медиа)
 Type_DuringPerformance;Во время выступления
 Type_DuringRecording;Во время записи
-Type_FileIcon;Файл значка
-Type_FileIcon_32x32;Файл значка (32x32)
+Type_FileIcon;Значок файла
+Type_FileIcon_32x32;Значок файла (32x32)
 Type_Illustration;Иллюстрация
 Type_LeafletPage;Рекламная брошюра
 Type_Lyricist;Автор текста
@@ -1480,12 +1534,12 @@ Value;Значение
 Video stream(s);Видеопотоки
 Video;Видео
 Video_Codec_List;Видеокодеки
-Video_Delay;Задержка видео
+Video_Delay;Задержка относительно видео
 Video_Format_List;Видеоформаты
 Video_Format_WithHint_List;Видеоформаты с подсказкой
 Video_Language_List;Языки видео
 Video_No;Нет видео
-Video0_Delay;Нет задержки видео
+Video0_Delay;Задержка относительно видео 0
 Video1;Первый видеопоток
 Video2;Второй видеопоток
 Video3;Третий видеопоток
@@ -1500,7 +1554,7 @@ WebSite;Сайт
 WebSite_Audio;Сайт аудиокодека
 WebSite_Audio_More;Перейти на сайт (%Url%) для поиска этого аудиокодека
 WebSite_General;Перейти на сайт проигрывателя для этого файла
-WebSite_General_More;Перейти на сайт проигрывателя для этого файла
+WebSite_General_More;Перейти на сайт (%Url%) проигрывателя для этого файла
 WebSite_Text;Сайт текстового кодека
 WebSite_Text_More;Перейти на сайт (%Url%) для поиска этого текстового кодека
 WebSite_Url;http://MediaArea.net/ru/MediaInfo

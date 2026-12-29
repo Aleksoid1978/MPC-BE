@@ -1,4 +1,11 @@
   Language_ISO639;hy
+  Config_Text_PluralRules;1
+  Config_Text_PluralRule.zero;
+  Config_Text_PluralRule.one;i <= 1
+  Config_Text_PluralRule.two;
+  Config_Text_PluralRule.few;
+  Config_Text_PluralRule.many;
+  Config_Text_PluralLegacy;one=1,other=2
   Author_Email;hrantohanyan@mail.am
   Author_Name;http://haysoft.org
   Author_OldNames;NO
@@ -7,88 +14,108 @@
   Config_Text_Separator; : 
   Config_Text_NumberTag; #
   Config_Text_FloatSeparator;,
-  Config_Text_ThousandsSeparator;
+  Config_Text_ThousandsSeparator; 
  audio stream1; ձայնի հոսքը
  audio stream2; ձայնի հոսքերը
  audio stream3; ձայնի հոսքերը
+ audio stream4;
  bit1; բիթ
  bit2; բիթ
  bit3; բիթ
+ bit4;
  Bps; բայթ/վայր.
  bps; բիթ/վայր.
  Byte1; բայթ
  Byte2; բայթ
  Byte3; բայթ
+ Byte4;
  channel1; ալիք
  channel2; ալիքներ
  channel3; ալիքներ
+ channel4;
  chapter1; բաժինը
  chapter2; բաժինները
  chapter3; բաժինները
+ chapter4;
  chapters stream1; բաժինների հոսքը
  chapters stream2; բաժինների հոսքը
  chapters stream3; բաժինների հոսքը
- character1;
- character2;
- character3;
+ chapters stream4;
+ character1; նիշ
+ character2; նիշ
+ character3; նիշ
+ character4;
  day1; օր.
  day2; օր.
  day3; օր.
- dB0;
+ day4;
+ dB0;0 դԲ
  dB1; դԲ
  dB2; դԲ
  dB3; դԲ
  file1; ֆայլ
  file2; ֆայլեր
  file3; ֆայլեր
+ file4;
  fps1; կադր/վայր.
  fps2; կադր/վայր.
  fps3; կադր/վայր.
+ fps4;
  frame1; կադր
  frame2; կադրեր
  frame3; կադրեր
+ frame4;
  GB; ԳԲ
  Gb; Գբիթ
  GBps; Գբայթ/վայր.
  Gbps; Գբիթ/վայր.
  GHz; ԳՀց
  GiB; Գբայթ
- GibiByte1;Գիբիբայթ
- GibiByte2;Գիբիբայթ
- GibiByte3;Գիբիբայթ
+ GibiByte1; Գիբիբայթ
+ GibiByte2; Գիբիբայթ
+ GibiByte3; Գիբիբայթ
+ GibiByte4;
  GiBps; Գբայթ/վայր.
  GigaBit1; Գիգաբիթ
  GigaBit2; Գիգաբիթ
  GigaBit3; Գիգաբիթ
+ GigaBit4;
  GigaByte1; Գիգաբայթ
  GigaByte2; Գիգաբայթ
  GigaByte3; Գիգաբայթ
+ GigaByte4;
  hour1; ժամ
  hour2; ժամ.
  hour3; ժամ.
- Hz; Գհ
+ hour4;
+ Hz; Հց
  image stream1; պատկերի հոսքը
  image stream2; պատկերի հոսքերը
  image stream3; պատկերի հոսքերը
+ image stream4;
  KB; ԿԲ
  Kb; Կբ
  KBps; Կբայթ/վայր.
  Kbps; Կբիթ/վայր.
- KHz; ԿԳհ
+ KHz; ԿՀց
  KiB; Կբայթ
  KibiBit1; Կիբիբիթ
  KibiBit2; Կիբիբիթ
  KibiBit3; Կիբիբիթ
+ KibiBit4;
  KibiByte1; Կիբիբայթ
  KibiByte2; Կիբիբայթ
  KibiByte3; Կիբիբայթ
+ KibiByte4;
  KiBps; Կբայթ/վայր.
  KiloBit1; Կիլոբիթ
  KiloBit2; Կիլոբիթ
  KiloBit3; Կիլոբիթ
+ KiloBit4;
  KiloByte1; Կիլոբայթ
  KiloByte2; Կիլոբայթ
  KiloByte3; Կիլոբայթ
+ KiloByte4;
  MB; ՄԲ
  Mb; Մբ
  MBps; Մբայթ/վայր.
@@ -96,149 +123,166 @@
  MebiBit1; Մեբիբիթ
  MebiBit2; Մեբիբիթ
  MebiBit3; Մեբիբիթ
+ MebiBit4;
  MebiByte1; Մեբիբայթ
  MebiByte2; Մեբիբայթ
  MebiByte3; Մեբիբայթ
+ MebiByte4;
  MegaBit1; Մեգաբիթ
  MegaBit2; Մեգաբիթ
  MegaBit3; Մեգաբիթ
+ MegaBit4;
  MegaByte1; Մեգաբայթ
  MegaByte2; Մեգաբայթ
  MegaByte3; Մեգաբայթ
- MHz; ՄԳհ
+ MegaByte4;
+ MHz; ՄՀց
  MiB; Մբայթ
  Mib; Միբ
  MiBps; Մբայթ/վայր.
  millisecond1; միլիվայր.
  millisecond2; միլիվայր.
  millisecond3; միլիվայր.
+ millisecond4;
  minute1; րոպե.
  minute2; րոպե.
  minute3; րոպե.
+ minute4;
  month1; ամիս.
  month2; ամիս.
  month3; ամիս.
- object1;
- object2;
- object3;
+ month4;
+ object1; օբյեկտ
+ object2; օբյեկտ
+ object3; օբյեկտ
+ object4;
  pixel1; փիքս.
  pixel2; փիքս.
  pixel3; փիքս.
+ pixel4;
  second1; վայր.
  second2; վայր.
  second3; վայր.
- slice per frame1;
- slice per frame2;
- slice per frame3;
+ second4;
+ slice per frame1; հատված մեկ կադրում
+ slice per frame2; հատված մեկ կադրում
+ slice per frame3; հատված մեկ կադրում
+ slice per frame4;
  text stream1; տեքստային հոսք
  text stream2; տեքստային հոսքեր
  text stream3; տեքստային հոսքեր
+ text stream4;
  video frames1; կադր
  video frames2; կադրեր
  video frames3; կադրեր
+ video frames4;
  video stream1; տեսահոսքը
  video stream2; տեսահոսքերը
  video stream3; տեսահոսքերը
+ video stream4;
  warppoint0;Առանց անցման հենքերի
  warppoint1; Անցման հենքը
  warppoint2; Անցման հենքերը
  warppoint3; Անցման հենքերը
+ warppoint4;
  week1; շաբ.
  week2; շաբ.
  week3; շաբ.
+ week4;
  year1; տարի
  year2; տարի
  year3; տարի
+ year4;
 , ;, 
 : ;: 
 3D;
-3DType;
+3DType;3D տեսակը
 5.1.2ch;
 5.1.4ch;
 5.1ch;
-608_Mode;
+608_Mode;EIA-608 փոխարկման եղանակը
 7.1.2ch;
 7.1ch;
 About;Ծրագրի մասին
 About_Hint;Կապնվել ծրագրի հեղինակի հետ կամ բացել ծրագրի կայքը
-AC3_Metadata;
+AC3_Metadata;AC-3 մետատվյալները
 Accompaniment;Ուղեկցումը
-acmod;
-Active_DisplayAspectRatio;
-Active_Height;
-Active_Width;
-ActiveFormatDescription;
-ActiveFormatDescription_MuxingMode;
+acmod;AC-3 եղանակը (acmod)
+Active_DisplayAspectRatio;Ակտիվ տիրույթի կողմերի հարաբերականությունը
+Active_Height;Ակտիվ բարձրությունը
+Active_Width;Ակտիվ լայնությունը
+ActiveFormatDescription;Ակտիվ ձևաչափի նկարագրությունը
+ActiveFormatDescription_MuxingMode;Ակտիվ ձևաչափի նկարագրությունը, խառման եղանակը
 Actor;Կատարողը
 Actor_Character;Դերը
-Add creation date to text output;
-Add version to text output;
+Add creation date to text output;Ավելացնել ստեղծման ամսաթիվը տեքստային արտածմանը
+Add version to text output;Ավելացնել տարբերակը տեքստային արտածմանը
 Added_Date;Ավելացման ամսաթիվը
 Address;Հասցեն
-AdID;
-ADM: Show ChannelFormats;
-ADM: Show TrackUIDs;
-AdmProfile;
-Advanced mode -->;
+AdID;Ad-ID նույնացուցիչը
+ADM: Show ChannelFormats;ADM՝ ցուցադրել ChannelFormats-ը
+ADM: Show TrackUIDs;ADM՝ ցուցադրել TrackUIDs-ը
+AdmProfile;ADM պրոֆիլը
+Advanced mode -->;Ընդլայնված եղանակ -->
 Advanced mode;Ընդլայնված եղանակ
 Advanced;Լրացուցիչ
 Album;Ալբոմը
 Album_ReplayGain_Gain;Ալբոմի ձայնի կարգավորիչ
 Album_ReplayGain_Peak;Ալբոմի ձայնի կարգավորիչի գագաթը
 Alignment;Հավասարեցումը
-Alignment_Aligned;Միացում դադարներով
-Alignment_Split;Բաժանում դադարներով
+Alignment_Aligned;Հավասարեցված ըստ միահյուսման
+Alignment_Split;Բաժանված միահյուսումների միջև
 All;Բոլորը
-AllFields;
-AlternateGroup;
-AnalyzeServicesMenu;
-App_About;
-App_Hide;
-App_Quit;
+AllFields;Բոլոր դաշտերը
+AlternateGroup;Այլընտրանքային խումբը
+AnalyzeServicesMenu;Վերլուծել MediaInfo-ով
+App_About;MediaInfo-ի մասին
+App_Hide;Թաքցնել MediaInfo-ն
+App_Quit;Ելք MediaInfo-ից
 Archival_Location;Տեղադրությունը
-Arranger;Կազմակերպիչը
-ArtDirector;ArtDirector
+Arranger;Գործիքավորողը
+ArtDirector;Գեղարվեստական ղեկավարը
 AspectRatio;Հարաբերակցությունը
 AssistantDirector;Ռեժիսորի օգնականը
-AssociatedVideo_FrameRate;
+AssociatedVideo_FrameRate;Կապակցված տեսանյութի կադրերի հաճախականությունը
 At least one file;Ընտրեք որևէ ֆայլ
 at;ընդ.
-Attachments;
+Attachments;Կցորդներ
 Audio stream(s);Ձայնի հոսքը
 Audio;Ձայնը
-Audio_Channels_Total;
+Audio_Channels_Total;Ձայնի ալիքների ընդհանուր քանակը
 Audio_Codec_List;Ձայնի կոդավորիչները
-Audio_Format_List;
-Audio_Format_WithHint_List;
-Audio_Language_List;
+Audio_Format_List;Ձայնի տեսակները
+Audio_Format_WithHint_List;Ձայնի տեսակները (հուշումներով)
+Audio_Language_List;Ձայնի լեզուները
 Audio_No;Չկա ձայն
 Audio1;Առաջին ձայնը
 Audio2;Երկրորդ ձայնը
-Audio3;
-AudioComments;
+Audio3;Երրորդ ձայնը
+AudioComments;Ձայնի մեկնաբանություններ
 AudioCount;Ձայների քանակը
-AudioDescription;
-AudioDescriptionPresent;
-AudioDescriptionType;
-AudioLoudnessStandard;
-AudioRenderingIndication;
-AudioSceneInfoID;
-AudioTrackLayout;
+AudioDescription;Աուդիոնկարագրություն
+AudioDescriptionPresent;Աուդիոնկարագրությունն առկա է
+AudioDescriptionType;Աուդիոնկարագրության տեսակը
+AudioLoudnessStandard;Ձայնի բարձրաձայնության ստանդարտը
+AudioRenderingIndication;Ձայնի ռենդերինգի ցուցումը
+AudioSceneInfoID;Ձայնային տեսարանի տեղեկության ID-ն
+AudioTrackLayout;Ձայնային շավիղների դասավորությունը
 Author;Հեղինակը
-Back4ToBack2;
-Balance_FrontBackListener;
-Balance_FrontBackOverheadFloor;
-BarCode;Կոդը
+Back4ToBack2;Չորս հետևի ալիքից երկու հետևի ալիք
+Balance_FrontBackListener;Առջև/հետև հաշվեկշիռը (ունկնդիր)
+Balance_FrontBackOverheadFloor;Առջև/հետև հաշվեկշիռը (վերև/հատակ)
+BarCode;Շտրիխ կոդը
 Basic;Կարճ
 Basic_Note;Ուշադր. լրացուցիչ տեղեկությունների համար ընտրեք այլ տարբերակ (աղյուսակ, ծառի տեսքով,...)
-BedChannelConfiguration;
-BedChannelCount;
-BinauralRenderMode;
+BedChannelConfiguration;Bed ալիքների կազմաձևումը
+BedChannelCount;Bed ալիքների քանակը
+BinauralRenderMode;Բինաուրալ ռենդերինգի եղանակը
 BitDepth;Բիթայնությունը
-BitDepth_Detected;
-BitDepth_Stored;
+BitDepth_Detected;Հայտնաբերված բիթայնությունը
+BitDepth_Stored;Պահված բիթայնությունը
 BitRate;Բիթրեյթը
-BitRate_Encoded;
+BitRate_Encoded;Կոդավորված բիթրեյթը
 BitRate_Maximum;Առավելագույն բիթրեյթը
 BitRate_Minimum;Նվազագույն բիթրեյթը
 BitRate_Mode;Բիթրեյթի տեսակը
@@ -246,32 +290,32 @@ BitRate_Mode_CBR;Մշտական
 BitRate_Mode_VBR;Փոփոխական
 BitRate_Nominal;Նոմինալ բիթրեյթը
 Bits-(Pixel*Frame);Բիթ/(Փիքսել*Կադր)
-BitstreamLevel;
-Bring All to Front;
-bsid;
+BitstreamLevel;Բիթային հոսքի մակարդակը
+Bring All to Front;Բոլորը բերել առջև
+bsid;Բիթային հոսքի ID-ն (bsid)
 BufferSize;Պահոցի չափը
 Cancel;Մերժել
-CaptionServiceName;
-CatalogNumber;
+CaptionServiceName;Ենթագրերի ծառայության անունը
+CatalogNumber;Կատալոգի համարը
 Channel(s);Ալիք(ներ)
-Channel(s)_Original;
-ChannelCoded;
-ChannelConfiguration;
-ChannelFormat;
-ChannelLayout;
-ChannelLayout_Original;
-ChannelMode;
+Channel(s)_Original;Ալիք(ներ)ը օրիգինալում
+ChannelCoded;Ալիքը կոդավորված է
+ChannelConfiguration;Ալիքների կազմաձևումը
+ChannelFormat;Ալիքի ձևաչափը
+ChannelLayout;Ալիքների դասավորությունը
+ChannelLayout_Original;Ալիքների դասավորությունը օրիգինալում
+ChannelMode;Ալիքների եղանակը
 ChannelPositions;Դիրքը
-ChannelPositions_Original;
-Chapter(s);Հոսքերը
+ChannelPositions_Original;Ալիքների դիրքը օրիգինալում
+Chapter(s);Բաժին(ներ)
 Chapters stream(s);Բաժինների հոսքերը
-Chapters;Հոսքերը
+Chapters;Բաժինները
 Chapters_Codec_List;Բաժինների կոդ-ները
 Chapters_No;Չկան բաժիններ
-Chapters_Pos_Begin;
-Chapters_Pos_End;
+Chapters_Pos_Begin;Սկիզբ
+Chapters_Pos_End;Վերջ
 ChaptersCount;Բաժինների ք-ը
-CharacterSet;
+CharacterSet;Նիշերի հավաքածուն
 CheckNewVersion;Ստուգել նոր տարբերակը
 Choose custom sheet;Ընտրել աղյուսակը
 Choose custom text;Ընտրել տեքստը
@@ -282,18 +326,18 @@ Choose filename;Ընտրեք ֆայլի անունը
 Choose language;Ընտրեք լեզուն
 Choreographer;Պարարվեստը
 Chroma;Գույնայնությունը
-ChromaSubsampling;Գույների ընտրություն
-Classifier;
-ClearList;
+ChromaSubsampling;Գունային ենթանմուշառում
+Classifier;Բովանդակության դասակարգիչը
+ClearList;Մաքրել ցանկը
 Close all before open;Բացելուց առաջ փակել բոլորը
 Close;Փակել
-CloseAll;
-ClosedCaptionsLanguage;
-ClosedCaptionsPresent;
-ClosedCaptionsType;
-CloseFile;
-CloseWindow;
-cmixlev;
+CloseAll;Փակել բոլոր ֆայլերը
+ClosedCaptionsLanguage;Փակ ենթագրերի լեզուն
+ClosedCaptionsPresent;Փակ ենթագրերն առկա են
+ClosedCaptionsType;Փակ ենթագրերի տեսակը
+CloseFile;Փակել ֆայլը
+CloseWindow;Փակել պատուհանը
+cmixlev;Կենտրոնի միքսի մակարդակը (cmixlev)
 Codec;Կոդավորիչը
 Codec_Description;Կոդավորիչի նկարագր-ը
 Codec_Info;Մանրամասներ կոդավորիչի մասին
@@ -312,52 +356,53 @@ Codec_Settings_PacketBitStream;Կոդավորիչի տվյալների փաթե�
 Codec_Settings_QPel;QPel կոդավորիչի ցուցիչը
 Codec_Settings_Sign;Sign կոդավորիչի ցուցիչը
 Codec_Url;Կոդավորիչի հղումը
-CodecConfigurationBox;
-CodecID;Կոդավորիչի ID-ին
+CodecConfigurationBox;Կոդավորիչի կազմաձևման բլոկը
+CodecID;Կոդավորիչի ID-ն
 CodecID_Description;Կոդավորիչի նկարագրությունը
-CoDirector;
+CoDirector;Համառեժիսորը
 Collection;Հավաքածուն
 Colorimetry;Գույնայնությունը
 ColorSpace;Գույնային տարածքը
-ColorTheme;
-ColorTheme_Dark;
-ColorTheme_Light;
-ColorTheme_System;
-colour_description_present;
-colour_description_present_Source;
+ColorTheme;Թեմա
+ColorTheme_Dark;Մուգ
+ColorTheme_Light;Բաց
+ColorTheme_System;Օգտագործել համակարգի կարգավորումը
+colour_description_present;Գույնի նկարագրությունն առկա է
+colour_description_present_Source;Գույնի նկարագրությունն առկա է (աղբյուր)
 colour_primaries;Հիմնական գույները
-colour_primaries_Source;
-colour_range;
-colour_range_Source;
+colour_primaries_Source;Հիմնական գույները (աղբյուր)
+colour_range;Գույների միջակայքը
+colour_range_Source;Գույների միջակայքը (աղբյուր)
 Comment;Մեկնաբանություն
-CommissionedBy;Երաշխավորող
-Compare;
-CompareView;
-Compilation;
-ComplementaryObject;
+CommissionedBy;Պատվիրատուն
+Compare;Համեմատել
+CompareView;Համեմատման տեսք (պրեմիում հնարավորություն)
+Compilation;Ժողովածու
+ComplementaryObject;Լրացնող օբյեկտ
 CompleteName;Ամբողջական անունը
-CompletionDate;
-ComplexityIndex;
+CompletionDate;Ավարտման ամսաթիվը
+ComplexityIndex;Բարդության ինդեքսը
 Composer;Կոմպոզիտորը
 Compression_Mode;Սեղման եղանակը
 Compression_Mode_Lossless;Առանց կորստի
 Compression_Mode_Lossy;Կորստով
 Compression_Ratio;Սեղման աստիճանը
-comprprof;
+comprprof;RF (compr) պրոֆիլը
 Conductor;Դիրիժորը
-ConformanceCheck;
-ConformanceErrors;
-ConformanceInfos;
-ConformanceWarnings;
-ContactEmail;
-ContactTelephoneNumber;
+Conformance_EbuQcCards;HTML՝ ցուցադրել EBU QC քարտը համապատասխանության յուրաքանչյուր հաղորդագրության համար
+ConformanceCheck;Համապատասխանության ստուգում
+ConformanceErrors;Համապատասխանության սխալներ
+ConformanceInfos;Համապատասխանության տեղեկություններ
+ConformanceWarnings;Համապատասխանության զգուշացումներ
+ContactEmail;Կապի էլ. փոստը
+ContactTelephoneNumber;Կապի հեռախոսահամարը
 Container and general information;Ընդհանուր տեղեկությունը
-Content;
+Content;Բովանդակությունը
 ContentType;Պարունակության տեսակը
-CoProducer;Համառեժիսոր
-Copy;
+CoProducer;Համապրոդյուսերը
+Copy;Պատճենել
 Copyright;Հեղ. իրավունքը
-CopyrightYear;
+CopyrightYear;Հեղ. իրավունքի տարին
 CostumeDesigner;Հագուստի դիզայնը
 Count;Քանակը
 Country;Երկիրը
@@ -366,117 +411,118 @@ Cover_Datas;Կազմի տվյալները
 Cover_Description;Կազմի նկարագրությունը
 Cover_Mime;Կազմի MIME տեսակ
 Cover_Type;Կազմի տեսակը
-CoverData;
-CreatedOn;
+CoverData;Ներառել կազմի պատկերները HTML, XML և JSON ֆայլերում
+CreatedOn;Ստեղծվել է
 Cropped;Կտրման չափերը
 Custom;Ընտրված
-CustomDownmixTargets;
+CustomDownmixTargets;Ընտրովի downmix-ի թիրախները
 Customize;Կարգավորում
-DarkMode;
+DarkMode;Մուգ եղանակ
 Date;Ամսաթիվը
-Debug;Փոխադրիչ
+Debug;Վրիպազերծում
 Decimal point;Տասնորդական կետ
-Default translation;
-Default;
-Default_Setting;
-DefaultTargetDeviceConfig;
-DefaultView;
+Default translation;Լռելյայն թարգմանությունը
+Default;Լռելյայն
+Default_Setting;Համակարգի լռելյայնը
+DefaultTargetDeviceConfig;Լռելյայն թիրախային սարքի կազմաձևը
+DefaultView;Լռելյայն տեսքը՝
 Delay;Հապաղում
-Delay_Source;Հապաղում օրիգինալում
-Delay_Source_Container;Փաթեթը
-Delay_Source_Stream;'Աղբյուր' հոսքը
+Delay_Source;Հապաղման աղբյուրը
+Delay_Source_Container;Կոնտեյները
+Delay_Source_Stream;Չմշակված հոսքը
 Delete;Ջնջել
 Description;Նկարագրությունը
 Details;
-dialnorm;
-dialnorm_Average;
-dialnorm_Count;
-dialnorm_Maximum;
-dialnorm_Minimum;
-DialogueCorrected;
-DialogueEnhancement;
-DialogueNormalization;
+dialnorm;Երկխոսության նորմալացում
+dialnorm_Average;Երկխոսության նորմալացում, միջին
+dialnorm_Count;Երկխոսության նորմալացման քանակը
+dialnorm_Maximum;Երկխոսության նորմալացում, առավելագույն
+dialnorm_Minimum;Երկխոսության նորմալացում, նվազագույն
+DialogueCorrected;Երկխոսությունը շտկված է
+DialogueEnhancement;Երկխոսության բարելավում
+DialogueNormalization;Երկխոսության նորմալացում
 Digitized_Date;Թվայնացման ամսաթիվը
 Dimensions;Չափերը
 Director;Ռեժիսորը
 DirectorOfPhotography;Օպերատորը
-Disabled;
+Disabled;Անջատված
 DisplayAspectRatio;Կողմերի հարաբերականությունը
-DisplayAspectRatio_CleanAperture;
+DisplayAspectRatio_CleanAperture;Մաքուր ապերտուրայի կողմերի հարաբերականությունը
 DisplayAspectRatio_Original;Կողմերի հարաբեր-ը օրիգինալում
-DisplayCaptions;
-DisplayCaptions_Command;
-DisplayCaptions_Content;
-DisplayCaptions_Stream;
+DisplayCaptions;608/708 հոսքերի մշակումը՝
+DisplayCaptions_Command;Երբ հայտնաբերվում է բովանդակություն կամ հրաման
+DisplayCaptions_Content;Երբ հայտնաբերվում է բովանդակություն
+DisplayCaptions_Stream;Նույնիսկ երբ բովանդակություն կամ հրաման չի հայտնաբերվում
 DistributedBy;Տարածողը
-Distributor;
-Documents;
-Dolby_Atmos_Metadata;
+Distributor;Տարածողը
+Documents;Փաստաթղթեր
+Dolby_Atmos_Metadata;Dolby Atmos մետատվյալները
 DolbyAtmos;
 Donate;Օժանդակություն
 DotsPerInch;Կետեր դյույմի վրա
-DownloadFile;
-DownloadFileError;
+DownloadFile;Ֆայլ(եր)ի ներբեռնում՝ %INDEX% / %COUNT% ...
+DownloadFileError;Հնարավոր չէ ներբեռնել՝ %FILE%
 Downmix;
-Downmix_5.1.x;
-Downmix_5to2;
-DrcSets_Count;
-DrcSets_Effects;
+Downmix_5.1.x;5.1 և 5.1.x downmix
+Downmix_5to2;5.1-ից 2.0 downmix
+DrcSets_Count;DRC հավաքածուների քանակը
+DrcSets_Effects;DRC էֆեկտի տեսակ(ներ)ը
 Duration;Տևողությունը
 Duration_End;Ավարտվելու ժ-ը
-Duration_End_Command;
-Duration_Source;
+Duration_End_Command;Ավարտվելու ժամանակը (հրամաններ)
+Duration_Source;Տևողության աղբյուրը
 Duration_Start;Սկսվելու ժ-ը
-Duration_Start_Command;
-Duration_Start2End;
-DynamicObject;
-DynamicRangeControl;
-dynrngprof;
-Eac3DrcProfile;
+Duration_Start_Command;Սկսվելու ժամանակը (հրամաններ)
+Duration_Start2End;Տեսանելի բովանդակության տևողությունը
+DynamicObject;Դինամիկ օբյեկտ
+DynamicRangeControl;Դինամիկ տիրույթի կառավարումը
+dynrngprof;Line (dynrng) պրոֆիլը
+Eac3DrcProfile;E-AC-3 DRC պրոֆիլը
+EbuQcCards;EBU QC քարտեր
 Edit;Փոփոխել
 EditedBy;Փոփոխվել է
-EditorialClassification;
-ElementaryStream;
-ElementCount;
+EditorialClassification;Խմբագրական դասակարգումը
+ElementaryStream;Տարրական հոսք
+ElementCount;Տարրերի քանակը
 EMail;Փոստը
-Enable FFmpeg plugin;
+Enable FFmpeg plugin;Միացնել FFmpeg փլագինը
 Encoded_Application;Կոդավորող ծրագիրը
-Encoded_Application_Name;
-Encoded_Application_Version;
+Encoded_Application_Name;Կոդավորող ծրագրի անունը
+Encoded_Application_Version;Կոդավորող ծրագրի տարբերակը
 Encoded_Date;Կոդավորման ամսաթիվը
-Encoded_Hardware;
+Encoded_Hardware;Կոդավորող սարքը
 Encoded_Library;Կոդավորման շտեմարանը
-Encoded_Library_Name;
-Encoded_Library_Settings;Ծրագրի կարգավորումները
-Encoded_Library_Version;
+Encoded_Library_Name;Կոդավորման շտեմարանի անունը
+Encoded_Library_Settings;Կոդավորման կարգավորումները
+Encoded_Library_Version;Կոդավորման շտեմարանի տարբերակը
 Encoded_Original;Օրիգինալի աղբյուրը
 EncodedBy;Կոդավորիչը
 EPG_Positions;EPG-ի դիրքը (ներքին)
-EpisodeTitleNumber;
-Error;
+EpisodeTitleNumber;Սերիայի անվան համարը
+Error;Սխալ
 Error_File;Սխալ ֆայլում
-Error_File_Write;
-Error_Open;
-Error_Save;
-Events_MinDuration;
-Events_PaintOn;
-Events_PopOn;
-Events_RollUp;
-Events_Total;
-ExecutiveProducer;Ռեժիսորի օգնականը
+Error_File_Write;Սխալ՝ ֆայլը գրելիս
+Error_Open;Հնարավոր չէ բացել ֆայլ(եր)ը
+Error_Save;Հնարավոր չէ պահպանել ֆայլը
+Events_MinDuration;Նվազագույն տևողությունը մեկ իրադարձության համար
+Events_PaintOn;PaintOn իրադարձությունների քանակը
+Events_PopOn;PopOn իրադարձությունների քանակը
+Events_RollUp;RollUp իրադարձությունների քանակը
+Events_Total;Իրադարձությունների քանակը
+ExecutiveProducer;Գործադիր պրոդյուսերը
 Exit;Ելք
 Exit_Hint;Ելք ծրագրից
 Export;Արտածել
 Export_Hint;Արտածել տվյալները
 Extensions;Օգտագործվում է՝
-External_Media_NotMounted;
+External_Media_NotMounted;Արտաքին կրիչը հասանելի չէ
 Family;Խումբը
 Fax;Ֆաքս
-Feature_AdvancedMode;
-Feature_FilesCompare;
-Feature_More;
-Feature_SelectView;
-Field;
+Feature_AdvancedMode;Ընդլայնված եղանակ
+Feature_FilesCompare;Ֆայլերի համեմատում
+Feature_More;Շուտով՝ ավելին
+Feature_SelectView;Լռելյայն տեսքի ընտրություն
+Field;Դաշտ
 File size;Ֆայլի չափը
 File;Ֆայլ
 File_Append;Ավելացնել ֆայլին
@@ -485,39 +531,39 @@ File_Created_Date_Local;Ֆայլի ամսաթիվը (տեղային)
 File_Hint;Գործողություններ ֆայլի հետ
 File_Modified_Date;Ֆայլի փոփոխման ամսաթիվը
 File_Modified_Date_Local;Ֆայլի փոփոխման ամսաթիվը (տեղային)
-FileExtension;Տեսակը
+FileExtension;Ֆայլի ընդլայնումը
 FileName;Ֆայլի անունը
-FileNameExtension;
+FileNameExtension;Ֆայլի անունը և ընդլայնումը
 FileSize;Ֆայլի չափը
-Fill with a Dummy movie;
-Fill with a realistic movie;
-FirstDisplay_Delay_Frames;
-FirstDisplay_Type;
-FirstFrameOfAction;
-FlatPanelTv;
-FlowID;
+Fill with a Dummy movie;Լցնել փորձնական ֆիլմով
+Fill with a realistic movie;Լցնել իրատեսական ֆիլմով
+FirstDisplay_Delay_Frames;Կադրերի քանակը մինչև առաջին իրադարձությունը
+FirstDisplay_Type;Առաջին իրադարձության տեսակը
+FirstFrameOfAction;Գործողության առաջին կադրը
+FlatPanelTv;Հարթ էկրանով հեռուստացույց
+FlowID;Հոսքի (flow) ID-ն
 Folder (R);Թղթապանակը (R)
 Folder (R)_Hint;Ընտրեք թղթապանակը (բոլոր ենթաթղթապանակներով)
-Folder (Recursively);Թղթապանակը (նվազմամբ)...
+Folder (Recursively);Թղթապանակը (ռեկուրսիվ)
 Folder;Թղթապանակը
 Folder_Hint;Գործողություն թղթ-երի հետ
 FolderName;Թղթապանակի անունը
-Forced;
+Forced;Պարտադրված
 Format;Տեսակը
-Format_AdditionalFeatures;
+Format_AdditionalFeatures;Լրացուցիչ հնարավորությունները
 Format_Commercial;Կոմերցիոն անվանումը
-Format_Commercial_IfAny;
-Format_Compression;
+Format_Commercial_IfAny;Կոմերցիոն անվանումը
+Format_Compression;Սեղմումը
 Format_Description;Տեսակի նկարագրությունը
 Format_Info;Մանրամասն տեսակի մասին
-Format_Level;
+Format_Level;Տեսակի մակարդակը
 Format_Profile;Տեսակի պրոֆիլը
 Format_Settings;Տեսակի կարգավորումները
 Format_Settings_BVOP;BVOP տեսակի ցուցիչները
 Format_Settings_CABAC;CABAC տեսակի ցուցիչները
 Format_Settings_Emphasis;Ակցենտը
 Format_Settings_Endianness;Endianness տեսակի ցուցիչները
-Format_Settings_Firm;irm տեսակի ցուցիչները
+Format_Settings_Firm;Firm տեսակի ցուցիչները
 Format_Settings_Floor;Floor տեսակի ցուցիչները
 Format_Settings_FrameMode;Կադրի եղանակը
 Format_Settings_GMC;GMC տեսակի ցուցիչները
@@ -530,164 +576,164 @@ Format_Settings_Matrix_Default;Ծրագրային
 Format_Settings_Mode;Եղանակը
 Format_Settings_ModeExtension;Ընդլայնված եղանակը
 Format_Settings_PacketBitStream;Տեսակի տվյալների փաթեթային հոսքի ցուցիչներ
-Format_Settings_PictureStructure;
+Format_Settings_PictureStructure;Տեսակի կարգավորումները, պատկերի կառուցվածքը
 Format_Settings_PS;PS տեսակի ցուցիչները
-Format_Settings_Pulldown;Ընտրել տեսակի կարգավորումը
+Format_Settings_Pulldown;Տեսակի կարգավորումները, Pulldown
 Format_Settings_QPel;QPel տեսակի ցուցիչները
 Format_Settings_RefFrames;RefFrames տեսակի ցուցիչները
 Format_Settings_SBR;SBR տեսակի ցուցիչները
 Format_Settings_Sign;Sign տեսակի ցուցիչները
-Format_Settings_SliceCount;
-Format_Settings_Wrapping;
-Format_Tier;
+Format_Settings_SliceCount;Տեսակի կարգավորումները, հատվածների (slice) քանակը
+Format_Settings_Wrapping;Տեսակի կարգավորումները, փաթեթավորման եղանակը
+Format_Tier;Տեսակի աստիճանը
 Format_Url;Տեսակի հղումը
 Format_Version;Տեսակի տարբերակը
-FormatDefinition;
-FpaManufacturer;
-FpaPass;
-FpaVersion;
-FrameCount;Կադրերի հաշվիչ
-FrameCount_Source;
+FormatDefinition;Ձևաչափի սահմանումը
+FpaManufacturer;FPA արտադրողը
+FpaPass;FPA ստուգման անցումը
+FpaVersion;FPA տարբերակը
+FrameCount;Կադրերի քանակը
+FrameCount_Source;Աղբյուրի կադրերի քանակը
 FrameRate;Կադրերի հաճախականությունը
-FrameRate_Den;
+FrameRate_Den;Կադրերի հաճախականության հայտարարը
 FrameRate_Maximum;Կադրերի առավելագույն հաճախ-ը
 FrameRate_Minimum;Կադրերի նվազագույն հաճախ-ը
 FrameRate_Mode;Կադրերի հաճախականության եղանակը
 FrameRate_Mode_CFR;Մշտական
 FrameRate_Mode_VFR;Փոփոխական
 FrameRate_Nominal;Կադրերի պայմանական հաճախ-ը
-FrameRate_Num;
+FrameRate_Num;Կադրերի հաճախականության համարիչը
 FrameRate_Original;Կադրերի հաճախ-ը օրիգինալում
-FrameRate_Real;
-FullParsing;
-FullParsingTips;
-Gallery;
+FrameRate_Real;Կադրերի իրական հաճախականությունը
+FullParsing;Ամբողջական վերլուծություն
+FullParsingTips;Ավելի ամբողջական արդյունք (ավելի դանդաղ)
+Gallery;Պատկերասրահ
 General;Ընդհանուր
-GeneralCompliance;
+GeneralCompliance;Ընդհանուր համապատասխանությունը
 Genre;Ժանրը
-Genre_000;Blues
-Genre_001;Classic Rock
-Genre_002;Country
-Genre_003;Dance
-Genre_004;Disco
-Genre_005;Funk
+Genre_000;Բլյուզ
+Genre_001;Դասական ռոք
+Genre_002;Քանթրի
+Genre_003;Պարային
+Genre_004;Դիսկո
+Genre_005;Ֆանկ
 Genre_006;Grunge
-Genre_007;Hip-Hop
-Genre_008;Jazz
-Genre_009;Metal
+Genre_007;Հիփ-հոփ
+Genre_008;Ջազ
+Genre_009;Մետալ
 Genre_010;New Age
 Genre_011;Oldies
-Genre_012;Other
-Genre_013;Pop
+Genre_012;Այլ
+Genre_013;Փոփ
 Genre_014;R&B
-Genre_015;Rap
-Genre_016;Reggae
-Genre_017;Rock
-Genre_018;Techno
+Genre_015;Ռեփ
+Genre_016;Ռեգի
+Genre_017;Ռոք
+Genre_018;Տեխնո
 Genre_019;Industrial
-Genre_020;Alternative
+Genre_020;Ալտերնատիվ
 Genre_021;Ska
 Genre_022;Death Metal
 Genre_023;Pranks
-Genre_024;Soundtrack
+Genre_024;Սաունդթրեք
 Genre_025;Euro-Techno
 Genre_026;Ambient
 Genre_027;Trip-Hop
-Genre_028;Vocal
+Genre_028;Վոկալ
 Genre_029;Jazz+Funk
 Genre_030;Fusion
 Genre_031;Trance
-Genre_032;Classical
-Genre_033;Instrumental
+Genre_032;Դասական
+Genre_033;Գործիքային
 Genre_034;Acid
 Genre_035;House
-Genre_036;Game
-Genre_037;Sound Clip
+Genre_036;Խաղ
+Genre_037;Ձայնային հոլովակ
 Genre_038;Gospel
 Genre_039;Noise
 Genre_040;AlternRock
 Genre_041;Bass
-Genre_042;Soul
-Genre_043;Punk
+Genre_042;Սոուլ
+Genre_043;Պանկ
 Genre_044;Space
-Genre_045;Meditative
-Genre_046;Instrumental Pop
-Genre_047;Instrumental Rock
-Genre_048;Ethnic
-Genre_049;Gothic
+Genre_045;Մեդիտատիվ
+Genre_046;Գործիքային փոփ
+Genre_047;Գործիքային ռոք
+Genre_048;Էթնիկ
+Genre_049;Գոթական
 Genre_050;Darkwave
 Genre_051;Techno-Industrial
-Genre_052;Electronic
+Genre_052;Էլեկտրոնային
 Genre_053;Pop-Folk
 Genre_054;Eurodance
 Genre_055;Dream
 Genre_056;Southern Rock
-Genre_057;Comedy
+Genre_057;Կատակերգություն
 Genre_058;Cult
 Genre_059;Gangsta
 Genre_060;Top 40
-Genre_061;Christian Rap
+Genre_061;Քրիստոնեական ռեփ
 Genre_062;Pop/Funk
 Genre_063;Jungle
 Genre_064;Native American
-Genre_065;Cabaret
+Genre_065;Կաբարե
 Genre_066;New Wave
 Genre_067;Psychadelic
 Genre_068;Rave
 Genre_069;Showtunes
-Genre_070;Trailer
+Genre_070;Թրեյլեր
 Genre_071;Lo-Fi
 Genre_072;Tribal
 Genre_073;Acid Punk
 Genre_074;Acid Jazz
-Genre_075;Polka
-Genre_076;Retro
-Genre_077;Musical
-Genre_078;Rock & Roll
-Genre_079;Hard Rock
-Genre_080;Folk
-Genre_081;Folk-Rock
-Genre_082;National Folk
-Genre_083;Swing
+Genre_075;Պոլկա
+Genre_076;Ռետրո
+Genre_077;Մյուզիքլ
+Genre_078;Ռոքնռոլ
+Genre_079;Հարդ ռոք
+Genre_080;Ֆոլկ
+Genre_081;Ֆոլկ-ռոք
+Genre_082;Ազգային ֆոլկ
+Genre_083;Սվինգ
 Genre_084;Fast Fusion
 Genre_085;Bebob
-Genre_086;Latin
+Genre_086;Լատինաամերիկյան
 Genre_087;Revival
-Genre_088;Celtic
+Genre_088;Կելտական
 Genre_089;Bluegrass
-Genre_090;Avantgarde
-Genre_091;Gothic Rock
-Genre_092;Progressive Rock
-Genre_093;Psychedelic Rock
-Genre_094;Symphonic Rock
+Genre_090;Ավանգարդ
+Genre_091;Գոթական ռոք
+Genre_092;Պրոգրեսիվ ռոք
+Genre_093;Փսիխոդելիկ ռոք
+Genre_094;Սիմֆոնիկ ռոք
 Genre_095;Slow Rock
 Genre_096;Big Band
-Genre_097;Chorus
+Genre_097;Երգչախումբ
 Genre_098;Easy Listening
-Genre_099;Acoustic
-Genre_100;Humour
-Genre_101;Speech
-Genre_102;Chanson
-Genre_103;Opera
-Genre_104;Chamber Music
-Genre_105;Sonata
-Genre_106;Symphony
+Genre_099;Ակուստիկ
+Genre_100;Հումոր
+Genre_101;Խոսք
+Genre_102;Շանսոն
+Genre_103;Օպերա
+Genre_104;Կամերային երաժշտություն
+Genre_105;Սոնատ
+Genre_106;Սիմֆոնիա
 Genre_107;Booty Bass
 Genre_108;Primus
 Genre_109;Porn Groove
-Genre_110;Satire
+Genre_110;Երգիծանք
 Genre_111;Slow Jam
-Genre_112;Club
-Genre_113;Tango
-Genre_114;Samba
-Genre_115;Folklore
-Genre_116;Ballad
+Genre_112;Ակումբային
+Genre_113;Տանգո
+Genre_114;Սամբա
+Genre_115;Ֆոլկլոր
+Genre_116;Բալլադ
 Genre_117;Power Ballad
 Genre_118;Rhythmic Soul
 Genre_119;Freestyle
-Genre_120;Duet
-Genre_121;Punk Rock
-Genre_122;Drum Solo
+Genre_120;Դուետ
+Genre_121;Պանկ ռոք
+Genre_122;Հարվածային սոլո
 Genre_123;A capella
 Genre_124;Euro-House
 Genre_125;Dance Hall
@@ -702,20 +748,20 @@ Genre_133;Negerpunk
 Genre_134;Polsk Punk
 Genre_135;Beat
 Genre_136;Christian Gangsta Rap
-Genre_137;Heavy Metal
+Genre_137;Հևի մետալ
 Genre_138;Black Metal
 Genre_139;Crossover
-Genre_140;Contemporary Christian
-Genre_141;Christian Rock
-Genre_142;Merengue
-Genre_143;Salsa
+Genre_140;Ժամանակակից քրիստոնեական
+Genre_141;Քրիստոնեական ռոք
+Genre_142;Մերենգե
+Genre_143;Սալսա
 Genre_144;Trash Metal
-Genre_145;Anime
+Genre_145;Անիմե
 Genre_146;JPop
 Genre_147;Synthpop
-Genre_148;
-Genre_149;
-Genre_150;
+Genre_148;Աբստրակտ
+Genre_149;Արտ-ռոք
+Genre_150;Բարոկկո
 Genre_151;
 Genre_152;
 Genre_153;
@@ -723,11 +769,11 @@ Genre_154;
 Genre_155;
 Genre_156;
 Genre_157;
-Genre_158;
+Genre_158;Էկլեկտիկ
 Genre_159;
 Genre_160;
 Genre_161;
-Genre_162;
+Genre_162;Փորձարարական
 Genre_163;
 Genre_164;
 Genre_165;
@@ -740,389 +786,392 @@ Genre_171;
 Genre_172;
 Genre_173;
 Genre_174;
-Genre_175;
-Genre_176;
+Genre_175;Փոստ-պանկ
+Genre_176;Փոստ-ռոք
 Genre_177;
 Genre_178;
 Genre_179;
 Genre_180;
-Genre_181;
-Genre_182;
-Genre_183;
-Genre_184;
+Genre_181;Համաշխարհային երաժշտություն
+Genre_182;Նեոդասական
+Genre_183;Աուդիոգիրք
+Genre_184;Ռադիոթատրոն
 Genre_185;
-Genre_186;
-Genre_187;
+Genre_186;Փոդքասթ
+Genre_187;Ինդի ռոք
 Genre_188;
 Genre_189;
-Genre_190;
+Genre_190;Գարաժային ռոք
 Genre_191;
+Geolocation_Permission_Title;Աշխարհագրական տեղադրության տվյալների հասանելիություն
+Geolocation_Permission_Summary;Մեդիաֆայլերից աշխարհագրական տեղադրության մետատվյալները կարդալու համար անհրաժեշտ է լուսանկարների և տեսանյութերի թույլտվություն։
+Geolocation_Permission_Help;Աշխարհագրական տեղադրության մետատվյալների ընթերցումը միացնելու համար հաջորդ էկրանին կատարեք հետևյալ քայլերը՝\n\n1. Բացեք «Թույլտվություններ» բաժինը\n2. Ընտրեք «Լուսանկարներ և տեսանյութեր»\n3. Ընտրեք «Թույլատրել»։
 Go to WebSite;Բացել կայքը
-Gop_OpenClosed;
-Gop_OpenClosed_Closed;
-Gop_OpenClosed_FirstFrame;
-Gop_OpenClosed_Open;
-Graph;
-Group;
-Grouping;
-GroupPreset;
+Gop_OpenClosed;GOP, բաց/փակ
+Gop_OpenClosed_Closed;Փակ
+Gop_OpenClosed_FirstFrame;GOP, առաջին կադրի բաց/փակ վիճակը
+Gop_OpenClosed_Open;Բաց
+Graph;Գրաֆիկ
+Group;Խումբ
+Grouping;Խմբավորում
+GroupPreset;Խմբի նախադրվածք
 h; ժ.
-HDR_Format;
+HDR_Format;HDR տեսակը
 Header file;Ստեղծել գլխագիրը
 Height;Բարձր-ը
-Height_CleanAperture;
+Height_CleanAperture;Մաքուր ապերտուրայի բարձրությունը
 Height_Original;Օրիգինալի բարձր-ը
 Help;Օգնություն
-HideOthers;
+HideOthers;Թաքցնել մյուսները
 Hint;Հուշում
-HomeTheaterAvr;
+HomeTheaterAvr;Տնային կինոթատրոնի AV ռեսիվեր
 How many audio streams?;Ձայնի հոսքերը.
 How many chapters streams?;Մասերի հոսքերի քանակը.
 How many text streams?;Տեքստային հոսքերի քանակը.
 How many video streams?;Տեսանյութերի հոսքերի քանակը.
 HTML;HTML
-ID;ID-ին
-IdentClockStart;
-IFrameInterval;
+ID;ID-ն
+IdentClockStart;Նույնականացման ժամացույցի սկիզբը
+IFrameInterval;I-կադրերի միջակայքը
 Image stream(s);Պատկերների հոսքերը
 Image;Պատկերը
 Image_Codec_List;Պատկերների կոդավորիչները
 ImageCount;Պատկերների հոսքերի քանակը
-ImmersiveStereo;
+ImmersiveStereo;Իմերսիվ ստերեո
 Info;Տեղեկություն
 Instruments;Գործիքներ
-IntegratedLoudness;
-IntegratedLoudness_Level;
-IntegratedLoudness_Speech;
-InteractivityEnabled;
-Interlaced_BFF;Առաջինը ներքին դաշտը
+IntegratedLoudness;Ինտեգրալ բարձրաձայնությունը
+IntegratedLoudness_Level;Ինտեգրալ բարձրաձայնությունը (գեյթավորում ըստ մակարդակի)
+IntegratedLoudness_Speech;Ինտեգրալ բարձրաձայնությունը (գեյթավորում ըստ խոսքի)
+InteractivityEnabled;Ինտերակտիվությունը միացված է
+Interlaced_BFF;Առաջինը ստորին դաշտը
 Interlaced_Interlaced;Միահյուսված
-Interlaced_PPF;Առաջադեմ
-Interlaced_Progressive;Առաջադեմ
+Interlaced_PPF;Պրոգրեսիվ
+Interlaced_Progressive;Պրոգրեսիվ
 Interlaced_TFF;Առաջինը վերին դաշտը
 Interlacement;Միահյուսում
 Interleave_Duration;Միահյուսման տևողությունը
-Interleave_Preload;Միահյուսման ժամանակը
-Interleave_VideoFrames;Միահյուսման շարունակականությունը
+Interleave_Preload;Միահյուսման նախաբեռնման տևողությունը
+Interleave_VideoFrames;Միահյուսման տևողությունը (տեսակադրեր)
 Interleaved;Միահյուսվող
 InternetMediaType;Կրիչի ինտերնետային տեսակ
 IRCA;IRCA
 ISBN;ISBN
 ISRC;ISRC
-IsStreamable;
+IsStreamable;Հարմար է հոսքային փոխանցման համար
 Keywords;Հիմնաբառերը
 Known codecs;Հայտնի կոդավորիչները
 Known formats;Հայտնի տեսակները
 Known parameters;Հայտնի ցուցիչները
-Label;Նիշը
+Label;Լեյբլը
 Language;Լեզուն
-Language_aa;Afar
-Language_ab;Abkhazian
-Language_ae;Avestan
-Language_af;Afrikaans
-Language_ak;Akan
-Language_am;Amharic
-Language_an;Aragonese
-Language_ar;Arabic
-Language_as;Assamese
-Language_av;Avaric
-Language_ay;Aymara
-Language_az;Azerbaijani
-Language_ba;Bashkir
-Language_be;Belarusian
-Language_bg;Bulgarian
-Language_bh;Bihari
-Language_bi;Bislama
-Language_bm;Bambara
-Language_bn;Bengali
-Language_bo;Tibetan
-Language_br;Breton
-Language_bs;Bosnian
-Language_ca;Catalan
-Language_ce;Chechen
-Language_ch;Chamorro
-Language_cmn;
-Language_co;Corsican
-Language_cr;Cree
-Language_cs;Czech
-Language_cu;Slave
-Language_cv;Chuvash
-Language_cy;Welsh
-Language_da;Danish
-Language_de;German
-Language_dv;Divehi
-Language_dz;Dzongkha
-Language_ee;Ewe
-Language_el;Greek
-Language_en;English
-Language_en-gb;English (Great Britain)
-Language_en-us;English (United States)
-Language_eo;Esperanto
-Language_es;Spanish
-Language_es-419;
-Language_et;Estonian
-Language_eu;Basque
-Language_fa;Persian
-Language_ff;Fulah
-Language_fi;Finnish
-Language_fil;
-Language_fj;Fijian
-Language_fo;Faroese
-Language_fr;French
-Language_fy;Frisian
-Language_ga;Irish
-Language_gd;Gaelic
-Language_gl;Galician
-Language_gn;Guarani
-Language_gu;Gujarati
-Language_gv;Manx
-Language_ha;Hausa
-Language_he;Hebrew
-Language_hi;Hindi
-Language_ho;Hiri Motu
-Language_hr;Croatian
-Language_ht;Haitian
-Language_hu;Hungarian
-Language_hy;Armenian
-Language_hy-az;
-Language_hz;Herero
-Language_ia;Auxiliary Language Association
-Language_id;Indonesian
-Language_ie;Interlingue
-Language_ig;Igbo
-Language_ii;Sichuan Yi
-Language_ik;Inupiaq
+Language_aa;Աֆարերեն
+Language_ab;Աբխազերեն
+Language_ae;Ավեստերեն
+Language_af;Աֆրիկաանս
+Language_ak;Աքան
+Language_am;Ամհարերեն
+Language_an;Արագոներեն
+Language_ar;Արաբերեն
+Language_as;Ասամերեն
+Language_av;Ավարերեն
+Language_ay;Այմարա
+Language_az;Ադրբեջաներեն
+Language_ba;Բաշկիրերեն
+Language_be;Բելառուսերեն
+Language_bg;Բուլղարերեն
+Language_bh;Բիհարերեն
+Language_bi;Բիսլամա
+Language_bm;Բամբարա
+Language_bn;Բենգալերեն
+Language_bo;Տիբեթերեն
+Language_br;Բրետոներեն
+Language_bs;Բոսնիերեն
+Language_ca;Կատալաներեն
+Language_ce;Չեչեներեն
+Language_ch;Չամորո
+Language_cmn;Մանդարին
+Language_co;Կորսիկերեն
+Language_cr;Կրի
+Language_cs;Չեխերեն
+Language_cu;Եկեղեցական սլավոներեն
+Language_cv;Չուվաշերեն
+Language_cy;Ուելսերեն
+Language_da;Դանիերեն
+Language_de;Գերմաներեն
+Language_dv;Մալդիվերեն
+Language_dz;Ջոնգքհա
+Language_ee;Էվե
+Language_el;Հունարեն
+Language_en;Անգլերեն
+Language_en-gb;Անգլերեն (Մեծ Բրիտանիա)
+Language_en-us;Անգլերեն (Միացյալ Նահանգներ)
+Language_eo;Էսպերանտո
+Language_es;Իսպաներեն
+Language_es-419;Իսպաներեն (Լատինական Ամերիկա)
+Language_et;Էստոներեն
+Language_eu;Բասկերեն
+Language_fa;Պարսկերեն
+Language_ff;Ֆուլահ
+Language_fi;Ֆիններեն
+Language_fil;Ֆիլիպիներեն
+Language_fj;Ֆիջիերեն
+Language_fo;Ֆարյորերեն
+Language_fr;Ֆրանսերեն
+Language_fy;Ֆրիզերեն
+Language_ga;Իռլանդերեն
+Language_gd;Գաելերեն
+Language_gl;Գալիսերեն
+Language_gn;Գուարանի
+Language_gu;Գուջարաթի
+Language_gv;Մեներեն
+Language_ha;Հաուսա
+Language_he;Եբրայերեն
+Language_hi;Հինդի
+Language_ho;Հիրի մոտու
+Language_hr;Խորվաթերեն
+Language_ht;Հայիթերեն
+Language_hu;Հունգարերեն
+Language_hy;Հայերեն
+Language_hy-az;Հայերեն (Ադրբեջան)
+Language_hz;Հերերո
+Language_ia;Ինտերլինգուա
+Language_id;Ինդոնեզերեն
+Language_ie;Ինտերլինգուե
+Language_ig;Իգբո
+Language_ii;Սիչուան
+Language_ik;Ինուպիակ
 Language_Info;Լեզվի մասին
-Language_io;Ido
-Language_is;Icelandic
-Language_it;Italian
-Language_iu;Inuktitut
-Language_ja;Japanese
-Language_jv;Javanese
-Language_ka;Georgian
-Language_kg;Kongo
-Language_ki;Kikuyu
-Language_kj;Kuanyama
-Language_kk;Kazakh
-Language_kl;Kalaallisut
-Language_km;Khmer
-Language_kn;Kannada
-Language_ko;Korean
-Language_kr;Kanuri
-Language_ks;Kashmiri
-Language_ku;Kurdish
-Language_kv;Komi
-Language_kw;Cornish
-Language_ky;Kirghiz
-Language_la;Latin
-Language_lb;Luxembourgish
-Language_lg;Ganda
-Language_li;Limburgish
-Language_ln;Lingala
-Language_lo;Lao
-Language_lt;Lithuanian
-Language_lu;Luba-Katanga
-Language_lv;Latvian
-Language_mg;Malagasy
-Language_mh;Marshallese
-Language_mi;Maori
-Language_mis;
-Language_mk;Macedonian
-Language_ml;Malayalam
-Language_mn;Mongolian
-Language_mn-cn;
-Language_mo;Moldavian
+Language_io;Իդո
+Language_is;Իսլանդերեն
+Language_it;Իտալերեն
+Language_iu;Ինուկտիտուտ
+Language_ja;Ճապոներեն
+Language_jv;Ճավայերեն
+Language_ka;Վրացերեն
+Language_kg;Կոնգո
+Language_ki;Կիկույու
+Language_kj;Կուանյամա
+Language_kk;Ղազախերեն
+Language_kl;Կալաալիսուտ
+Language_km;Քմերերեն
+Language_kn;Կաննադա
+Language_ko;Կորեերեն
+Language_kr;Կանուրի
+Language_ks;Քաշմիրերեն
+Language_ku;Քրդերեն
+Language_kv;Կոմիերեն
+Language_kw;Կոռներեն
+Language_ky;Ղրղզերեն
+Language_la;Լատիներեն
+Language_lb;Լյուքսեմբուրգերեն
+Language_lg;Գանդա
+Language_li;Լիմբուրգերեն
+Language_ln;Լինգալա
+Language_lo;Լաոսերեն
+Language_lt;Լիտվերեն
+Language_lu;Լուբա-կատանգա
+Language_lv;Լատվիերեն
+Language_mg;Մալգաշերեն
+Language_mh;Մարշալերեն
+Language_mi;Մաորի
+Language_mis;Չկոդավորված լեզուներ
+Language_mk;Մակեդոներեն
+Language_ml;Մալայալամ
+Language_mn;Մոնղոլերեն
+Language_mn-cn;Մոնղոլերեն (Չինաստան)
+Language_mo;Մոլդովերեն
 Language_More;Լեզուն, լրացուցիչ
-Language_mr;Marathi
-Language_ms;Malay
-Language_ms-bn;
-Language_mt;Maltese
+Language_mr;Մարաթի
+Language_ms;Մալայերեն
+Language_ms-bn;Մալայերեն (Բրունեյ)
+Language_mt;Մալթայերեն
 Language_mul;Մի քանի լեզու
-Language_my;Burmese
-Language_na;Nauru
-Language_nb;Norwegian Bokmal
-Language_nd;Ndebele
-Language_ne;Nepali
-Language_ng;Ndonga
-Language_nl;Dutch
-Language_nl-be;
-Language_nn;Norwegian Nynorsk
-Language_no;Norwegian
-Language_nr;Ndebele
-Language_nv;Navaho
-Language_ny;Nyanja
-Language_oc;Occitan
-Language_oj;Ojibwa
-Language_om;Oromo
-Language_or;Oriya
-Language_os;Ossetic
-Language_pa;Panjabi
-Language_pi;Pali
-Language_pl;Polish
-Language_ps;Pushto
-Language_pt;Portuguese
-Language_pt-br;Portuguese (Brazil)
-Language_qu;Quechua
-Language_rm;Raeto-Romance
-Language_rn;Rundi
-Language_ro;Romanian
-Language_ru;Russian
-Language_rw;Kinyarwanda
-Language_sa;Sanskrit
-Language_sc;Sardinian
-Language_sd;Sindhi
-Language_se;Northern Sami
-Language_sg;Sango
-Language_si;Sinhala
-Language_sk;Slovak
-Language_sl;Slovenian
-Language_sm;Samoan
-Language_smi;
-Language_sn;Shona
-Language_so;Somali
-Language_sq;Albanian
-Language_sr;Serbian
-Language_ss;Swati
-Language_st;Sotho
-Language_su;Sundanese
-Language_sv;Swedish
-Language_sw;Swahili
-Language_ta;Tamil
-Language_te;Telugu
-Language_tg;Tajik
-Language_th;Thai
-Language_ti;Tigrinya
-Language_tk;Turkmen
-Language_tl;Tagalog
-Language_tn;Tswana
-Language_to;Tonga
-Language_tr;Turkish
-Language_ts;Tsonga
-Language_tt;Tatar
-Language_tw;Twi
-Language_ty;Tahitian
-Language_ug;Uighur
-Language_uk;Ukrainian
-Language_und;
-Language_ur;Urdu
-Language_uz;Uzbek
-Language_ve;Venda
-Language_vi;Vietnamese
-Language_vo;Volapuk
-Language_wa;Walloon
-Language_wo;Wolof
-Language_xh;Xhosa
-Language_yi;Yiddish
-Language_yo;Yoruba
-Language_yue;
-Language_za;Zhuang
-Language_zh;Chinese
-Language_zh-cmn;
-Language_zh-CN;
-Language_zh-cn;Chinese (China)
-Language_zh-Hans;
-Language_zh-Hant;
-Language_zh-TW;
-Language_zh-tw;Chinese (Taiwan)
-Language_zh-yue;
-Language_zu;Zulu
-Language_zxx;
-LanguageChanges;
-Languages;
-LawRating;Իրավունքների սահ-ում
+Language_my;Բիրմայերեն
+Language_na;Նաուրու
+Language_nb;Նորվեգերեն բուքմոլ
+Language_nd;Հյուսիսային նդեբելե
+Language_ne;Նեպալերեն
+Language_ng;Նդոնգա
+Language_nl;Հոլանդերեն
+Language_nl-be;Ֆլամանդերեն
+Language_nn;Նորվեգերեն նյունորսկ
+Language_no;Նորվեգերեն
+Language_nr;Հարավային նդեբելե
+Language_nv;Նավախո
+Language_ny;Նյանջա
+Language_oc;Օքսիտաներեն
+Language_oj;Օջիբվա
+Language_om;Օրոմո
+Language_or;Օրիյա
+Language_os;Օսերեն
+Language_pa;Փենջաբերեն
+Language_pi;Պալի
+Language_pl;Լեհերեն
+Language_ps;Փուշթու
+Language_pt;Պորտուգալերեն
+Language_pt-br;Պորտուգալերեն (Բրազիլիա)
+Language_qu;Կեչուա
+Language_rm;Ռոմանշերեն
+Language_rn;Ռունդի
+Language_ro;Ռումիներեն
+Language_ru;Ռուսերեն
+Language_rw;Կինյառուանդա
+Language_sa;Սանսկրիտ
+Language_sc;Սարդիներեն
+Language_sd;Սինդհի
+Language_se;Հյուսիսային սաամի
+Language_sg;Սանգո
+Language_si;Սինհալերեն
+Language_sk;Սլովակերեն
+Language_sl;Սլովեներեն
+Language_sm;Սամոաերեն
+Language_smi;Սաամի
+Language_sn;Շոնա
+Language_so;Սոմալիերեն
+Language_sq;Ալբաներեն
+Language_sr;Սերբերեն
+Language_ss;Սվազերեն
+Language_st;Սոթո
+Language_su;Սունդաներեն
+Language_sv;Շվեդերեն
+Language_sw;Սուահիլի
+Language_ta;Թամիլերեն
+Language_te;Թելուգու
+Language_tg;Տաջիկերեն
+Language_th;Թայերեն
+Language_ti;Տիգրինյա
+Language_tk;Թուրքմեներեն
+Language_tl;Տագալերեն
+Language_tn;Ցվանա
+Language_to;Տոնգերեն
+Language_tr;Թուրքերեն
+Language_ts;Ցոնգա
+Language_tt;Թաթարերեն
+Language_tw;Տուի
+Language_ty;Թաիտերեն
+Language_ug;Ույղուրերեն
+Language_uk;Ուկրաիներեն
+Language_und;Անորոշ
+Language_ur;Ուրդու
+Language_uz;Ուզբեկերեն
+Language_ve;Վենդա
+Language_vi;Վիետնամերեն
+Language_vo;Վոլապյուկ
+Language_wa;Վալոներեն
+Language_wo;Վոլոֆ
+Language_xh;Քոսա
+Language_yi;Իդիշ
+Language_yo;Յորուբա
+Language_yue;Կանտոներեն
+Language_za;Ժուանգ
+Language_zh;Չինարեն
+Language_zh-cmn;Մանդարին
+Language_zh-CN;Չինարեն (Չինաստան)
+Language_zh-cn;Չինարեն (Չինաստան)
+Language_zh-Hans;Չինարեն (պարզեցված)
+Language_zh-Hant;Չինարեն (ավանդական)
+Language_zh-TW;Չինարեն (Թայվան)
+Language_zh-tw;Չինարեն (Թայվան)
+Language_zh-yue;Կանտոներեն
+Language_zu;Զուլուերեն
+Language_zxx;Առանց լեզվական բովանդակության կամ կիրառելի չէ
+LanguageChanges;Փոփոխություններն ուժի մեջ կմտնեն ծրագիրը վերագործարկելուց հետո
+Languages;Լեզուներ
+LawRating;Տարիքային սահմանափակումը
 LCCN;LCCN
-LegacyStreamDisplay;
-LfeAttenuationKnown;
-LfeMixGain;
-lfeon;
+LegacyStreamDisplay;Ցուցադրել հետադարձ համատեղելիության տեղեկությունները HD/HE ձայնի և 3D/HDR տեսահոսքերի համար
+LfeAttenuationKnown;LFE-ի թուլացումը հայտնի է
+LfeMixGain;LFE միքսի ուժեղացումը
+lfeon;LFE-ն միացված է
 Library;Շտեմարանը
-Lifetime_Subscribe_Button;
+Lifetime_Subscribe_Button;Անժամկետ բաժանորդագրություն՝ %PRICE%
 Lightness;Պայծառությունը
-Lines_Count;
-Lines_MaxCountPerEvent;
-LineUpStart;
-LinkedTo_Bed_Pos;
-LinkedTo_ChannelFormat_Pos;
-LinkedTo_ComplementaryObject_Pos;
-LinkedTo_Content_Pos;
-LinkedTo_Group_Pos;
-LinkedTo_Object_Pos;
-LinkedTo_PackFormat_Pos;
-LinkedTo_SignalGroup_Pos;
-LinkedTo_StreamFormat_Pos;
-LinkedTo_Substream_Pos;
-LinkedTo_TrackFormat_Pos;
-LinkedTo_TrackUID_Pos;
+Lines_Count;Տողերի քանակը
+Lines_MaxCountPerEvent;Տողերի առավելագույն քանակը մեկ իրադարձության համար
+LineUpStart;Կարգաբերման ազդանշանի (line-up) սկիզբը
+LinkedTo_Bed_Pos;Bed-երի համարները
+LinkedTo_ChannelFormat_Pos;Ալիքի ձևաչափերի համարները
+LinkedTo_ComplementaryObject_Pos;Լրացնող օբյեկտների համարները
+LinkedTo_Content_Pos;Բովանդակությունների համարները
+LinkedTo_Group_Pos;Խմբերի համարները
+LinkedTo_Object_Pos;Օբյեկտների համարները
+LinkedTo_PackFormat_Pos;Փաթեթի ձևաչափերի համարները
+LinkedTo_SignalGroup_Pos;Ազդանշանների խմբերի համարները
+LinkedTo_StreamFormat_Pos;Հոսքի ձևաչափերի համարները
+LinkedTo_Substream_Pos;Ենթահոսքերի համարները
+LinkedTo_TrackFormat_Pos;Շավիղի ձևաչափերի համարները
+LinkedTo_TrackUID_Pos;Շավիղի UID-ների համարները
 List;Ցանկը
-LongTermLoudness;
-LoRoCenterMixGain;
-LoRoSurroundMixGain;
-Loudness_Anchor;
-Loudness_Anchor_Album;
-Loudness_Count;
-Loudness_Count_Album;
-Loudness_MaximumMomentary;
-Loudness_MaximumMomentary_Album;
-Loudness_MaximumOfRange;
-Loudness_MaximumOfRange_Album;
-Loudness_MaximumShortTerm;
-Loudness_MaximumShortTerm_Album;
-Loudness_ProductionMixingLevel;
-Loudness_ProductionMixingLevel_Album;
-Loudness_Program;
-Loudness_Program_Album;
-Loudness_Range;
-Loudness_Range_Album;
-Loudness_RoomType;
-Loudness_RoomType_Album;
-LtRtCenterMixGain;
-LtRtSurroundMixGain;
-Lyricist;Երգի տեքստը
+LongTermLoudness;Երկարաժամկետ բարձրաձայնությունը
+LoRoCenterMixGain;LoRo կենտրոնի միքսի ուժեղացումը
+LoRoSurroundMixGain;LoRo շրջապատող ալիքների միքսի ուժեղացումը
+Loudness_Anchor;Հենակետային բարձրաձայնությունը
+Loudness_Anchor_Album;Հենակետային բարձրաձայնությունը (ալբոմ)
+Loudness_Count;Բարձրաձայնության տեղեկությունների քանակը
+Loudness_Count_Album;Բարձրաձայնության տեղեկությունների քանակը (ալբոմ)
+Loudness_MaximumMomentary;Առավելագույն ակնթարթային բարձրաձայնությունը
+Loudness_MaximumMomentary_Album;Առավելագույն ակնթարթային բարձրաձայնությունը (ալբոմ)
+Loudness_MaximumOfRange;Տիրույթի առավելագույնը
+Loudness_MaximumOfRange_Album;Տիրույթի առավելագույնը (ալբոմ)
+Loudness_MaximumShortTerm;Առավելագույն կարճաժամկետ բարձրաձայնությունը
+Loudness_MaximumShortTerm_Album;Առավելագույն կարճաժամկետ բարձրաձայնությունը (ալբոմ)
+Loudness_ProductionMixingLevel;Արտադրական միքսի մակարդակը
+Loudness_ProductionMixingLevel_Album;Արտադրական միքսի մակարդակը (ալբոմ)
+Loudness_Program;Հաղորդման բարձրաձայնությունը
+Loudness_Program_Album;Հաղորդման բարձրաձայնությունը (ալբոմ)
+Loudness_Range;Բարձրաձայնության տիրույթը
+Loudness_Range_Album;Բարձրաձայնության տիրույթը (ալբոմ)
+Loudness_RoomType;Արտադրական սենյակի տեսակը
+Loudness_RoomType_Album;Արտադրական սենյակի տեսակը (ալբոմ)
+LtRtCenterMixGain;LtRt կենտրոնի միքսի ուժեղացումը
+LtRtSurroundMixGain;LtRt շրջապատող ալիքների միքսի ուժեղացումը
+Lyricist;Խոսքերի հեղինակը
 Lyrics;Երգերի տեքստը
-MacCreatedBy;
-Mastered_Date;Օրիգինալի ամսաթիվը
-MasteredBy;Օրիգինալը՝
-MasteringDisplay_ColorPrimaries;
-MasteringDisplay_Luminance;
-Matrix_Channel(s);
-Matrix_ChannelPositions;
+MacCreatedBy;Գրաֆիկական միջերեսի հեղինակ՝ Max Pozdeev
+Mastered_Date;Մաստերինգի ամսաթիվը
+MasteredBy;Մաստերինգը՝
+MasteringDisplay_ColorPrimaries;Մաստերինգի էկրանի հիմնական գույները
+MasteringDisplay_Luminance;Մաստերինգի էկրանի լուսապայծառությունը
+Matrix_Channel(s);Մատրիցային կոդավորում, ալիք(ներ)
+Matrix_ChannelPositions;Մատրիցային կոդավորում, ալիքների դիրքը
 matrix_coefficients;Կետացանցի գործակիցը
-matrix_coefficients_Source;
-Matrix_Format;
-MaxCLL;
-MaxFALL;
-MaxGain;
-MaximumMomentaryLoudness;
-MaxTruePeak;
+matrix_coefficients_Source;Կետացանցի գործակիցը (աղբյուր)
+Matrix_Format;Մատրիցային կոդավորում, տեսակը
+MaxCLL;Բովանդակության առավելագույն լուսավորության մակարդակը
+MaxFALL;Կադրի միջին լուսավորության առավելագույն մակարդակը
+MaxGain;Առավելագույն ուժեղացումը
+MaximumMomentaryLoudness;Առավելագույն ակնթարթային բարձրաձայնությունը
+MaxTruePeak;Առավելագույն իրական գագաթը
 MD5;
-MD5_Unencoded;
+MD5_Unencoded;Չկոդավորված բովանդակության MD5-ը
 MediaInfo_About;Ցուցադրում է մանրամասն տեղեկություններ\r\nմուլտիմեդիային ֆայլեր Matroska-ի, OGG-ի (ներառյալ OGM)\r\nMPEG1-ի (ներառյալ VCD), MPEG2-ի (ներառյալ DVD և SVCD), MPEG4-ի (ներառյալ iTunes M4A)\r\nQuicktime-ի\r\nRealMedia-ի\r\nWindowsMedia-ի (ներառյալ WMV, WMA)\r\nMicrosoft RIFF-ի (ներառյալ AVI, WAV, DivX)\r\nձայնային ֆայլերի (AC3, DTS, SSC, AU, AIFF) վերաբերյալ
-MediaInfo_About_About;
-MediaInfo_WebSite;
+MediaInfo_About_About;MediaInfo v%MI_VERSION%, օգտագործում է MediaInfoLib v%MIL_VERSION%
+MediaInfo_WebSite;MediaInfo-ի կայքը
 Menu stream(s);Հոսքերի ընտրացանկը
 Menu;Ընտրացանկը
 Menu_Codec_List;Կոդավորիչների ընտրացանկը
 Menu_Hint;Լրացուցիչ հնարավորություններ
 Menu_No;Չկա Ընտրացանկ
 MenuCount;Ընտրացանկի հոսքերի ք-ը
-MenuID;Ընտրացանկի ID-ին
-Metadata_Format;
-Metadata_Format_Type;
-Metadata_MuxingMode;
-Minimize;
-MixType;
+MenuID;Ընտրացանկի ID-ն
+Metadata_Format;Մետատվյալների տեսակը
+Metadata_Format_Type;Մետատվյալների կադրի տեսակը
+Metadata_MuxingMode;Մետատվյալների խառման եղանակը
+Minimize;Փոքրացնել
+MixType;Միքսի տեսակը
 mn; ր.
-Mood;Կարգավորված
+Mood;Տրամադրությունը
 More;Ավելին
 Movie;Ֆիլմի անունը
 ms; մվ.
 MSDI;MSDI
-MultipleStream;
-MultiView_Count;
+MultipleStream;Բազմահոսք
+MultiView_Count;Տեսանկյունների քանակը
 MusicBy;Երգահանը
 MuxingMode;Խառման եղանակը
 MuxingMode_MoreInfo;Խառման եղանակը, լր. տեղեկություն
-MuxingMode_PackedBitstream;Սեղմված բիթային հոսք
+MuxingMode_PackedBitstream;Փաթեթավորված բիթային հոսք
 Name;Անունը
 Nationality;Ազգությունը
 NetworkName;Ցանցի անունը
@@ -1133,301 +1182,309 @@ NewVersion_Question_Content;Հասանելի է նոր %Version% տարբերա�
 NewVersion_Question_Title;Հասանելի է նոր տարբերակ!
 No;Ոչ
 Not yet;Դեռ չկա
-NumberOfChannelFormats;
-NumberOfContents;
-NumberOfDynamicObjects;
-NumberOfElementaryStreams;
-NumberOfObjects;
-NumberOfPackFormats;
-NumberOfPresentations;
-NumberOfProgrammes;
-NumberOfStreamFormats;
-NumberOfSubstreams;
-NumberOfTrackFormats;
-NumberOfTrackUIDs;
+NumberOfChannelFormats;Ալիքի ձևաչափերի քանակը
+NumberOfContents;Բովանդակությունների քանակը
+NumberOfDynamicObjects;Դինամիկ օբյեկտների քանակը
+NumberOfElementaryStreams;Տարրական հոսքերի քանակը
+NumberOfObjects;Օբյեկտների քանակը
+NumberOfPackFormats;Փաթեթի ձևաչափերի քանակը
+NumberOfPresentations;Ներկայացումների քանակը
+NumberOfProgrammes;Հաղորդումների քանակը
+NumberOfStreamFormats;Հոսքի ձևաչափերի քանակը
+NumberOfSubstreams;Ենթահոսքերի քանակը
+NumberOfTrackFormats;Շավիղի ձևաչափերի քանակը
+NumberOfTrackUIDs;Շավիղի UID-ների քանակը
 NumColors;Գույների քանակը
-Object;
-ObjectCount;
+Object;Օբյեկտ
+ObjectCount;Օբյեկտների քանակը
 OK;ԼԱՎ
 One output file per input file;Նոր ֆայլ յուրաքանչյուրի համար
-OnlyDiffer;
-OnlyIdentical;
+OnlyDiffer;Միայն տարբերվող դաշտերը
+OnlyIdentical;Միայն նույնական դաշտերը
 Open;Բացել
-OpenCaptionsLanguage;
-OpenCaptionsPresent;
-OpenCaptionsType;
-OpenFile;
-OpenFileError;
-OpenRecent;
+OpenCaptionsLanguage;Բաց ենթագրերի լեզուն
+OpenCaptionsPresent;Բաց ենթագրերն առկա են
+OpenCaptionsType;Բաց ենթագրերի տեսակը
+OpenFile;Ֆայլ(եր)ի բացում՝ %INDEX% / %COUNT% ...
+OpenFileError;Հնարավոր չէ բացել՝ %FILE%
+OpenRecent;Բացել վերջինները
 Options;Ընտրանքներ
 Options_Hint;Ծրագրի կարգավորումները
 Original;Բնօրինակը
 OriginalNetworkName;Ցանցի հիմնական անունը
 OriginalSourceForm;Օրիգինալի ֆայլը
 OriginalSourceMedium;Օրիգինալի կրիչը
-OriginalSourceMedium_ID;
-Originator;
+OriginalSourceMedium_ID;ID-ն օրիգինալի կրիչում
+Originator;Ստեղծողը
 Other;Այլ
-OtherIdentifier;
-OtherIdentifierType;
-OtherViews;
+OtherIdentifier;Այլ նույնացուցիչ
+OtherIdentifierType;Այլ նույնացուցիչի տեսակը
+OtherViews;Այլ տեսքեր
 Output format;Արտածման տեսակը
 Output;Արտածում
-OverallBitRate;Ընդհանուր հոսքը
+OverallBitRate;Ընդհանուր բիթրեյթը
 OverallBitRate_Maximum;Առավելագույն ընդ. բիթրեյթը
 OverallBitRate_Minimum;Նվազագույն ընդ. բիթրեյթը
 OverallBitRate_Mode;Բիթրեյթի ընդ. եղանակը
-OverallBitRate_Nominal;Բիթրեյթի պայմ. եղանակը
-OverallBitRate_Precision_Max;
-OverallBitRate_Precision_Min;
-PackageName;
-PackFormat;
+OverallBitRate_Nominal;Նոմինալ ընդ. բիթրեյթը
+OverallBitRate_Precision_Max;Ընդ. բիթրեյթի առավելագույն ճշգրտությունը
+OverallBitRate_Precision_Min;Ընդ. բիթրեյթի նվազագույն ճշգրտությունը
+PackageName;Փաթեթի անունը
+PackFormat;Փաթեթի ձևաչափը
 Part;Մաս
-Part_Count;Ժամերի ք-ը.
-PartialParsing;
-PartNumber;
-PartTotal;
+Part_Count;Ընդհանուր ք-ը
+PartialParsing;Մասնակի վերլուծություն
+PartNumber;Մասի համարը
+PartTotal;Մասերի ընդհանուր քանակը
 Performer;Կատարողը
 Period;Շրջանը
-Phase90FilterInfo;
-Phase90FilterInfo2ch;
+Phase90FilterInfo;90° փուլային զտիչի տեղեկությունը
+Phase90FilterInfo2ch;90° փուլային զտիչի տեղեկությունը (2 ալիք)
 Phone;Հեռախոս
-PictureRatio;
+PictureRatio;Պատկերի կողմերի հարաբերականությունը
 PixelAspectRatio;Փիքսելների համամասնությունը
-PixelAspectRatio_CleanAperture;
+PixelAspectRatio_CleanAperture;Մաքուր ապերտուրայի փիքսելների համամասնությունը
 PixelAspectRatio_Original;Փիքսելների հարաբեր-ը օրիգինալում
 PlayCounter;Վերարտադրման հաշվիչ
-Played_Count;Վերարտադրվել է մեկ անգամ
+Played_Count;Վերարտադրումների քանակը
 Played_First_Date;Առաջին վերարտադրումը
 Played_Last_Date;Վերջին վերարտադրումը
 PlayTime;Տևողությունը
-PodcastCategory;
-PortableHeadphones;
-PortableSpeakers;
+PodcastCategory;Փոդքասթի կատեգորիան
+PortableHeadphones;Դյուրակիր ականջակալներ
+PortableSpeakers;Դյուրակիր բարձրախոսներ
 Position;Դիրքը
-Position_Cartesian;
-Position_Polar;
+Position_Cartesian;Դիրքը (դեկարտյան)
+Position_Polar;Դիրքը (բևեռային)
 Position_Total;Ընդամենը
 Preferences;Կարգավորումներ
-PreferredDownmix;
-Premium;
-Premium_Feature;
-Premium_Summary;
-PreselectionLabel;
-Presentation;
-PresentationConfig;
-PresentationConfig_ContentClassifier;
-PresentationID;
-PresentationLevel;
-PreviousDownmixType5ch;
-PreviousMixType2ch;
-PrimaryAudioLanguage;
+PreferredDownmix;Նախընտրելի downmix
+Premium;Պրեմիում
+Premium_Feature;MediaInfo-ի պրեմիում հնարավորություն
+Premium_Summary;Պրեմիում բաժանորդների հնարավորությունները
+PreselectionLabel;Նախընտրության պիտակը
+Presentation;Ներկայացում
+PresentationConfig;Ներկայացման կազմաձևը
+PresentationConfig_ContentClassifier;Ներկայացման կազմաձևը ըստ բովանդակության դասակարգիչների
+PresentationID;Ներկայացման ID-ն
+PresentationLevel;Ներկայացման մակարդակը
+PreviousDownmixType5ch;Նախորդ downmix-ի տեսակը (5 ալիք)
+PreviousMixType2ch;Նախորդ միքսի տեսակը (2 ալիք)
+PrimaryAudioLanguage;Ձայնի հիմնական լեզուն
 Producer;Պրոդյուսերը
 ProductionDesigner;Դիզայնի մշակողը
-ProductionNumber;
-ProductionStudio;Դիզայնի ստուդիան
-ProductPlacement;
-Program name;
-Programme;
-ProgrammeHasText;
-ProgrammeTextLanguage;
-ProgrammeTitle;
+ProductionNumber;Արտադրության համարը
+ProductionStudio;Արտադրող ստուդիան
+ProductPlacement;Ապրանքի տեղադրում (product placement)
+Program name;Հաղորդման անունը
+Programme;Հաղորդում
+ProgrammeHasText;Հաղորդումը պարունակում է տեքստ
+ProgrammeTextLanguage;Հաղորդման տեքստի լեզուն
+ProgrammeTitle;Հաղորդման անվանումը
 Publisher;Թողարկողը
 Purchased_Date;Գնման ամսաթիվը
-PurchaseInformation;
+PurchaseInformation;Տեղեկություն ներծրագրային գնման մասին
 Quote character;Չակերտների նշանը
 RadioStation;Ռադիոկայանը
 Rating;Վարկանիշը
-RealtimeLoudnessCorrected;
+RealtimeLoudnessCorrected;Բարձրաձայնությունը շտկված է իրական ժամանակում
 Recorded_Date;Գրելու ամսաթիվը
 Recorded_Location;Գրելու տեղը
-Reel;
+Reel;Կոճ
 Released_Date;Թողարկման ամսաթիվը
 RemixedBy;Ռեմիքսը՝
-RenderMode;
-Renew;
+RenderMode;Ռենդերինգի եղանակը
+Renew;Երկարաձգել
 ReplayGain_Gain;Ձայնի կարգավորիչ
 ReplayGain_Peak;Ձայնի կարգավորման գագաթը
-Report;
-ReportBy;
+Report;Հաշվետվություն
+ReportBy;Հաղորդել է
+ReportFontSize;Հաշվետվությունների տառաչափը՝
+ReportFontSize_ExtraLarge;Չափազանց մեծ
+ReportFontSize_ExtraSmall;Չափազանց փոքր
+ReportFontSize_Large;Մեծ
+ReportFontSize_Normal;Սովորական
+ReportFontSize_Small;Փոքր
+ReportFontSize_VeryLarge;Շատ մեծ
+ReportFont_VerySmall;Շատ փոքր
 Resolution;Լուծաչափը
-RestoreLifetimeSubscription;
-Retry;
+RestoreLifetimeSubscription;Վերականգնել անժամկետ բաժանորդագրությունը
+Retry;Կրկնել
 s; վայր.
-Sampled_Height;
-Sampled_Width;
-SamplePeakLevel;
-SamplePeakLevel_Album;
-SamplesPerFrame;
+Sampled_Height;Նմուշառված բարձրությունը
+Sampled_Width;Նմուշառված լայնությունը
+SamplePeakLevel;Նմուշի գագաթի մակարդակը
+SamplePeakLevel_Album;Նմուշի գագաթի մակարդակը (ալբոմ)
+SamplesPerFrame;Նմուշներ մեկ կադրում
 SamplingCount;Նմուշների քանակը
-SamplingCount_Source;
+SamplingCount_Source;Աղբյուրի նմուշների քանակը
 SamplingRate;Հաճախականությունը
 Save;Պահպանել
-ScanOrder;Ստուգման հերթը
-ScanOrder_Original;
-ScanOrder_Stored;
-ScanOrder_StoredDisplayedInverted;
-ScanOrder_StoreMethod;
-ScanType;Ստուգման տեսակը
-ScanType_Original;
-ScanType_StoreMethod;
+ScanOrder;Փռման հերթը
+ScanOrder_Original;Փռման հերթը օրիգինալում
+ScanOrder_Stored;Պահված փռման հերթը
+ScanOrder_StoredDisplayedInverted;Փռման հերթը, պահման/ցուցադրման հերթը շրջված է
+ScanOrder_StoreMethod;Փռման հերթը, պահման եղանակը
+ScanType;Փռման տեսակը
+ScanType_Original;Փռման տեսակը օրիգինալում
+ScanType_StoreMethod;Փռման տեսակը, պահման եղանակը
 ScreenplayBy;Սցենարը՝
-ScreenToCenter;
-ScreenToFront;
-Season;Խաղաշրջանը
-SecondaryAudioLanguage;
+ScreenToCenter;Էկրանից կենտրոն
+ScreenToFront;Էկրանից առջև
+Season;Եթերաշրջանը
+SecondaryAudioLanguage;Ձայնի երկրորդ լեզուն
 see below;նայեք ներքև
-Select your directory;
-SelectAll;
+Select your directory;Ընտրեք թղթապանակը
+SelectAll;Ընտրել բոլորը
 Send HeaderFile;Ուղարկեք այս ֆայլի գլխագիրը http://sourceforge.net/projects/mediainfo/ (Սխալների բաժին)
 Separator_Columns;Սյուների բաժանիչ
 Separator_Lines;Տողերի բաժանիչ
-SeriesTitle;
+SeriesTitle;Սերիալի անվանումը
 ServiceChannel;Ծառայության ալիքի համարը
-ServiceKind;
+ServiceKind;Ծառայության բնույթը
 ServiceName;Ծառայության անունը
 ServiceProvider;Ծառայության մատակարարը
-Services;
+Services;Ծառայություններ
 ServiceType;Ծառայության տեսակը
-Set;Տեղակայում
-Set_Count;Տեղակայումների ք-ը
+Set;Կոմպլեկտը
+Set_Count;Կոմպլեկտների ք-ը
 Setup;Կարգավորում
 Sharpness;Սրությունը
 Sheet (Complete);Աղյուսակը (ամբողջական)
 Sheet;Աղյուսակ
 Shell extension, folder;Ինտեգրել թղթապանակների Explorer-ում
-Shell extension, separate instance;
+Shell extension, separate instance;Յուրաքանչյուր տարր բացել ծրագրի առանձին օրինակում
 Shell extension;Ինտեգրել Explorer-ում
 Shell InfoTip;Ցուցադրել հուշում Explorer-ում
-ShimName;
-ShimVersion;
+ShimName;Shim-ի անունը
+ShimVersion;Shim-ի տարբերակը
 Show menu;Ցուցադրել ընտրացանկը
 Show toolbar;Ցուցադրել վահանակը
-Show;
-ShowAll;
-ShowMore;
-SignalGroup;
-SigningPresent;
-SignLanguage;
+Show;Ցուցադրել՝
+ShowAll;Ցուցադրել բոլորը
+ShowMore;Ցուցադրել ավելին, ներառյալ ժամանակի կամ տևողության տարբեր ձևաչափերը
+SignalGroup;Ազդանշանների խումբ
+SigningPresent;Ժեստերի լեզվով թարգմանությունն առկա է
+SignLanguage;Ժեստերի լեզուն
 Sort;Դասավորել ըստ
-SoundCategory;
+SoundCategory;Ձայնի կատեգորիան
 SoundEngineer;Ձայն. ռեժիսորը
-Source;
-Source_Duration;
-Source_FrameCount;
-Source_SamplingCount;
-Source_StreamSize;
-Source_StreamSize_Encoded;
-SpokenSubtitles;
+Source;Աղբյուրը
+Source_Duration;Աղբյուրի տևողությունը
+Source_FrameCount;Աղբյուրի կադրերի քանակը
+Source_SamplingCount;Աղբյուրի նմուշների քանակը
+Source_StreamSize;Աղբյուրի հոսքի չափը
+Source_StreamSize_Encoded;Աղբյուրի կոդավորված հոսքի չափը
+SpokenSubtitles;Հնչեցվող ենթագրեր
 Standard;Ստանդարտ
-Stored_Height;
-StoreMethod_InterleavedFields;
-StoreMethod_SeparatedFields;
-StoreMethod_SeparatedFields_1;
-StoreMethod_SeparatedFields_2;
+Stored_Height;Պահված բարձրությունը
+StoreMethod_InterleavedFields;Միահյուսված դաշտեր
+StoreMethod_SeparatedFields;Առանձնացված դաշտեր
+StoreMethod_SeparatedFields_1;Առանձնացված դաշտեր (1 դաշտ մեկ բլոկում)
+StoreMethod_SeparatedFields_2;Առանձնացված դաշտեր (2 դաշտ մեկ բլոկում)
 Stream;Հոսքը
 Stream_MoreInfo;Լր. տեղեկություններ հոսքի մասին
 StreamCount;Այս տեսակի հոսքերի ք-ը
-StreamFormat;
-StreamID;Հոսքի ID-ին
-streamIdentifier;
+StreamFormat;Հոսքի ձևաչափը
+StreamID;Հոսքի ID-ն
+streamIdentifier;Հոսքի նույնացուցիչը
 StreamKind;Հոսքի տեսակը
-StreamKindID;Հոսքի տեսակ ID-ին
-StreamKindPos;Հոսքի տեսակ ID-ի դիրքը
-StreamOrder;
-Streams;
+StreamKindID;Հոսքի տեսակի ID-ն
+StreamKindPos;Հոսքի տեսակի ID-ի դիրքը
+StreamOrder;Հոսքի հերթականությունը
+Streams;Հոսքեր
 StreamSize;Հոսքի չափը
-StreamSize_Demuxed;
-StreamSize_Encoded;
+StreamSize_Demuxed;Հոսքի չափը ապախառումից հետո
+StreamSize_Encoded;Կոդավորված հոսքի չափը
 StreamSize_Proportion;Հոսքի համամասնությունը
 Subject;Թեման
-Subscribe;
-Subscribe_Button;
-Subscribe_Failed;
-Subscribe_Manage;
-Subscribe_Premium;
-Subscribe_Renew;
-Subscribe_Renew_Price;
-Subscribe_Unaviable;
-Subscribe_Waiting;
-Subscription_Active;
-Subscription_Android;
-Subscription_Ended;
-Subscription_Expired;
-Subscription_Lifetime;
-Subscription_Thanks;
-Substream;
+Subscribe;Բաժանորդագրվել
+Subscribe_Button;Բաժանորդագրվել (%PRICE%՝ մեկ տարվա համար)
+Subscribe_Failed;Գնումը չեղարկվել է կամ ձախողվել
+Subscribe_Manage;Կառավարել բաժանորդագրությունը
+Subscribe_Premium;Բաժանորդագրվել պրեմիում հնարավորություններին
+Subscribe_Renew;Երկարաձգե՞լ բաժանորդագրությունը
+Subscribe_Renew_Price;Երկարաձգել բաժանորդագրությունը (%PRICE%՝ մեկ տարվա համար)
+Subscribe_Unaviable;Հնարավոր չէ ստանալ բաժանորդագրության տվյալները։
+Subscribe_Waiting;Գնումը սպասում է ծնողի հաստատմանը
+Subscription_Active;Բաժանորդագրությունն ակտիվ է մինչև %DATE%
+Subscription_Android;3 օր անվճար փորձաշրջան։
+Subscription_Ended;Ձեր բաժանորդագրությունը հենց նոր ավարտվեց։
+Subscription_Expired;Բաժանորդագրության ժամկետը լրացել է՝ %DATE%
+Subscription_Lifetime;Հայտնաբերվել է անժամկետ բաժանորդագրություն
+Subscription_Thanks;Հայտնաբերվել է բաժանորդագրություն։ Շնորհակալություն աջակցության համար։
+Substream;Ենթահոսք
 SubTrack;Ենթահոսքը
-SubtstreamIdChannel;
+SubtstreamIdChannel;Ենթահոսքի սկզբնական ID-ն և ալիքի ինդեքսը
 Summary;Համառոտ
 Supported formats;Աջակցվող տեսակները
 Supported?;Աջակցվու՞մ է
-SupportUs;
-SupportUs2;
-surmixlev;
-SurroundAttenuationKnown;
-SwitchGroup;
+SupportUs;Աջակցեք մեզ։ Ստացեք մուգ թեման և ապագա նոր հնարավորությունները։
+SupportUs2;Աջակցեք մեզ՝ բաժանորդագրվելով, և ստացեք բացառիկ հնարավորություններ։
+surmixlev;Շրջապատող ալիքների միքսի մակարդակը (surmixlev)
+SurroundAttenuationKnown;Շրջապատող ալիքների թուլացումը հայտնի է
+SwitchGroup;Փոխարկման խումբ
 Synopsis;Համառոտ
-SystemId;ID-ին
+SystemId;ID-ն
 Tagged_Application;Նշված ծրագիրը
 Tagged_Date;Նշման ամսաթիվը
-TargetDeviceConfig;
+TargetDeviceConfig;Թիրախային սարքի կազմաձևը
 Technician;Տեխնիկը
 TermsOfUse;Օգտագ. կանոնները
-TertiaryAudioLanguage;
-TestContinuousFileNames;
+TertiaryAudioLanguage;Ձայնի երրորդ լեզուն
+TestContinuousFileNames;Հայտնաբերել հաջորդական ֆայլանունները
 Text - Custom;Տեքստ - Ընտրովի
 Text (HTML);Տեքստ (HTML)
 Text stream(s);Տեքստային հոսքեր
 Text streams;Տեքստային հոսքեր
 Text;Տեքստ
 Text_Codec_List;Տեքստային կոդավորիչները
-Text_Format_List;
-Text_Format_WithHint_List;
-Text_Language_List;
+Text_Format_List;Տեքստի տեսակները
+Text_Format_WithHint_List;Տեքստի տեսակները (հուշումներով)
+Text_Language_List;Տեքստի լեզուները
 Text_No;Չկա տեքստ
 Text1;Առաջին տեքստային հոսքը
 Text2;Երկրորդ տեքստային հոսքը
 Text3;Երրորդ տեքստային հոսքը
-TextCount;Տեքստային հոսքը ք-ը
-TextlessElementsExist;
+TextCount;Տեքստային հոսքերի ք-ը
+TextlessElementsExist;Առկա են առանց տեքստի տարրեր
 ThanksTo;Շնորհակալ ենք
 Thousands separator;Հազարյակի բաժանիչը
-TimeCode;
-TimeCode_FirstFrame;
-TimeCode_LastFrame;
-TimeCode_MaxFrameNumber;
-TimeCode_MaxFrameNumber_Theory;
-TimeCode_Settings;
-TimeCode_Source;
-TimeCode_Stripped;
-TimeStamp;
+TimeCode;Ժամակոդ
+TimeCode_FirstFrame;Առաջին կադրի ժամակոդը
+TimeCode_LastFrame;Վերջին կադրի ժամակոդը
+TimeCode_MaxFrameNumber;Կադրի առավելագույն համարը ժամակոդերում
+TimeCode_MaxFrameNumber_Theory;Կադրի տեսական առավելագույն համարը ժամակոդերում
+TimeCode_Settings;Ժամակոդի կարգավորումները
+TimeCode_Source;Ժամակոդի աղբյուրը
+TimeCode_Stripped;Ժամակոդ, կրճատված
+TimeStamp;Ժամադրոշմ
 TimeZone;Ժամային գոտին
 Title;Անունը
 Title_More;Անունը, լրացուցիչ
-Top4ToTop2;
-TopBackToFront;
-TopBackToSide;
-TopFrontToBack;
-TopFrontToFront;
-TopFrontToSide;
+Top4ToTop2;Չորս վերին ալիքից երկու վերին ալիք
+TopBackToFront;Վերին հետևի ալիքները՝ առջև
+TopBackToSide;Վերին հետևի ալիքները՝ կողք
+TopFrontToBack;Վերին առջևի ալիքները՝ հետև
+TopFrontToFront;Վերին առջևի ալիքները՝ առջև
+TopFrontToSide;Վերին առջևի ալիքները՝ կողք
 Total;Ընդամենը
-TotalNumberOfParts;
-TotalProgrammeDuration;
-TraceLevel0;
-TraceLevel5;
-TraceLevel9;
-TraceLevel10;
+TotalNumberOfParts;Մասերի ընդհանուր քանակը
+TotalProgrammeDuration;Հաղորդման ընդհանուր տևողությունը
+TraceLevel0;Հետագծման մակարդակ - 0
+TraceLevel5;Հետագծման մակարդակ - 5
+TraceLevel9;Հետագծման մակարդակ - 9
+TraceLevel10;Հետագծման մակարդակ - 10
 Track;Շավիղը
 Track_Count;Շավիղների ք-ը
-TrackFormat;
-TrackIndex;
-TrackUID;
+TrackFormat;Շավիղի ձևաչափը
+TrackIndex;Շավիղի ինդեքսը
+TrackUID;Շավիղի UID-ը
 transfer_characteristics;Փոխանցման բնութագրումը
-transfer_characteristics_Source;
-Translate_Reports;
+transfer_characteristics_Source;Փոխանցման բնութագրումը (աղբյուր)
+Translate_Reports;Թարգմանել հաշվետվությունները
 Translator;Hrant Ohanyan
-Transport;
+Transport;Տրանսպորտը
 Tree & Text;Ծառի տեսքով և տեքստ
 Tree;Ծառի տեսքով
 Trim_Center;
@@ -1443,70 +1500,70 @@ TrimMode5i;
 TrimMode6i;
 TrimMode7i;
 TrimMode8i;
-TruePeakLevel;
-TruePeakLevel_Album;
-Type;
-Type_Composer;
-Type_Conductor;
-Type_Cover;
-Type_Cover_Back;
-Type_Cover_Media;
-Type_DuringPerformance;
-Type_DuringRecording;
-Type_FileIcon;
-Type_FileIcon_32x32;
-Type_Illustration;
-Type_LeafletPage;
-Type_Lyricist;
-Type_Performer;
-Type_Performer_Lead;
-Type_PerformerLogo;
-Type_Picture;
-Type_PublisherLogo;
-Type_RecordingLocation;
-Type_ScreenCapture;
-Type_Thumbnail;
-TypeDefinition;
-UniqueID;Բացառիկ ID-ին
+TruePeakLevel;Իրական գագաթի մակարդակը
+TruePeakLevel_Album;Իրական գագաթի մակարդակը (ալբոմ)
+Type;Տեսակը
+Type_Composer;Կոմպոզիտորը
+Type_Conductor;Դիրիժորը
+Type_Cover;Կազմը
+Type_Cover_Back;Կազմը (հետևի)
+Type_Cover_Media;Կազմը (կրիչ)
+Type_DuringPerformance;Ելույթի ժամանակ
+Type_DuringRecording;Ձայնագրման ժամանակ
+Type_FileIcon;Ֆայլի պատկերակը
+Type_FileIcon_32x32;Ֆայլի պատկերակը (32x32)
+Type_Illustration;Նկարազարդում
+Type_LeafletPage;Գրքույկի էջ
+Type_Lyricist;Խոսքերի հեղինակը
+Type_Performer;Կատարողը
+Type_Performer_Lead;Կատարողը (գլխավոր)
+Type_PerformerLogo;Կատարողի լոգոն
+Type_Picture;Նկար
+Type_PublisherLogo;Թողարկողի լոգոն
+Type_RecordingLocation;Գրելու տեղը
+Type_ScreenCapture;Էկրանի նկար
+Type_Thumbnail;Մանրապատկեր
+TypeDefinition;Տեսակի սահմանումը
+UniqueID;Եզակի ID-ն
 UniversalAdID;
-UniversalAdID_Registry;
-UniversalAdID_Value;
+UniversalAdID_Registry;Universal Ad ID ռեգիստրը
+UniversalAdID_Value;Universal Ad ID արժեքը
 Unknown;Անհայտ է
 Url;Հղումը
-Value;
+Value;Արժեքը
 Video stream(s);Տեսահոսքը
 Video;Տեսանյութը
 Video_Codec_List;Տեսակոդավորիչները
-Video_Delay;Տեսանյութի դադարը
-Video_Format_List;
-Video_Format_WithHint_List;
-Video_Language_List;
+Video_Delay;Հապաղումը տեսանյութի նկատմամբ
+Video_Format_List;Տեսանյութի տեսակները
+Video_Format_WithHint_List;Տեսանյութի տեսակները (հուշումներով)
+Video_Language_List;Տեսանյութի լեզուները
 Video_No;Չկա տեսանյութ
-Video0_Delay;Տեսանյութի դադարը
+Video0_Delay;Տեսանյութի հապաղումը
 Video1;Առաջին տեսահոսքը
-Video2;
-Video3;
-VideoComments;
+Video2;Երկրորդ տեսահոսքը
+Video3;Երրորդ տեսահոսքը
+VideoComments;Տեսանյութի մեկնաբանություններ
 VideoCount;Տեսահոսքերի ք-ը
 View;Տեսքը
 View_Hint;Պատկերման եղանակը
-Views;
+Views;Տեսքեր
 Warning : more streams in the files;Ուշադրություն. ֆայլում դեռ կան հոսքեր
 Web;Կայքը
-WebSite;
+WebSite;Կայքը
 WebSite_Audio;Կոդավորիչի կայքը
 WebSite_Audio_More;Բացել (%Url%) կայքը՝ կոդավորիչը փնտրելու համար
 WebSite_General;Բացել այս ֆայլի վերարտադրման համար ծրագրի կայքը
-WebSite_General_More;Բացել այս ֆայլի վերարտադրման համար ծրագրի կայքը
+WebSite_General_More;Բացել այս ֆայլի վերարտադրման համար ծրագրի կայքը (%Url%)
 WebSite_Text;Տեքստային կոդավորիչի կայքը
 WebSite_Text_More;Բացել (%Url%) կայքը՝ տեքստային կոդավորիչի համար
 WebSite_Url;http://MediaArea.net/MediaInfo
 WebSite_Video;Տեսակոդավորիչի կայքը
 WebSite_Video_More;Բացել (%Url%) կայքը՝ այս տեսակոդավորիչի մանրամասների համար
 Width;Լայն-ը
-Width_CleanAperture;
+Width_CleanAperture;Մաքուր ապերտուրայի լայնությունը
 Width_Original;Օրիգինալի լայն-ը
-Window;
+Window;Պատուհան
 WriteMe;Նամակ հեղինակին
 WriteToTranslator;Նամակ թարգմանչին
 Written_Date;Գրելու ամսաթիվը
@@ -1514,7 +1571,7 @@ Written_Location;Գրելու տեղը
 WrittenBy;Գրվել է՝
 Yes;Այո
 Your system;Ձեր համակարգը
-Your translation;
-Zoom;
+Your translation;Ձեր թարգմանությունը
+Zoom;Խոշորացնել
 ZZ_Automatic_Percent;61
 ZZ_AutomaticLanguage_Percent;65

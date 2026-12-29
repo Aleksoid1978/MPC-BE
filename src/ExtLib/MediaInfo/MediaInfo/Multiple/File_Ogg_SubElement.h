@@ -39,6 +39,7 @@ protected :
     //Streams management
     void Streams_Fill();
     void Streams_Finish();
+    void Streams_Merge_Tags();
 
     //Buffer - File header
     void FileHeader_Parse ();
@@ -82,6 +83,7 @@ private :
 
     //Temp
     File__Analyze*  Parser;
+    bool            Parser_IsFlac;
     size_t          OldSize;
     bool            Identified;
     bool            WithType;

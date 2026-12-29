@@ -17,6 +17,60 @@
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+#if defined(MEDIAINFO_MK_YES) || defined(MEDIAINFO_ICC_YES) || defined(MEDIAINFO_PNG_YES) || defined(MEDIAINFO_PRORES_YES) || defined(MEDIAINFO_SPHERICALVIDEO_YES)
+//---------------------------------------------------------------------------
+
+namespace MediaInfoLib
+{
+
+using namespace ZenLib;
+
+//---------------------------------------------------------------------------
+const char* Mk_StereoMode(int64u StereoMode)
+{
+    switch (StereoMode)
+    {
+        case 0x00 : return ""; //Mono (default)
+        case 0x01 : return "Side by Side (left eye first)";
+        case 0x02 : return "Top-Bottom (right eye first)";
+        case 0x03 : return "Top-Bottom (left eye first)";
+        case 0x04 : return "Checkboard (right eye first)";
+        case 0x05 : return "Checkboard (left eye first)";
+        case 0x06 : return "Row Interleaved (right eye first)";
+        case 0x07 : return "Row Interleaved (left eye first)";
+        case 0x08 : return "Column Interleaved (right eye first)";
+        case 0x09 : return "Column Interleaved (left eye first)";
+        case 0x0A : return "Anaglyph (cyan/red)";
+        case 0x0B : return "Side by Side (right eye first)";
+        case 0x0C : return "Anaglyph (green/magenta)";
+        case 0x0D : return "Both Eyes laced in one block (left eye first)";
+        case 0x0E : return "Both Eyes laced in one block (right eye first)";
+        default   : return "";
+    }
+}
+
+//---------------------------------------------------------------------------
+const char* Mk_Video_Colour_Range(int8u range)
+{
+    switch (range)
+    {
+        case 1: return "Limited";
+        case 2: return "Full";
+        default: return "";
+    }
+}
+
+} //NameSpace
+
+//---------------------------------------------------------------------------
+#endif //...
+//---------------------------------------------------------------------------
+
+//***************************************************************************
+//
+//***************************************************************************
+
+//---------------------------------------------------------------------------
 #if defined(MEDIAINFO_MK_YES)
 //---------------------------------------------------------------------------
 
@@ -30,6 +84,9 @@
 #endif
 #if defined(MEDIAINFO_RM_YES)
     #include "MediaInfo/Multiple/File_Rm.h"
+#endif
+#if defined(MEDIAINFO_T35_YES)
+    #include "MediaInfo/Multiple/File_T35.h"
 #endif
 #if defined(MEDIAINFO_MPEG4V_YES)
     #include "MediaInfo/Video/File_Mpeg4v.h"
@@ -51,6 +108,9 @@
 #endif
 #if defined(MEDIAINFO_HEVC_YES)
     #include "MediaInfo/Video/File_Hevc.h"
+#endif
+#if defined(MEDIAINFO_VVC_YES)
+    #include "MediaInfo/Video/File_Vvc.h"
 #endif
 #if defined(MEDIAINFO_FFV1_YES)
     #include "MediaInfo/Video/File_Ffv1.h"
@@ -107,10 +167,13 @@
     #include "MediaInfo/MediaInfo_Events.h"
 #endif //MEDIAINFO_EVENTS
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
+#include "MediaInfo/MediaInfo_Internal.h"
+#include "ZenLib/File.h"
 #include <cstring>
 #include <cmath>
 #include <algorithm>
 #include <bitset>
+#include <set>
 #include <zlib.h>
 #include "ThirdParty/base64/base64.h"
 #if MEDIAINFO_EVENTS
@@ -137,6 +200,7 @@ enum service_kind
     Service_Max,
     Service_Default = Service_Max, // They are extra, actually not service
     Service_Forced,
+    Service_Disabled,
 };
 
 //---------------------------------------------------------------------------
@@ -182,6 +246,7 @@ namespace Elements
     const int64u Ebml_DocTypeVersion=0x287;
     const int64u Ebml_DocTypeReadVersion=0x285;
 
+#if MEDIAINFO_TRACE
     //RAWcooked
     const int64u RawcookedBlock=0x7262;
     const int64u RawcookedBlock_AfterData=0x02;
@@ -209,6 +274,7 @@ namespace Elements
     const int64u RawcookedTrack_MaskBaseBeforeData=0x03;
     const int64u RawcookedTrack_MaskBaseFileName=0x11;
     const int64u RawcookedTrack_MaskBaseInData=0x06;
+#endif //MEDIAINFO_TRACE
 
     //Segment
     const int64u Segment=0x8538067;
@@ -600,30 +666,6 @@ static const char* Mk_ContentCompAlgo(int64u Algo)
 }
 
 //---------------------------------------------------------------------------
-const char* Mk_StereoMode(int64u StereoMode)
-{
-    switch (StereoMode)
-    {
-        case 0x00 : return ""; //Mono (default)
-        case 0x01 : return "Side by Side (left eye first)";
-        case 0x02 : return "Top-Bottom (right eye first)";
-        case 0x03 : return "Top-Bottom (left eye first)";
-        case 0x04 : return "Checkboard (right eye first)";
-        case 0x05 : return "Checkboard (left eye first)";
-        case 0x06 : return "Row Interleaved (right eye first)";
-        case 0x07 : return "Row Interleaved (left eye first)";
-        case 0x08 : return "Column Interleaved (right eye first)";
-        case 0x09 : return "Column Interleaved (left eye first)";
-        case 0x0A : return "Anaglyph (cyan/red)";
-        case 0x0B : return "Side by Side (right eye first)";
-        case 0x0C : return "Anaglyph (green/magenta)";
-        case 0x0D : return "Both Eyes laced in one block (left eye first)";
-        case 0x0E : return "Both Eyes laced in one block (right eye first)";
-        default   : return "";
-    }
-}
-
-//---------------------------------------------------------------------------
 static const char* Mk_OriginalSourceMedium_From_Source_ID (const Ztring &Value)
 {
     if (Value.size()==6 && Value[0] == __T('0') && Value[1] == __T('0'))
@@ -746,18 +788,9 @@ extern std::string ExtensibleWave_ChannelMask_ChannelLayout(int32u ChannelMask);
 //---------------------------------------------------------------------------
 const char* Mpegv_colour_primaries(int8u colour_primaries);
 const char* Mpegv_transfer_characteristics(int8u transfer_characteristics);
+std::string Mpegv_colour_description(const char* Name, int64u Value);
 const char* Mpegv_matrix_coefficients(int8u matrix_coefficients);
 const char* Mpegv_matrix_coefficients_ColorSpace(int8u matrix_coefficients);
-
-const char* Mk_Video_Colour_Range(int8u range)
-{
-    switch (range)
-    {
-        case 1: return "Limited";
-        case 2: return "Full";
-        default: return "";
-    }
-}
 
 //---------------------------------------------------------------------------
 std::string File_Mpeg4_sv3d_ProjectionType(int8u Value);
@@ -817,11 +850,70 @@ File_Mk::File_Mk()
 File_Mk::~File_Mk()
 {
     delete[] CodecPrivate; //CodecPrivate=NULL;
+    #if defined(MEDIAINFO_T35_YES)
+        delete T35_Parser;
+    #endif //defined(MEDIAINFO_T35_YES)
 }
 
 //***************************************************************************
 // Streams management
 //***************************************************************************
+
+//---------------------------------------------------------------------------
+// Several values of a tag (e.g. in several languages), all are kept, in the order of the file
+static void Mk_Value_Add(Ztring& Item, const Ztring& Value)
+{
+    if (Item.empty())
+    {
+        Item=Value;
+        return;
+    }
+    const Ztring Separator(__T(" / "));
+    for (size_t Pos=0;;)
+    {
+        const auto End=Item.find(Separator, Pos);
+        if (!Item.compare(Pos, (End==string::npos?Item.size():End)-Pos, Value))
+            return; // Already present
+        if (End==string::npos)
+            break;
+        Pos=End+Separator.size();
+    }
+    Item+=Separator;
+    Item+=Value;
+}
+
+//---------------------------------------------------------------------------
+// Language code for comparisons, ISO 639-1 if any (e.g. "eng" and "en" are the same)
+static Ztring Mk_Language_Normalized(const Ztring& Language)
+{
+    if (Language.empty())
+        return __T("und");
+    Ztring Value(Language);
+    Value.MakeLowerCase();
+    if (Value.size()==3)
+    {
+        const Ztring& Iso639_1=MediaInfoLib::Config.Iso639_1_Get(Value);
+        if (!Iso639_1.empty())
+            return Iso639_1;
+    }
+    return Value;
+}
+
+//---------------------------------------------------------------------------
+// DefaultDuration is in whole nanoseconds, so 1/1.001 frame rates are not exact (e.g. 16683333 for 60000/1001), and the
+// rounding error at high frame rates is above the tolerance of the 1.001 detection when the frame rate is filled
+static float64 Mk_FrameRate_FromDefaultDuration(int64u DefaultDuration)
+{
+    const float64 FrameRate=((float64)1000000000)/DefaultDuration;
+    static const float64 Multipliers[]={1.000000, 1.001000, 1.001001};
+    for (const auto Multiplier : Multipliers)
+    {
+        const auto FrameRate_Int=float64_int64s(FrameRate*Multiplier);
+        if (FrameRate_Int && std::fabs(1000000000*Multiplier/FrameRate_Int-DefaultDuration)<1)
+            return FrameRate_Int/Multiplier;
+    }
+    return FrameRate;
+}
 
 //---------------------------------------------------------------------------
 void File_Mk::Streams_Finish()
@@ -831,12 +923,12 @@ void File_Mk::Streams_Finish()
     if (Duration!=0 && TimecodeScale!=0)
         Fill(Stream_General, 0, General_Duration, Duration*int64u_float64(TimecodeScale)/1000000.0, 0);
 
-    if (Retrieve(Stream_General, 0, General_IsStreamable).empty())
+    if (Retrieve_IsEmpty(Stream_General, 0, General_IsStreamable))
         Fill(Stream_General, 0, General_IsStreamable, "Yes");
 
     //Tags (General)
     for (tags::iterator Item=Segment_Tags_Tag_Items.begin(); Item!=Segment_Tags_Tag_Items.end(); ++Item)
-        if (!Item->first.TagTrackUID)
+        if (!Item->first.TagTrackUID && !Item->first.TagBlockAddIDValue)
         {
             for (tagspertrack::iterator Tag=Item->second.begin(); Tag!=Item->second.end(); ++Tag)
                 if ((Tag->first!=__T("Encoded_Library") || Retrieve(Stream_General, 0, "Encoded_Library")!=Tag->second) // Avoid repetition if Info block is same as tags
@@ -857,6 +949,7 @@ void File_Mk::Streams_Finish()
         }
         float64 FrameRate_FromTags = 0.0;
         bool HasStats=false;
+        size_t Track_StreamCount=1; //Several streams in the track, e.g. programs
 
         //Tags (per track)
         if (Temp->second.TrackUID && Temp->second.TrackUID!=(int64u)-1)
@@ -876,6 +969,7 @@ void File_Mk::Streams_Finish()
                     Ztring TagsList=Item2->second;
                     Item->second.erase(Item2);
                     bool Tags_Verified=false;
+                    bool Tags_CopiedByLavf=false;
                     {
                         Ztring Hutc = Retrieve(Stream_General, 0, "Encoded_Date");
                         Hutc.FindAndReplace(__T(" UTC"), Ztring());
@@ -893,7 +987,10 @@ void File_Mk::Streams_Finish()
                             Utc=Item2->second;
                             Item->second.erase(Item2);
                         }
-                        if (Utc>=Hutc)
+                        // libavformat does not compute statistics tags, it copies them from the source even if the track is transcoded or cut, with DateUTC; DURATION is not copied but written by libavformat
+                        if (App.find(__T("mkvpropedit"))!=0 && Retrieve(Stream_General, 0, "Encoded_Library").find(__T("Lavf"))==0)
+                            Tags_CopiedByLavf=true;
+                        if (Utc>=Hutc && !Tags_CopiedByLavf)
                             Tags_Verified=true;
                         else
                             Fill(StreamKind_Last, StreamPos_Last, "Statistics Tags Issue", App + __T(' ') + Utc + __T(" / ") + Retrieve(Stream_General, 0, "Encoded_Application") + __T(' ') + Hutc);
@@ -923,7 +1020,7 @@ void File_Mk::Streams_Finish()
                                     }
                                     else if (TempTag==__T("DURATION"))
                                     {
-                                        if (Tags_Verified)
+                                        if (Tags_Verified || Tags_CopiedByLavf)
                                         {
                                             ZtringList Parts;
                                             Parts.Separator_Set(0, ":");
@@ -1002,10 +1099,10 @@ void File_Mk::Streams_Finish()
 
                                     Item->second.erase(Item2);
                                 }
-                                if (Back == TagsList.end())
-                                    break;
                                 TempTag.clear();
                             }
+                            if (Back == TagsList.end())
+                                break;
                         }
                         else
                             TempTag+=*Back;
@@ -1038,7 +1135,7 @@ void File_Mk::Streams_Finish()
                             // Duration from tags not reliable, checking TrackDefaultDuration
                             if (CanBe1000 == CanBe1001 && Temp->second.TrackDefaultDuration)
                             {
-                                const float64 Duration_Default=((float64)1000000000)/Temp->second.TrackDefaultDuration;
+                                const float64 Duration_Default=Mk_FrameRate_FromDefaultDuration(Temp->second.TrackDefaultDuration);
                                 if (float64_int64s(Duration_Default) - Duration_Default*1.001000 > -0.000002
                                  && float64_int64s(Duration_Default) - Duration_Default*1.001000 < +0.000002) // Detection of precise 1.001 (e.g. 24000/1001) taking into account precision of 32-bit float
                                 {
@@ -1057,6 +1154,9 @@ void File_Mk::Streams_Finish()
                 }
 
                 //Filling
+                const auto Title=Segment_Tags_Tag_Titles_Tracks.find(Temp->second.TrackUID);
+                if (Title!=Segment_Tags_Tag_Titles_Tracks.end())
+                    Fill(StreamKind_Last, StreamPos_Last, "Title", Title->second, true); // The tag has the priority over the Name element
                 for (tagspertrack::iterator Tag=Item->second.begin(); Tag!=Item->second.end(); ++Tag)
                 {
                     if (!HasStats && Tag->first==__T("DURATION"))
@@ -1094,7 +1194,7 @@ void File_Mk::Streams_Finish()
                             }
                         }
                     }
-                    if (Tag->first!=__T("BPS") && (Tag->first!=__T("Language") || Retrieve(StreamKind_Last, StreamPos_Last, "Language").empty())) // Prioritize Tracks block over tags
+                    if (Tag->first!=__T("BPS") && (Tag->first!=__T("Language") || Retrieve_IsEmpty(StreamKind_Last, StreamPos_Last, "Language"))) // Prioritize Tracks block over tags
                         Fill(StreamKind_Last, StreamPos_Last, Tag->first.To_UTF8().c_str(), Tag->second);
                 }
             }
@@ -1108,8 +1208,8 @@ void File_Mk::Streams_Finish()
             if (Temp->second.DisplayAspectRatio>=1.333 && Temp->second.DisplayAspectRatio<=1.334)
                 Temp->second.DisplayAspectRatio=((float32)4)/3;
             Fill(Stream_Video, StreamPos_Last, Video_DisplayAspectRatio, Temp->second.DisplayAspectRatio, 3, true);
-            int64u Width=Retrieve(Stream_Video, StreamPos_Last, Video_Width).To_int64u();
-            int64u Height=Retrieve(Stream_Video, StreamPos_Last, Video_Height).To_int64u();
+            int64u Width=Retrieve_Value(Stream_Video, StreamPos_Last, Video_Width);
+            int64u Height=Retrieve_Value(Stream_Video, StreamPos_Last, Video_Height);
             if (Width)
                 Fill(Stream_Video, StreamPos_Last, Video_PixelAspectRatio, Temp->second.DisplayAspectRatio*Height/Width, 3, true);
         }
@@ -1117,13 +1217,32 @@ void File_Mk::Streams_Finish()
         if (Temp->second.Parser)
         {
             Fill(Temp->second.Parser);
-            if (Config->ParseSpeed<=1.0)
+            if (Config->ParseSpeed<1.0)
                 Temp->second.Parser->Open_Buffer_Unsynch();
         }
 
         //Video specific
         if (StreamKind_Last==Stream_Video)
         {
+            const auto& Projection=Temp->second.Projection;
+            if (!Projection.Type && !Projection.Yaw && !Projection.Pitch
+             && Projection.Roll>=-180 && Projection.Roll<=180)
+            {
+                // RFC 9559 stores counter-clockwise roll. Report clockwise rotation as in MP4.
+                // Rounded to the displayed precision so that a roll close to 0 or 180 is not shown as 0 or -180.
+                auto Rotation=std::round(-Projection.Roll*1000)/1000;
+                if (Rotation<=-180)
+                    Rotation+=360;
+                if (Rotation)
+                {
+                    Fill(Stream_Video, StreamPos_Last, Video_Rotation, Rotation, 3);
+                    Ztring Rotation_String=Ztring::ToZtring(Rotation, 3);
+                    Rotation_String.TrimRight(__T('0'));
+                    Rotation_String.TrimRight(__T('.'));
+                    Fill(Stream_Video, StreamPos_Last, Video_Rotation_String, Rotation_String+__T("\xB0"));
+                }
+            }
+
             //FrameRate
             bool IsVfr=false;
             bool RelyOnParser=false;
@@ -1134,14 +1253,11 @@ void File_Mk::Streams_Finish()
                 //Trying to detect VFR
                 std::vector<int64s> FrameRate_Between;
                 std::sort(Temp->second.TimeCodes.begin(), Temp->second.TimeCodes.end()); //This is PTS, no DTS --> Some frames are out of order
-                size_t FramesToAdd=0;
                 for (size_t Pos=1; Pos<Temp->second.TimeCodes.size(); Pos++)
                 {
                     int64u Duration=Temp->second.TimeCodes[Pos]-Temp->second.TimeCodes[Pos-1];
                     if (Duration)
                         FrameRate_Between.push_back(Duration);
-                    else
-                        FramesToAdd++;
                 }
                 if (FrameRate_Between.size()>=60+32) //Minimal 1 seconds (@60 fps)
                     FrameRate_Between.resize(FrameRate_Between.size()-16); //We remove the last ones, because this is PTS, no DTS --> Some frames are out of order
@@ -1163,29 +1279,35 @@ void File_Mk::Streams_Finish()
                         FrameRate_Between.resize(i+2);
                 }
 
-                if (FrameRate_Between.size()>=40)
-                    FrameRate_Between.resize(FrameRate_Between.size()-FrameRate_Between.size()/10); //We remove the last ones, in order to ignore skipped frames (bug of the muxer?)
-                else if (FrameRate_Between.size()>=7)
-                    FrameRate_Between.resize(FrameRate_Between.size()-4); //We remove the last ones, in order to ignore skipped frames (bug of the muxer?)
+                size_t FrameRate_Between_Kept=FrameRate_Between.size();
+                if (FrameRate_Between_Kept>=40)
+                    FrameRate_Between_Kept-=FrameRate_Between_Kept/10; //We remove the last ones, in order to ignore skipped frames (bug of the muxer?)
+                else if (FrameRate_Between_Kept>=7)
+                    FrameRate_Between_Kept-=4; //We remove the last ones, in order to ignore skipped frames (bug of the muxer?)
+                while (FrameRate_Between_Kept<FrameRate_Between.size() && FrameRate_Between[FrameRate_Between_Kept]==FrameRate_Between[FrameRate_Between_Kept-1])
+                    FrameRate_Between_Kept++; //Same duration as a kept one so not from skipped frames, removing only some of them would bias the average when time codes are rounded (e.g. 41 and 42 ms at 23.976 fps)
+                FrameRate_Between.resize(FrameRate_Between_Kept);
                 if (FrameRate_Between.size()>2
                  && FrameRate_Between[0]*0.9<FrameRate_Between[FrameRate_Between.size()-1]
                  && FrameRate_Between[0]*1.1>FrameRate_Between[FrameRate_Between.size()-1]
                  && TimecodeScale)
                 {
-                    float Time=0;
+                    float64 Time=0;
                     for (size_t i=0; i<FrameRate_Between.size(); i++)
                         Time += FrameRate_Between[i];
                     Time /= FrameRate_Between.size();
 
+                    float64 FrameRate_FromCluster=0;
                     if (Temp->second.TrackDefaultDuration && Time>=Temp->second.TrackDefaultDuration/TimecodeScale*0.95 && Time<=Temp->second.TrackDefaultDuration/TimecodeScale*1.05)
-                        Time=(float)Temp->second.TrackDefaultDuration/TimecodeScale; //TrackDefaultDuration is maybe more precise than the time code
+                        FrameRate_FromCluster=Mk_FrameRate_FromDefaultDuration(Temp->second.TrackDefaultDuration); //TrackDefaultDuration is maybe more precise than the time code
+                    else if (Time)
+                        FrameRate_FromCluster=1000000000/Time/TimecodeScale;
 
-                    if (Time)
+                    if (FrameRate_FromCluster)
                     {
-                        float32 FrameRate_FromCluster=1000000000/Time/TimecodeScale;
                         if (Temp->second.Parser)
                         {
-                            float32 FrameRate_FromParser=Temp->second.Parser->Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate).To_float32();
+                            float32 FrameRate_FromParser=Temp->second.Parser->Retrieve_Value(Stream_Video, StreamPos_Last, Video_FrameRate);
                             if (FrameRate_FromParser
                              && FrameRate_FromParser*2>FrameRate_FromCluster*0.9
                              && FrameRate_FromParser*2<FrameRate_FromCluster*1.1) //TODO: awfull method to detect interlaced content with one field per block
@@ -1209,15 +1331,14 @@ void File_Mk::Streams_Finish()
             }
 
             // In case there are not enough frames for computing frame rate, trying to rely on TrackDefaultDuration as a fallback
-            if (!IsVfr && !RelyOnParser && Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate).empty() && Temp->second.TrackDefaultDuration
+            if (!IsVfr && !RelyOnParser && Retrieve_IsEmpty(Stream_Video, StreamPos_Last, Video_FrameRate) && Temp->second.TrackDefaultDuration
              && Temp->second.TrackDefaultDuration!=32999999 // Seen in some 30 fps stream, not the one for all frames
              && Temp->second.TrackDefaultDuration!=41999998 // Seen in some 24 fps stream, not the one for all frames
              && Temp->second.TrackDefaultDuration!=41999999 // Seen in some 24 fps stream, not the one for all frames
                 )
             {
-                float32 FrameRate_FromCluster=1000000000/(float32)Temp->second.TrackDefaultDuration;
-                if (Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate).empty())
-                    Fill(Stream_Video, StreamPos_Last, Video_FrameRate, FrameRate_FromCluster);
+                if (Retrieve_IsEmpty(Stream_Video, StreamPos_Last, Video_FrameRate))
+                    Fill(Stream_Video, StreamPos_Last, Video_FrameRate, Mk_FrameRate_FromDefaultDuration(Temp->second.TrackDefaultDuration));
             }
 
             Fill(Stream_Video, StreamPos_Last, Video_FrameRate_Mode, IsVfr?"VFR":"CFR");
@@ -1237,56 +1358,11 @@ void File_Mk::Streams_Finish()
             }
 
             //Merge info about different HDR formats
-            auto HDR_Format=HDR.find(Video_HDR_Format);
-            if (HDR_Format!=HDR.end())
-            {
-                bitset<HdrFormat_Max> HDR_Present;
-                size_t HDR_FirstFormatPos=(size_t)-1;
-                for (size_t i=0; i<HdrFormat_Max; i++)
-                    if (!HDR_Format->second[i].empty())
-                    {
-                        if (HDR_FirstFormatPos==(size_t)-1)
-                            HDR_FirstFormatPos=i;
-                        HDR_Present[i]=true;
-                    }
-                bool LegacyStreamDisplay=MediaInfoLib::Config.LegacyStreamDisplay_Get();
-                for (const auto& HDR_Item: HDR)
-                {
-                    size_t i=HDR_FirstFormatPos;
-                    size_t HDR_FirstFieldNonEmpty=(size_t)-1;
-                    if (HDR_Item.first>Video_HDR_Format_Compatibility)
-                    {
-                        for (; i<HdrFormat_Max; i++)
-                        {
-                            if (!HDR_Present[i])
-                                continue;
-                            if (HDR_FirstFieldNonEmpty==(size_t)-1 && !HDR_Item.second[i].empty())
-                                HDR_FirstFieldNonEmpty=i;
-                            if (!HDR_Item.second[i].empty() && HDR_Item.second[i]!=HDR_Item.second[HDR_FirstFieldNonEmpty])
-                                break;
-                        }
-                    }
-                    if (i==HdrFormat_Max && HDR_FirstFieldNonEmpty!=(size_t)-1)
-                        Fill(Stream_Video, 0, HDR_Item.first, HDR_Item.second[HDR_FirstFieldNonEmpty]);
-                    else
-                    {
-                        ZtringList Value;
-                        Value.Separator_Set(0, __T(" / "));
-                        if (i!=HdrFormat_Max)
-                            for (i=HDR_FirstFormatPos; i<HdrFormat_Max; i++)
-                            {
-                                if (!LegacyStreamDisplay && HDR_FirstFormatPos != HdrFormat_SmpteSt2086 && i >= HdrFormat_SmpteSt2086)
-                                    break;
-                                if (!HDR_Present[i])
-                                    continue;
-                                Value.push_back(HDR_Item.second[i]);
-                            }
-                        auto Value_Flat = Value.Read();
-                        if (!Value.empty() && Value_Flat.size() > (Value.size() - 1) * 3)
-                            Fill(Stream_Video, 0, HDR_Item.first, Value.Read());
-                    }
-                }
-            }
+            Fill_HDR(HDR);
+            #if defined(MEDIAINFO_T35_YES)
+                if (T35_Parser)
+                    T35_Parser->SmpteSt209450_Fill(this, Stream_Video, 0);
+            #endif //defined(MEDIAINFO_T35_YES)
         }
 
         //Delay
@@ -1304,9 +1380,9 @@ void File_Mk::Streams_Finish()
                     Delay+=((float64)Temp->second.Parser->Buffer_TotalBytes_FirstSynched)*1000/Temp->second.AvgBytesPerSec;
                 else
                 {
-                    int64u BitRate = Temp->second.Parser->Retrieve(Stream_Audio, 0, Audio_BitRate).To_int64u();
+                    int64u BitRate = Temp->second.Parser->Retrieve_Value(Stream_Audio, 0, Audio_BitRate);
                     if (BitRate == 0)
-                        BitRate = Temp->second.Parser->Retrieve(Stream_Audio, 0, Audio_BitRate_Nominal).To_int64u();
+                        BitRate = Temp->second.Parser->Retrieve_Value(Stream_Audio, 0, Audio_BitRate_Nominal).To_int64u();
                     if (BitRate)
                         Delay += ((float64)Temp->second.Parser->Buffer_TotalBytes_FirstSynched) * 1000 / BitRate;
                 }
@@ -1337,14 +1413,64 @@ void File_Mk::Streams_Finish()
             //else Duration_Temp.clear();
 
             #ifdef MEDIAINFO_PCM_YES
-                if (Temp->second.Parser && Retrieve(Stream_Audio, StreamPos_Last, Audio_Format)==__T("PCM"))
+                if (Temp->second.Parser->ParserName=="PCM" && Retrieve(Stream_Audio, StreamPos_Last, Audio_Format)==__T("PCM"))
                 {
                     Temp->second.Parser->Accept();
                     Temp->second.Parser->Fill(); // No need of any content for filling, so filling it even if very quick pass
                 }
             #endif //MEDIAINFO_PCM_YES
             Finish(Temp->second.Parser);
+
+            //Several audio streams in the track (e.g. programs), each one is merged in its own stream
+            const size_t Parser_Count=StreamKind_Last==Stream_Audio?Temp->second.Parser->Count_Get(Stream_Audio):0;
+            Ztring Track_ID;
+            ZtringList StreamSave;
+            ZtringListList StreamMoreSave;
+            if (Parser_Count>1)
+            {
+                //Content of the track is for all the streams, content from each stream is preferred
+                Clear(Stream_Audio, StreamPos_Last, Audio_Channel_s_);
+                Clear(Stream_Audio, StreamPos_Last, Audio_BitRate);
+                Clear(Stream_Audio, StreamPos_Last, Audio_BitRate_Encoded);
+                Clear(Stream_Audio, StreamPos_Last, Audio_SamplingRate);
+                Clear(Stream_Audio, StreamPos_Last, Audio_StreamSize);
+                Clear(Stream_Audio, StreamPos_Last, Audio_StreamSize_Encoded);
+                Track_ID=Retrieve(Stream_Audio, StreamPos_Last, Audio_ID);
+                StreamSave.Write(Stream_Texts((*File__Analyze::Stream)[Stream_Audio][StreamPos_Last]).Read());
+                StreamMoreSave.Write(Stream_More_Texts((*Stream_More)[Stream_Audio][StreamPos_Last]).Read());
+            }
+
             Merge(*Temp->second.Parser, StreamKind_Last, 0, StreamPos_Last);
+            if (Parser_Count>1)
+            {
+                const size_t StreamPos_Track=StreamPos_Last;
+                Fill(Stream_Audio, StreamPos_Track, Audio_ID, Track_ID+__T('-')+Temp->second.Parser->Retrieve(Stream_Audio, 0, Audio_ID), true);
+                for (size_t Parser_Pos=1; Parser_Pos<Parser_Count; Parser_Pos++)
+                {
+                    //Inserting the stream after the previous one of the track, and updating the streams of the next tracks
+                    const size_t StreamPos=StreamPos_Track+Parser_Pos;
+                    Stream_Prepare(Stream_Audio, StreamPos);
+                    for (std::map<int64u, stream>::iterator Other=Stream.begin(); Other!=Stream.end(); ++Other)
+                        if (Other!=Temp && Other->second.StreamKind==Stream_Audio && Other->second.StreamPos!=(size_t)-1 && Other->second.StreamPos>=StreamPos)
+                            Other->second.StreamPos++;
+
+                    //Content of the track
+                    for (size_t Pos=0; Pos<StreamSave.size(); Pos++)
+                        if (Pos!=General_ID && Retrieve_IsEmpty(Stream_Audio, StreamPos, Pos))
+                            Fill(Stream_Audio, StreamPos, Pos, StreamSave[Pos]);
+                    for (size_t Pos=0; Pos<StreamMoreSave.size(); Pos++)
+                    {
+                        Fill(Stream_Audio, StreamPos, StreamMoreSave(Pos, 0).To_UTF8().c_str(), StreamMoreSave(Pos, 1));
+                        Fill_SetOptions(Stream_Audio, StreamPos, StreamMoreSave(Pos, 0).To_UTF8().c_str(), StreamMoreSave(Pos, Info_Options).To_UTF8().c_str());
+                    }
+
+                    Merge(*Temp->second.Parser, Stream_Audio, Parser_Pos, StreamPos);
+                    Fill(Stream_Audio, StreamPos, Audio_ID, Track_ID+__T('-')+Temp->second.Parser->Retrieve(Stream_Audio, Parser_Pos, Audio_ID), true);
+                }
+                StreamKind_Last=Stream_Audio;
+                StreamPos_Last=StreamPos_Track;
+                Track_StreamCount=Parser_Count;
+            }
             //if (!Duration_Temp.empty()) Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Duration), Duration_Temp, true);
             if (Temp->second.StreamKind==Stream_Video && !Codec_Temp.empty())
                 Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Codec), Codec_Temp, true);
@@ -1353,7 +1479,7 @@ void File_Mk::Streams_Finish()
             #if defined(MEDIAINFO_DVDIF_YES)
                 if (StreamKind_Last==Stream_Video && Retrieve(Stream_Video, StreamPos_Last, Video_Format)==__T("DV"))
                 {
-                    if (Retrieve(Stream_General, 0, General_Recorded_Date).empty())
+                    if (Retrieve_IsEmpty(Stream_General, 0, General_Recorded_Date))
                         Fill(Stream_General, 0, General_Recorded_Date, Temp->second.Parser->Retrieve(Stream_General, 0, General_Recorded_Date));
 
                     //Video and Audio are together
@@ -1365,7 +1491,7 @@ void File_Mk::Streams_Finish()
                         size_t Pos=Count_Get(Stream_Audio)-1;
                         Merge(*Temp->second.Parser, Stream_Audio, Audio_Pos, StreamPos_Last);
                         Fill(Stream_Audio, Pos, Audio_MuxingMode, "DV");
-                        Fill(Stream_Audio, Pos, Audio_Duration, Retrieve(Stream_Video, Temp->second.StreamPos, Video_Duration));
+                        Fill(Stream_Audio, Pos, Audio_Duration, Retrieve(Stream_Video, Temp->second.StreamPos, Video_Duration), true);
                         Fill(Stream_Audio, Pos, "MuxingMode_MoreInfo", __T("Muxed in Video #")+Ztring().From_Number(Temp->second.StreamPos+1));
                         Fill(Stream_Audio, Pos, Audio_StreamSize_Encoded, 0); //Included in the DV stream size
                         Ztring ID=Retrieve(Stream_Audio, Pos, Audio_ID);
@@ -1376,6 +1502,38 @@ void File_Mk::Streams_Finish()
                     StreamPos_Last=Temp->second.StreamPos;
                 }
             #endif
+
+            //Video and Text are together, e.g. captions in the video stream or in its block additions
+            if (StreamKind_Last==Stream_Video)
+            {
+                std::vector<File__Analyze*> Text_Parsers(1, Temp->second.Parser);
+                #if defined(MEDIAINFO_T35_YES)
+                    if (T35_Parser && (Temp->first==T35_TrackNumber || (T35_TrackNumber==(int64u)-1 && !Temp->second.StreamPos))) //First video stream when the block additions are before their block
+                    {
+                        T35_Parser->GA94_03_Streams_Finish(T35_Parser, "ITU-T T.35");
+                        Text_Parsers.push_back(T35_Parser);
+                    }
+                #endif //defined(MEDIAINFO_T35_YES)
+                for (const auto Text_Parser : Text_Parsers)
+                    for (size_t Text_Pos=0; Text_Pos<Text_Parser->Count_Get(Stream_Text); Text_Pos++)
+                    {
+                        Fill_Flush();
+                        Stream_Prepare(Stream_Text);
+                        Merge(*Text_Parser, Stream_Text, Text_Pos, StreamPos_Last);
+                        if (Text_Parser!=Temp->second.Parser)
+                            Clear(Stream_Text, StreamPos_Last, Text_Duration); //It is the duration of the parsed block additions only
+                        Fill(Stream_Text, StreamPos_Last, "MuxingMode_MoreInfo", __T("Muxed in Video #")+Ztring().From_Number(Temp->second.StreamPos+1));
+                        const Ztring& Duration_Video=Retrieve(Stream_Video, Temp->second.StreamPos, Video_Duration);
+                        Fill(Stream_Text, StreamPos_Last, Text_Duration, Duration_Video.empty()?Retrieve(Stream_General, 0, General_Duration):Duration_Video, true); //Without statistics tags, the video duration comes later from the general one
+                        Ztring ID=Retrieve(Stream_Text, StreamPos_Last, Text_ID);
+                        Fill(Stream_Text, StreamPos_Last, Text_ID, Retrieve(Stream_Video, Temp->second.StreamPos, Video_ID)+__T("-")+ID, true);
+                        Fill(Stream_Text, StreamPos_Last, Text_Delay, Retrieve(Stream_Video, Temp->second.StreamPos, Video_Delay), true);
+                        Fill(Stream_Text, StreamPos_Last, Text_Delay_Source, Retrieve(Stream_Video, Temp->second.StreamPos, Video_Delay_Source), true);
+                    }
+
+                StreamKind_Last=Stream_Video;
+                StreamPos_Last=Temp->second.StreamPos;
+            }
 
             //Special case: AAC
             if (StreamKind_Last==Stream_Audio
@@ -1397,23 +1555,25 @@ void File_Mk::Streams_Finish()
             }
 
             //VFR
-            if (Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate_Mode)==__T("VFR") && Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate_Original).empty())
+            if (Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate_Mode)==__T("VFR") && Retrieve_IsEmpty(Stream_Video, StreamPos_Last, Video_FrameRate_Original))
             {
                 Fill(Stream_Video, StreamPos_Last, Video_FrameRate_Original, Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate));
                 Clear(Stream_Video, StreamPos_Last, Video_FrameRate);
+                Clear(Stream_Video, StreamPos_Last, Video_FrameRate_Num);
+                Clear(Stream_Video, StreamPos_Last, Video_FrameRate_Den);
             }
 
             //Crop
             if (Temp->second.PixelCropLeft || Temp->second.PixelCropRight)
             {
                 Fill(Stream_Video, StreamPos_Last, Video_Width_Original, Retrieve(Stream_Video, StreamPos_Last, Video_Width), true);
-                Fill(Stream_Video, StreamPos_Last, Video_Width, Retrieve(Stream_Video, StreamPos_Last, Video_Width).To_int64u()-Temp->second.PixelCropLeft-Temp->second.PixelCropRight, 10, true);
+                Fill(Stream_Video, StreamPos_Last, Video_Width, Retrieve_Value(Stream_Video, StreamPos_Last, Video_Width).To_int64u()-Temp->second.PixelCropLeft-Temp->second.PixelCropRight, 10, true);
                 Fill(Stream_Video, StreamPos_Last, Video_Width_Offset, Temp->second.PixelCropLeft, 10, true);
             }
             if (Temp->second.PixelCropTop || Temp->second.PixelCropBottom)
             {
                 Fill(Stream_Video, StreamPos_Last, Video_Height_Original, Retrieve(Stream_Video, StreamPos_Last, Video_Height), true);
-                Fill(Stream_Video, StreamPos_Last, Video_Height, Retrieve(Stream_Video, StreamPos_Last, Video_Height).To_int64u()-Temp->second.PixelCropTop-Temp->second.PixelCropBottom, 10, true);
+                Fill(Stream_Video, StreamPos_Last, Video_Height, Retrieve_Value(Stream_Video, StreamPos_Last, Video_Height).To_int64u()-Temp->second.PixelCropTop-Temp->second.PixelCropBottom, 10, true);
                 Fill(Stream_Video, StreamPos_Last, Video_Height_Offset, Temp->second.PixelCropTop, 10, true);
             }
         }
@@ -1423,6 +1583,27 @@ void File_Mk::Streams_Finish()
         {
             auto StreamKind_Last_Sav=StreamKind_Last;
             auto StreamPos_Last_Sav=StreamPos_Last;
+            #if MEDIAINFO_ADVANCED
+                if (Config->TimeCode_Dumps && StreamKind_Last==Stream_Video)
+                {
+                    //The frame rate of the track provides the expected time code values
+                    auto TimeCode_Dump=Config->TimeCode_Dumps->find(to_string(Temp->first)+"-Add-"+to_string(Add->first));
+                    if (TimeCode_Dump!=Config->TimeCode_Dumps->end())
+                    {
+                        TimeCode_Dump->second.FrameRate=Retrieve_Value(Stream_Video, StreamPos_Last, Video_FrameRate).To_float64();
+                        if (!TimeCode_Dump->second.FrameRate && Temp->second.TrackDefaultDuration)
+                            TimeCode_Dump->second.FrameRate=1000000000.0/Temp->second.TrackDefaultDuration;
+                    }
+                }
+            #endif //MEDIAINFO_ADVANCED
+            Add->second.Parser->Frame_Count_NotParsedIncluded=Temp->second.PacketCount; //Count of frames of the track
+            Add->second.Parser->FrameInfo.PTS=Temp->second.TimeCode_Last==(int64u)-1?(int64u)-1:(Temp->second.TimeCode_Last*TimecodeScale); //Time stamp of the last frame of the track
+            if (StreamKind_Last==Stream_Video) //Duration of a frame of the track, for the values not yet checked without TrackDefaultDuration
+            {
+                const auto FrameRate=Retrieve_Value(Stream_Video, StreamPos_Last, Video_FrameRate).To_float64();
+                if (FrameRate)
+                    Add->second.Parser->FrameInfo.DUR=float64_int64s(1000000000/FrameRate);
+            }
             Finish(Add->second.Parser);
             Merge(*Add->second.Parser);
             if (StreamKind_Last!=StreamKind_Last_Sav || StreamPos_Last!=StreamPos_Last_Sav)
@@ -1430,33 +1611,69 @@ void File_Mk::Streams_Finish()
                 Fill(StreamKind_Last, StreamPos_Last, Other_ID, to_string(Temp->first)+"-Add-"+to_string(Add->first));
                 Fill(StreamKind_Last, StreamPos_Last, Other_MuxingMode, "BlockAddition");
 
-                //Tags (BlockID)
+                //Duration, frame rate and frame count of the track, the block additions are about its frames
+                const Ztring& Duration_Track=Retrieve(StreamKind_Last_Sav, StreamPos_Last_Sav, Fill_Parameter(StreamKind_Last_Sav, Generic_Duration));
+                const Ztring& Duration=Duration_Track.empty()?Retrieve(Stream_General, 0, General_Duration):Duration_Track; //Without statistics tags, the duration of the track comes later from the general one
+                const Ztring& FrameRate=Retrieve(StreamKind_Last_Sav, StreamPos_Last_Sav, Fill_Parameter(StreamKind_Last_Sav, Generic_FrameRate));
+                const Ztring& FrameCount=Retrieve(StreamKind_Last_Sav, StreamPos_Last_Sav, Fill_Parameter(StreamKind_Last_Sav, Generic_FrameCount));
+                Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Duration), Duration);
+                Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_FrameRate), FrameRate);
+                Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_FrameRate_Num), Retrieve(StreamKind_Last_Sav, StreamPos_Last_Sav, Fill_Parameter(StreamKind_Last_Sav, Generic_FrameRate_Num)));
+                Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_FrameRate_Den), Retrieve(StreamKind_Last_Sav, StreamPos_Last_Sav, Fill_Parameter(StreamKind_Last_Sav, Generic_FrameRate_Den)));
+                if (!FrameCount.empty())
+                    Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_FrameCount), FrameCount);
+                else if (!Duration.empty() && !FrameRate.empty())
+                    Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_FrameCount), Duration.To_int64s()*FrameRate.To_float64()/1000, 0); //As it is computed later for the track
+
+                //Tags (BlockID), the ones for this track have the priority over the ones for all tracks
+                tagspertrack Tags;
                 for (tags::iterator Item = Segment_Tags_Tag_Items.begin(); Item != Segment_Tags_Tag_Items.end(); ++Item)
-                    if (Item->first.TagTrackUID == Temp->second.TrackUID && Item->first.TagBlockAddIDValue == Add->first)
+                    if ((Item->first.TagTrackUID == Temp->second.TrackUID || (!Item->first.TagTrackUID && Add->first)) && Item->first.TagBlockAddIDValue == Add->first)
                     {
                         for (tagspertrack::iterator Tag = Item->second.begin(); Tag != Item->second.end(); ++Tag)
-                            if ((Tag->first != __T("Encoded_Library") || Retrieve(Stream_General, 0, "Encoded_Library") != Tag->second) // Avoid repetition if Info block is same as tags
-                                && (Tag->first != __T("Encoded_Date") || Retrieve(StreamKind_Last, StreamPos_Last, "Encoded_Date") != Tag->second)
-                                && (Tag->first != __T("Title") || Retrieve(StreamKind_Last, StreamPos_Last, "Title") != Tag->second))
-                                Fill(StreamKind_Last, StreamPos_Last, Tag->first == __T("Title") ? "TimeCode_Source" : Tag->first.To_UTF8().c_str(), Tag->second);
+                            Tags[Tag->first] = Tag->second;
                     }
+                for (tagspertrack::iterator Tag = Tags.begin(); Tag != Tags.end(); ++Tag)
+                    if ((Tag->first != __T("Encoded_Library") || Retrieve(Stream_General, 0, "Encoded_Library") != Tag->second) // Avoid repetition if Info block is same as tags
+                        && (Tag->first != __T("Encoded_Date") || Retrieve(StreamKind_Last, StreamPos_Last, "Encoded_Date") != Tag->second)
+                        && (Tag->first != __T("Title") || Retrieve(StreamKind_Last, StreamPos_Last, "Title") != Tag->second)
+                        && Tag->first != __T("TimeCode_FirstFrame") && Tag->first != __T("TimeCode_Source")) // The time code is the one from the block additions, not the one from a TIMECODE tag
+                        Fill(StreamKind_Last, StreamPos_Last, Tag->first == __T("Title") ? "TimeCode_Source" : Tag->first.To_UTF8().c_str(), Tag->second);
 
                 StreamKind_Last=StreamKind_Last_Sav;
                 StreamPos_Last=StreamPos_Last_Sav;
             }
         }
 
-        if (Temp->second.FrameRate!=0 && Retrieve(Stream_Video, StreamPos_Last, Video_FrameRate).empty())
+        if (Temp->second.FrameRate!=0 && Retrieve_IsEmpty(Stream_Video, StreamPos_Last, Video_FrameRate))
             Fill(Stream_Video, StreamPos_Last, Video_FrameRate, Temp->second.FrameRate, 3);
 
-        //Flags
-        Fill(StreamKind_Last, StreamPos_Last, "Default", Temp->second.ServiceKind[Service_Default]?"Yes":"No");
-        Fill(StreamKind_Last, StreamPos_Last, "Forced", Temp->second.ServiceKind[Service_Forced]?"Yes":"No");
-        for (auto i = 0; i < Service_Max; i++) {
-            if (Temp->second.ServiceKind[i]) {
-                Fill(StreamKind_Last, StreamPos_Last, "ServiceKind", Matroska_ServiceKind[i]);
-                Fill(StreamKind_Last, StreamPos_Last, "ServiceKind/String", Matroska_ServiceKind_String[i]);
+        //Flags, for each stream of the track
+        for (size_t StreamPos=StreamPos_Last; StreamPos<StreamPos_Last+Track_StreamCount; StreamPos++)
+        {
+            Fill(StreamKind_Last, StreamPos, "Default", Temp->second.ServiceKind[Service_Default]?"Yes":"No");
+            Fill(StreamKind_Last, StreamPos, "Forced", Temp->second.ServiceKind[Service_Forced]?"Yes":"No");
+            if (Temp->second.ServiceKind[Service_Disabled])
+                Fill(StreamKind_Last, StreamPos, "Disabled", "Yes");
+            for (auto i = 0; i < Service_Max; i++) {
+                if (Temp->second.ServiceKind[i]) {
+                    Fill(StreamKind_Last, StreamPos, "ServiceKind", Matroska_ServiceKind[i]);
+                    Fill(StreamKind_Last, StreamPos, "ServiceKind/String", Matroska_ServiceKind_String[i]);
+                }
             }
+        }
+    }
+
+    //Tags (attachments)
+    for (const auto& AttachedFile : AttachedFiles)
+    {
+        const auto Item = Segment_Tags_Tag_Items_Attachments.find(AttachedFile.FileUID);
+        if (Item != Segment_Tags_Tag_Items_Attachments.end() && AttachedFile.StreamPos < Count_Get(Stream_Image))
+        {
+            const auto Title = Segment_Tags_Tag_Titles_Attachments.find(AttachedFile.FileUID);
+            if (Title != Segment_Tags_Tag_Titles_Attachments.end())
+                Fill(Stream_Image, AttachedFile.StreamPos, "Title", Title->second, true); // The tag has the priority over the FileDescription element
+            Segment_Tags_Tag_Fill(Stream_Image, AttachedFile.StreamPos, Item->second);
         }
     }
 
@@ -1466,11 +1683,15 @@ void File_Mk::Streams_Finish()
         for (EditionEntries_Pos=0; EditionEntries_Pos<EditionEntries.size(); EditionEntries_Pos++)
         {
             Stream_Prepare(Stream_Menu);
+            const auto Item = Segment_Tags_Tag_Items_Editions.find(EditionEntries[EditionEntries_Pos].EditionUID);
+            if (Item != Segment_Tags_Tag_Items_Editions.end())
+                Segment_Tags_Tag_Fill(Stream_Menu, StreamPos_Last, Item->second); // Tags (edition)
             Fill(Stream_Menu, StreamPos_Last, Menu_Chapters_Pos_Begin, Count_Get(Stream_Menu, StreamPos_Last), 10, true);
             for (ChapterAtoms_Pos=0; ChapterAtoms_Pos<EditionEntries[EditionEntries_Pos].ChapterAtoms.size(); ChapterAtoms_Pos++)
             {
                 if (EditionEntries[EditionEntries_Pos].ChapterAtoms[ChapterAtoms_Pos].ChapterTimeStart!=(int64u)-1)
                 {
+                    const auto Titles=Segment_Tags_Tag_Titles_Chapters.find(EditionEntries[EditionEntries_Pos].ChapterAtoms[ChapterAtoms_Pos].ChapterUID);
                     Ztring Text;
                     for (ChapterDisplays_Pos=0; ChapterDisplays_Pos<EditionEntries[EditionEntries_Pos].ChapterAtoms[ChapterAtoms_Pos].ChapterDisplays.size(); ChapterDisplays_Pos++)
                     {
@@ -1483,7 +1704,15 @@ void File_Mk::Streams_Finish()
                             if (!PerLanguage.empty())
                                 PerLanguage+=__T(':');
                         }
-                        PerLanguage+=EditionEntries[EditionEntries_Pos].ChapterAtoms[ChapterAtoms_Pos].ChapterDisplays[ChapterDisplays_Pos].ChapString;
+                        const Ztring* ChapString=&EditionEntries[EditionEntries_Pos].ChapterAtoms[ChapterAtoms_Pos].ChapterDisplays[ChapterDisplays_Pos].ChapString;
+                        if (Titles!=Segment_Tags_Tag_Titles_Chapters.end())
+                        {
+                            const auto& ChapLanguage=EditionEntries[EditionEntries_Pos].ChapterAtoms[ChapterAtoms_Pos].ChapterDisplays[ChapterDisplays_Pos].ChapLanguage;
+                            const auto Title=Titles->second.find(Mk_Language_Normalized(ChapLanguage.empty()?Ztring(__T("eng")):ChapLanguage)); // eng is the default language of a chapter
+                            if (Title!=Titles->second.end())
+                                ChapString=&Title->second; // The tag has the priority over the ChapString element
+                        }
+                        PerLanguage+=*ChapString;
                         Text+=PerLanguage+__T(" - ");
                     }
                     Ztring Time=Ztring().Duration_From_Milliseconds(EditionEntries[EditionEntries_Pos].ChapterAtoms[ChapterAtoms_Pos].ChapterTimeStart/1000000).To_UTF8().c_str();
@@ -1526,7 +1755,7 @@ void File_Mk::Read_Buffer_Unsynched()
 
 //---------------------------------------------------------------------------
 #if MEDIAINFO_SEEK
-size_t File_Mk::Read_Buffer_Seek(size_t Method, int64u Value, int64u ID)
+size_t File_Mk::Read_Buffer_Seek(size_t /*Method*/, int64u /*Value*/, int64u /*ID*/)
 {
     //Currently stupidely go back to 0 //TODO: 
     GoTo(Buffer_TotalBytes_FirstSynched);
@@ -1534,6 +1763,29 @@ size_t File_Mk::Read_Buffer_Seek(size_t Method, int64u Value, int64u ID)
     return 1;
 }
 #endif //MEDIAINFO_SEEK
+
+//***************************************************************************
+// Buffer - File header
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+bool File_Mk::FileHeader_Begin()
+{
+    //False positives detection: junk bytes are accepted before the EBML header, but not a PDF file (e.g. with a Matroska file as attachment)
+    if (!IsSub || IsFormatCandidate)
+    {
+        if (Buffer_Size<4)
+            return false; //Must wait for more data
+        if (CC4(Buffer)==0x25504446) //PDF
+        {
+            Reject("Matroska");
+            return false;
+        }
+    }
+
+    //All should be OK...
+    return true;
+}
 
 //***************************************************************************
 // Buffer - Synchro
@@ -1580,9 +1832,9 @@ bool File_Mk::Synchronize()
 void File_Mk::Read_Buffer_Continue()
 {
     //Handling CRC32 computing when there is no need of the data (data not parsed, only needed for CRC32)
-    if (CRC32Compute_SkipUpTo>File_Offset)
+    if (CRC32Compute_SkipUpTo>File_Offset+Buffer_Offset)
     {
-        int64u Size=CRC32Compute_SkipUpTo-File_Offset;
+        int64u Size=CRC32Compute_SkipUpTo-(File_Offset+Buffer_Offset);
         if (Element_Size>Size)
             Element_Size=Size;
         Element_Offset=Element_Size;
@@ -1629,8 +1881,56 @@ void File_Mk::Header_Parse()
     if (!Laces.empty())
     {
         Header_Fill_Code(Elements::Segment_Cluster_BlockGroup_Block_Lace, "Data");
-        Header_Fill_Size(Laces[Laces_Pos]);
+        Header_Fill_Size(Laces[Laces_Pos]<=Element_TotalSize_Get()?Laces[Laces_Pos]:Element_TotalSize_Get()); //Available bytes of a lace cut by the end of the file
         return;
+    }
+
+    //Probe of the middle of the file, a cluster is searched from the position of the jump (in the middle of a cluster if not from Cues)
+    if (Probe_MustSynchronize && Element_Level==3)
+    {
+        //Cluster ID, size, then Timestamp or CRC-32 (first element of a cluster)
+        size_t Pos=Buffer_Offset;
+        bool IsFound=false;
+        while (Pos+13<=Buffer_Size)
+        {
+            const int8u* Candidate=(const int8u*)memchr(Buffer+Pos, 0x1F, Buffer_Size-12-Pos);
+            if (!Candidate)
+            {
+                Pos=Buffer_Size-12;
+                break;
+            }
+            Pos=Candidate-Buffer;
+            if (Candidate[1]==0x43 && Candidate[2]==0xB6 && Candidate[3]==0x75 && Candidate[4])
+            {
+                size_t Size_Size=1;
+                while (!(Candidate[4]&(0x80>>(Size_Size-1))))
+                    Size_Size++;
+                if (Candidate[4+Size_Size]==0xE7 || Candidate[4+Size_Size]==0xBF)
+                {
+                    IsFound=true;
+                    break;
+                }
+            }
+            Pos++;
+        }
+        if (IsFound && Pos==Buffer_Offset)
+            Probe_MustSynchronize=false;
+        else if (File_Offset+Buffer_Offset>=Probe_WindowEnd)
+        {
+            Probe_End(); //No cluster in the window of the probe
+            return;
+        }
+        else if (Pos>Buffer_Offset)
+        {
+            Header_Fill_Code(Elements::Zero, "Junk");
+            Header_Fill_Size(Pos-Buffer_Offset);
+            return;
+        }
+        else
+        {
+            Element_WaitForMoreData();
+            return;
+        }
     }
 
     //Test of zero padding
@@ -1728,9 +2028,19 @@ void File_Mk::Header_Parse()
     //Filling
     Header_Fill_Code(Name, Ztring().From_Number(Name, 16));
     Header_Fill_Size(Element_Offset+Size);
+    if (Element_DeclaredEnd.size()<Element_Level)
+        Element_DeclaredEnd.resize(Element_Level);
+    Element_DeclaredEnd[Element_Level-1]=Size==0xFFFFFFFFFFFFFFLL?Element[Element_Level-1].Next:(File_Offset+Buffer_Offset+Element_Offset+Size); //Size 0 of a Segment changed to unlimited: up to the end of the upper element, as for an unlimited size
     }
 
-    if ((Name==Elements::Segment_Cluster_BlockGroup_Block || Name==Elements::Segment_Cluster_SimpleBlock) && Buffer_Offset+Element_Offset+Size>Buffer_Size && File_Buffer_Size_Hint_Pointer)
+    //End of the probe of the middle of the file, at the end of its window or at the first element which is not a cluster (e.g. Cues)
+    if (Probe_IsRunning && Element_Level==3 && ((NameIsValid && Name!=Elements::Segment_Cluster && Name!=Elements::Void) || File_Offset+Buffer_Offset>=Probe_WindowEnd))
+    {
+        Probe_End();
+        return;
+    }
+
+    if ((Name==Elements::Segment_Cluster_BlockGroup_Block || Name==Elements::Segment_Cluster_SimpleBlock) && Buffer_Offset+Element_Offset+Size>Buffer_Size && File_Offset+Buffer_Offset+Element_Offset+Size<=File_Size && File_Buffer_Size_Hint_Pointer) //Not for a block going past the end of the file, the missing bytes never come
     {
         int64u Buffer_Size_Target = (size_t)(Buffer_Offset + Element_Offset + Size - Buffer_Size + Element_Offset); //+Element_Offset for next packet header
 
@@ -2271,6 +2581,32 @@ void File_Mk::Data_Parse()
         GoTo(IsParsingSegmentTrack_SeekBackTo);
         IsParsingSegmentTrack_SeekBackTo=0;
     }
+
+    //End of the Cues parsed for the probe of the middle of the file, the probe starts at the first cluster they list in its window
+    if (Probe_IsWaitingForCues && Segment_Cues_End && File_Offset+Buffer_Offset+Element_Offset==Segment_Cues_End)
+    {
+        Probe_IsWaitingForCues=false;
+        while (Element_Level>(size_t)(Element_Offset==Element_Size?2:1))
+            Element_End0();
+        Probe_Start(Probe_CueClusterPos<Probe_WindowEnd?Probe_CueClusterPos:Probe_WindowBegin, Segment_Cues_End);
+    }
+
+    //End of the content parsed after a jump, the elements listed by a SeekHead found after the jump but located before it (e.g. mkvpropedit moving the SeekHead after the elements it appends at the end) are parsed now
+    const auto Position=File_Offset+Buffer_Offset+Element_Offset;
+    if (Segment_Seeks_RunBegin!=(int64u)-1 && !Probe_IsRunning && File_GoTo==(int64u)-1 && (Position==Segment_Offset_End || Position==Segment_Seeks_ParsedFrom))
+    {
+        Segment_Seeks_ParsedFrom=Segment_Seeks_RunBegin;
+        Segment_Seeks_RunBegin=(int64u)-1;
+        for (const auto& Seek : Segment_Seeks)
+            if (Seek.SeekID!=Elements::Segment_Cluster && Seek.SeekPosition>Segment_Seeks_JumpFrom && Seek.SeekPosition<Segment_Seeks_ParsedFrom && Seek.SeekPosition<Segment_Seeks_RunBegin)
+                Segment_Seeks_RunBegin=Seek.SeekPosition;
+        if (Segment_Seeks_RunBegin!=(int64u)-1 || Position!=Segment_Offset_End)
+        {
+            while (Element_Level>(size_t)(Element_Offset==Element_Size?2:1))
+                Element_End0();
+            JumpTo(Segment_Seeks_RunBegin!=(int64u)-1?Segment_Seeks_RunBegin:Segment_Offset_End);
+        }
+    }
 }
 
 //***************************************************************************
@@ -2303,6 +2639,12 @@ void File_Mk::CRC32()
         
         Get_L4(CRC32Compute[Element_Level-1].Expected,          "Value");
 
+        if (Element_DeclaredEnd[Element_Level-1]>File_Size)
+        {
+            Param_Info1("Not tested"); //The element goes past the end of the file, its content is not complete
+            CRC32Compute[Element_Level-1].UpTo=0;
+        }
+        else
         {
             Param_Info1(__T("Not tested ")+Ztring::ToZtring(Element_Level-1)+__T(' ')+Ztring::ToZtring(CRC32Compute[Element_Level-1].Expected));
             CRC32Compute[Element_Level-1].Computed=0xFFFFFFFF;
@@ -2423,6 +2765,11 @@ bool File_Mk::Rawcooked_Compressed_Start(rawcookedtrack::mask* Mask, bool UseMas
         //Sizes
         unsigned long Source_Size=(unsigned long)(Element_Size-Element_Offset);
         unsigned long Dest_Size=(unsigned long)Rawcooked_Compressed_Save_Element_Size;
+        if (Rawcooked_Compressed_Save_Element_Size/1032>Source_Size) // 1032 is the maximum zlib compression ratio
+        {
+            Param_Info("Problem during the decompression");
+            return false;
+        }
 
         //Uncompressing
         int8u* Dest=new int8u[(Mask && UseMask && Mask->Size>Dest_Size)?Mask->Size:Dest_Size];
@@ -2455,7 +2802,9 @@ bool File_Mk::Rawcooked_Compressed_Start(rawcookedtrack::mask* Mask, bool UseMas
         Rawcooked_Compressed_Save_Buffer_Offset=Buffer_Offset;
         Buffer_Offset=0;
         Rawcooked_Compressed_Save_Buffer=Buffer;
+        Rawcooked_Compressed_Save_Buffer_Size=Buffer_Size;
         Buffer=Dest;
+        Buffer_Size=(size_t)Dest_Size; //The bytes after the end of the copy are not readable
         Rawcooked_Compressed_Save_Element_Size=Element_Size;
         Element_Size=Dest_Size;
         Rawcooked_Compressed_Save_Element_Offset=Element_Offset;
@@ -2479,6 +2828,7 @@ void File_Mk::Rawcooked_Compressed_End(rawcookedtrack::mask* Mask, bool UseMask)
         delete[] Buffer; //Buffer=NULL;
     Buffer=Rawcooked_Compressed_Save_Buffer;
     Buffer_Offset=Rawcooked_Compressed_Save_Buffer_Offset;
+    Buffer_Size=Rawcooked_Compressed_Save_Buffer_Size;
     Element_Size=Rawcooked_Compressed_Save_Element_Size;
     Element_Offset=Element_Size;
     File_Offset-=Buffer_Offset+Rawcooked_Compressed_Save_Element_Offset;
@@ -2565,16 +2915,19 @@ void File_Mk::Rawcooked_InData(bool, bool UseMask)
 //---------------------------------------------------------------------------
 void File_Mk::RawcookedBlock()
 {
-    if (Trace_Activated)
+    if (!Trace_Activated)
     {
-        Element_Info1(Ztring().From_Number(RawcookedTrack_Data.FramePos));
-        RawcookedTrack_Data.FramePos++;
-        if (RawcookedTrack_Data.FramePos>10)
-        {
-            Trace_Activated_Save=true;
-            Trace_Activated=false;
-            Skip_XX(Element_Size,                               "");
-        }
+        Skip_XX(Element_Size,                                   "Data"); //Content is used only for the trace
+        return;
+    }
+
+    Element_Info1(Ztring().From_Number(RawcookedTrack_Data.FramePos));
+    RawcookedTrack_Data.FramePos++;
+    if (RawcookedTrack_Data.FramePos>10)
+    {
+        Trace_Activated_Save=true;
+        Trace_Activated=false;
+        Skip_XX(Element_Size,                               "");
     }
 }
 
@@ -2594,6 +2947,11 @@ void File_Mk::RawcookedBlock_FileHash()
 //---------------------------------------------------------------------------
 void File_Mk::RawcookedSegment()
 {
+    if (!Trace_Activated)
+    {
+        Skip_XX(Element_Size,                                   "Data"); //Content is used only for the trace
+        return;
+    }
 }
 
 //---------------------------------------------------------------------------
@@ -2611,6 +2969,12 @@ void File_Mk::RawcookedSegment_LibraryVersion()
 //---------------------------------------------------------------------------
 void File_Mk::RawcookedTrack()
 {
+    if (!Trace_Activated)
+    {
+        Skip_XX(Element_Size,                                   "Data"); //Content is used only for the trace
+        return;
+    }
+
     if (RawcookedTrack_Data.FramePos>10)
     {
         Element_Level--;
@@ -2634,6 +2998,7 @@ void File_Mk::Segment()
     Segment_Offset_End=File_Offset+Buffer_Offset+Element_TotalSize_Get();
     Segment_Tracks_Count=0;
     Segment_Tracks_SeekBack_Attempted=false;
+    Segment_Seeks.clear();
 
     #if MEDIAINFO_TRACE
         Trace_Segment_Cluster_Count=0;
@@ -2646,6 +3011,7 @@ void File_Mk::Segment_Attachments_AttachedFile()
     AttachedFile_FileName.clear();
     AttachedFile_FileMimeType.clear();
     AttachedFile_FileDescription.clear();
+    AttachedFiles.emplace_back();
 }
 
 //---------------------------------------------------------------------------
@@ -2697,6 +3063,7 @@ void File_Mk::Segment_Attachments_AttachedFile_FileData()
         }
 
         #if MEDIAINFO_TRACE
+            const auto Trace_DoNotSave_Save=Trace_DoNotSave;
             if (Trace_Activated)
             {
                 //Parsing
@@ -2706,12 +3073,22 @@ void File_Mk::Segment_Attachments_AttachedFile_FileData()
                 MI.Open_Buffer_Init(Element_Size-Element_Offset);
                 MI.Open_Buffer_Continue(Buffer+Buffer_Offset+(size_t)Element_Offset, (size_t)(Element_Size-Element_Offset));
                 MI.Open_Buffer_Finalize();
-                Element[Element_Level].TraceNode.TakeChilrenFrom(MI.Info->Element[0].TraceNode);
+                if (!MI.Info->Element[0].TraceNode.Children.empty())
+                {
+                    Element[Element_Level].TraceNode.TakeChilrenFrom(MI.Info->Element[0].TraceNode);
+                    Trace_DoNotSave=true; //Data traced here, not again by Attachment()
+                }
             }
         #endif //MEDIAINFO_TRACE
 
         //Filling
+        auto Image_Count=Count_Get(Stream_Image);
         Attachment("Attachment", Ztring().From_UTF8(AttachedFile_FileDescription.empty() ? AttachedFile_FileName : AttachedFile_FileDescription), Ztring(),  Ztring().From_UTF8(AttachedFile_FileMimeType));
+        #if MEDIAINFO_TRACE
+            Trace_DoNotSave=Trace_DoNotSave_Save;
+        #endif //MEDIAINFO_TRACE
+        if (Count_Get(Stream_Image)>Image_Count && !AttachedFiles.empty())
+            AttachedFiles.back().StreamPos=Count_Get(Stream_Image)-1;
 
         #if MEDIAINFO_EVENTS
             {
@@ -2729,6 +3106,18 @@ void File_Mk::Segment_Attachments_AttachedFile_FileData()
 }
 
 //---------------------------------------------------------------------------
+void File_Mk::Segment_Attachments_AttachedFile_FileUID()
+{
+    //Parsing
+    int64u Data=UInteger_Get();
+
+    FILLING_BEGIN();
+        if (!AttachedFiles.empty())
+            AttachedFiles.back().FileUID=Data;
+    FILLING_END();
+}
+
+//---------------------------------------------------------------------------
 void File_Mk::Segment_Chapters_EditionEntry()
 {
     //Filling
@@ -2737,11 +3126,35 @@ void File_Mk::Segment_Chapters_EditionEntry()
 }
 
 //---------------------------------------------------------------------------
+void File_Mk::Segment_Chapters_EditionEntry_EditionUID()
+{
+    //Parsing
+    int64u Data=UInteger_Get();
+
+    FILLING_BEGIN();
+        if (EditionEntries_Pos<EditionEntries.size())
+            EditionEntries[EditionEntries_Pos].EditionUID=Data;
+    FILLING_END();
+}
+
+//---------------------------------------------------------------------------
 void File_Mk::Segment_Chapters_EditionEntry_ChapterAtom()
 {
     //Filling
     ChapterAtoms_Pos=EditionEntries[EditionEntries_Pos].ChapterAtoms.size();
     EditionEntries[EditionEntries_Pos].ChapterAtoms.resize(ChapterAtoms_Pos+1);
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Segment_Chapters_EditionEntry_ChapterAtom_ChapterUID()
+{
+    //Parsing
+    int64u Data=UInteger_Get();
+
+    FILLING_BEGIN();
+        if (EditionEntries_Pos<EditionEntries.size() && ChapterAtoms_Pos<EditionEntries[EditionEntries_Pos].ChapterAtoms.size())
+            EditionEntries[EditionEntries_Pos].ChapterAtoms[ChapterAtoms_Pos].ChapterUID=Data;
+    FILLING_END();
 }
 
 //---------------------------------------------------------------------------
@@ -2835,13 +3248,16 @@ void File_Mk::Segment_Cluster()
 
             //Specific cases
             #ifdef MEDIAINFO_AAC_YES
-                if (Retrieve(Temp->second.StreamKind, Temp->second.StreamPos, Audio_CodecID).find(__T("A_AAC/"))==0)
-                    ((File_Aac*)Stream[Temp->first].Parser)->Mode=File_Aac::Mode_payload; //In case AudioSpecificConfig is not present
+                if (Temp->second.Parser_IsAacRaw && Retrieve(Temp->second.StreamKind, Temp->second.StreamPos, Audio_CodecID).find(__T("A_AAC/"))==0)
+                    ((File_Aac*)Temp->second.Parser)->Mode=File_Aac::Mode_payload; //In case AudioSpecificConfig is not present
             #endif //MEDIAINFO_AAC_YES
         }
     }
     Segment_Cluster_Count++;
     Segment_Cluster_TimeCode_Value=0; //Default
+    if (Segment_Cluster_First==(int64u)-1)
+        Segment_Cluster_First=File_Offset+Buffer_Offset;
+    Segment_Cluster_End=File_Offset+Buffer_Offset+Element_TotalSize_Get();
 }
 
 //---------------------------------------------------------------------------
@@ -2849,6 +3265,9 @@ void File_Mk::Segment_Cluster_BlockGroup()
 {
     Segment_Cluster_BlockGroup_BlockDuration_Value=(int64u)-1;
     Segment_Cluster_BlockGroup_BlockDuration_TrackNumber=(int64u)-1;
+    Segment_Cluster_BlockGroup_Block_TimeCode=(int64u)-1;
+    Segment_Cluster_BlockGroup_Block_IsParsed=false;
+    Segment_Cluster_BlockGroup_BlockAdditions_Pending.clear();
 }
 
 //---------------------------------------------------------------------------
@@ -2862,6 +3281,7 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
 
     //Parsing
     Get_EB (TrackNumber,                                        "TrackNumber"); Element_Info1(TrackNumber);
+    Segment_Cluster_BlockGroup_Block_IsParsed=true;
 
     //Finished?
     stream& streamItem = Stream[TrackNumber];
@@ -2873,9 +3293,10 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
             //else
             //    Element_Set_Remove_Children_IfNoErrors();
         }
+        const size_t Trace_Block_Count=streamItem.Trace_Segment_Cluster_Block_Count; //Copy, a finish during the parsing of the block deletes the streams
     #endif // MEDIAINFO_TRACE
     streamItem.PacketCount++;
-    if (streamItem.Searching_Payload || streamItem.Searching_TimeStamps || streamItem.Searching_TimeStamp_Start)
+    if (streamItem.Searching_Payload || streamItem.Searching_TimeStamps || streamItem.Searching_TimeStamp_Start || streamItem.TimeCode_Start==(int64u)-1 || !streamItem.BlockAdditions.empty()) //First time stamp also of tracks without parser (e.g. subtitles), for their delay
     {
         //Parsing
         int16u TimeCodeU;
@@ -2887,7 +3308,7 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
         #endif //MEDIAINFO_DEMUX
 
         FILLING_BEGIN();
-            if (Segment_Cluster_TimeCode_Value+TimeCode<streamItem.TimeCode_Start) //Does not work well: streamItem.Searching_TimeStamp_Start)
+            if (Segment_Cluster_TimeCode_Value+TimeCode<streamItem.TimeCode_Start && !Probe_IsRunning) //Does not work well: streamItem.Searching_TimeStamp_Start)
             {
                 FILLING_BEGIN();
                       streamItem.TimeCode_Start=Segment_Cluster_TimeCode_Value+TimeCode;
@@ -2895,15 +3316,15 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
                 FILLING_END();
             }
             if (streamItem.Searching_TimeStamps)
-            {
                 streamItem.TimeCodes.push_back(Segment_Cluster_TimeCode_Value+TimeCode);
-                if (streamItem.TimeCodes.size()>128)
-                    streamItem.Searching_TimeStamps=false;
-            }
+            Segment_Cluster_BlockGroup_Block_TimeCode=Segment_Cluster_TimeCode_Value+TimeCode; //The block additions are about a frame of the track
+            if (!streamItem.BlockAdditions.empty() && (streamItem.TimeCode_Last==(int64u)-1 || streamItem.TimeCode_Last<Segment_Cluster_BlockGroup_Block_TimeCode))
+                streamItem.TimeCode_Last=Segment_Cluster_BlockGroup_Block_TimeCode; //The last one is the one with the highest time stamp
 
             if (Segment_Cluster_BlockGroup_BlockDuration_Value!=(int64u)-1)
             {
-                streamItem.Segment_Cluster_BlockGroup_BlockDuration_Counts[Segment_Cluster_BlockGroup_BlockDuration_Value]++;
+                if (!Probe_IsRunning) //Statistics from the start of the file only
+                    streamItem.Segment_Cluster_BlockGroup_BlockDuration_Counts[Segment_Cluster_BlockGroup_BlockDuration_Value]++;
                 Segment_Cluster_BlockGroup_BlockDuration_Value=(int64u)-1;
             }
         FILLING_END();
@@ -2922,6 +3343,11 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
             Element_End0();
             if (Lacing>0)
             {
+                //Size of the laces from the size of the block in its header, also when the block goes past the end of the file (the lace cut by it gets the available bytes)
+                int64u Block_Size=Element_Size;
+                if (Element_DeclaredEnd[Element_Level]>File_Size && File_Offset+Buffer_Offset+Element_Size>=File_Size) //Not for a block cut by its upper element
+                    Block_Size=Element_DeclaredEnd[Element_Level]-(File_Offset+Buffer_Offset);
+
                 Element_Begin1("Lacing");
                     int8u FrameCountMinus1;
                     Get_B1(FrameCountMinus1,                    "Frame count minus 1");
@@ -2944,19 +3370,19 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
                                         Element_Offset_Virtual+=Size;
                                         Laces.push_back(Size);
                                     }
-                                    if (Element_Offset+Element_Offset_Virtual>Element_Size)
+                                    if (Element_Offset+Element_Offset_Virtual>Block_Size)
                                     {
                                         //Problem
                                         Laces.clear();
                                         Laces.push_back(Element_Size - Element_Offset);
                                     }
                                     else
-                                        Laces.push_back(Element_Size-Element_Offset-Element_Offset_Virtual); //last lace
+                                        Laces.push_back(Block_Size-Element_Offset-Element_Offset_Virtual); //last lace
                                 }
                                 break;
                         case 2 : //Fixed-size lacing - No more data
                                 {
-                                    int64u Size=(Element_Size-Element_Offset)/(FrameCountMinus1+1);
+                                    int64u Size=(Block_Size-Element_Offset)/(FrameCountMinus1+1);
                                     Laces.resize(FrameCountMinus1+1, Size);
                                 }
                                 break;
@@ -2974,14 +3400,16 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
                                         Element_Offset_Virtual+=Size;
                                         Laces.push_back(Size);
                                     }
-                                    if (Element_Offset+Element_Offset_Virtual>Element_Size)
+                                    if (Element_Offset+Element_Offset_Virtual>Block_Size)
                                     {
                                         //Problem
                                         Laces.clear();
                                         Laces.push_back(Element_Size - Element_Offset);
                                     }
                                     else
-                                        Laces.push_back(Element_Size-Element_Offset-Element_Offset_Virtual); Param_Info1(Size); //last lace
+                                    {
+                                        Laces.push_back(Block_Size-Element_Offset-Element_Offset_Virtual); Param_Info1(Size); //last lace
+                                    }
                                 }
                                 break;
                         default : ; //Should never be here
@@ -3001,6 +3429,23 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
         Laces.push_back(Element_Size-Element_Offset);
     }
 
+    //Block additions before the block, parsed now that their track and time stamp are known
+    if (!Segment_Cluster_BlockGroup_BlockAdditions_Pending.empty())
+    {
+        auto Pending=std::move(Segment_Cluster_BlockGroup_BlockAdditions_Pending);
+        Segment_Cluster_BlockGroup_BlockAdditions_Pending.clear();
+        const auto BlockAddIDValue_Save=BlockAddIDValue;
+        const auto File_Offset_Save=File_Offset;
+        for (const auto& Item : Pending)
+        {
+            BlockAddIDValue=Item.BlockAddIDValue;
+            File_Offset=Item.File_Offset-(Buffer_Offset+Element_Offset); //Offsets of the sub-parser are the ones of the block addition
+            Segment_Cluster_BlockGroup_BlockAdditions_BlockMore_BlockAdditional_Parse(Item.Data.data(), Item.Data.size());
+        }
+        File_Offset=File_Offset_Save;
+        BlockAddIDValue=BlockAddIDValue_Save;
+    }
+
     if (Laces.size()==1)
     {
         Element_Begin1("Data");
@@ -3009,7 +3454,7 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
     }
 
     #if MEDIAINFO_TRACE
-        if (Trace_Activated && (Trace_Segment_Cluster_Count>MaxCountSameElementInTrace || streamItem.Trace_Segment_Cluster_Block_Count>MaxCountSameElementInTrace))
+        if (Trace_Activated && (Trace_Segment_Cluster_Count>MaxCountSameElementInTrace || Trace_Block_Count>MaxCountSameElementInTrace))
             Element_Children_IfNoErrors();
     #endif // MEDIAINFO_TRACE
 }
@@ -3018,6 +3463,9 @@ void File_Mk::Segment_Cluster_BlockGroup_Block()
 void File_Mk::Segment_Cluster_BlockGroup_Block_Lace()
 {
     stream& streamItem=Stream[TrackNumber];
+    #if MEDIAINFO_TRACE
+        const size_t Trace_Block_Count=streamItem.Trace_Segment_Cluster_Block_Count; //Copy, a finish during the parsing of the lace deletes the streams
+    #endif // MEDIAINFO_TRACE
 
     //Content compression
     if (streamItem.ContentCompAlgo!=(int32u)-1 && streamItem.ContentCompAlgo!=3)
@@ -3039,10 +3487,15 @@ void File_Mk::Segment_Cluster_BlockGroup_Block_Lace()
             Demux(streamItem.ContentCompSettings_Buffer, (size_t)streamItem.ContentCompSettings_Buffer_Size, ContentType_MainStream);
         }
         */
+        #if defined(MEDIAINFO_AAC_YES)
+            //AAC frame cut by the end of the file, the AAC parser does not know it without ADTS or LATM framing
+            const bool Aac_IsCut=streamItem.Parser_IsAacRaw && Element_DeclaredEnd[Element_Level-1]>File_Size && File_Offset+Buffer_Offset+Element_Size>=File_Size && (Laces.size()==1 || Element_Size<Laces[Laces_Pos]);
+        #endif //MEDIAINFO_AAC_YES
         int8u* Buffer_Stripping=NULL;
         const int8u* Save_Buffer=Buffer;
         int64u Save_File_Offset=File_Offset;
         size_t Save_Buffer_Offset=Buffer_Offset;
+        size_t Save_Buffer_Size=Buffer_Size;
         int64u Save_Element_Size=Element_Size;
         size_t Save_Element_Offset=(size_t)Element_Offset;
         if (streamItem.ContentCompAlgo==3) //Header Stripping
@@ -3055,6 +3508,7 @@ void File_Mk::Segment_Cluster_BlockGroup_Block_Lace()
             std::memcpy(Buffer_Stripping, streamItem.ContentCompSettings_Buffer, streamItem.ContentCompSettings_Buffer_Size);
             std::memcpy(Buffer_Stripping+streamItem.ContentCompSettings_Buffer_Size, Save_Buffer+Save_Buffer_Offset+Save_Element_Offset, Save_Element_Size-Save_Element_Offset);
             Buffer=Buffer_Stripping;
+            Buffer_Size=(size_t)Element_Size; //The bytes after the end of the copy are not readable
         }
 
         //Parsing
@@ -3062,7 +3516,7 @@ void File_Mk::Segment_Cluster_BlockGroup_Block_Lace()
             FrameInfo.PTS=streamItem.Parser->FrameInfo.PTS;
         else
             streamItem.Parser->FrameInfo.PTS=FrameInfo.PTS;
-        Frame_Count_NotParsedIncluded=(streamItem.PacketCount==1 && !Laces_Pos)?0:streamItem.Parser->Frame_Count_NotParsedIncluded;
+        Frame_Count_NotParsedIncluded=(streamItem.PacketCount==1 && !Laces_Pos && !Probe_IsRunning)?0:streamItem.Parser->Frame_Count_NotParsedIncluded;
         #if MEDIAINFO_DEMUX
             int8u Demux_Level_old=Demux_Level;
             if (streamItem.Parser && streamItem.Parser->Demux_Level==2)
@@ -3071,14 +3525,28 @@ void File_Mk::Segment_Cluster_BlockGroup_Block_Lace()
             Demux_Level=Demux_Level_old;
             streamItem.Parser->FrameInfo.PTS=FrameInfo.PTS;
         #endif //MEDIAINFO_DEMUX
+        #if defined(MEDIAINFO_AAC_YES)
+            if (Aac_IsCut)
+                ((File_Aac*)streamItem.Parser)->Frame_IsCut=true;
+        #endif //MEDIAINFO_AAC_YES
             Open_Buffer_Continue(streamItem.Parser, (size_t)(Element_Size-Element_Offset));
+        #if defined(MEDIAINFO_AAC_YES)
+            if (Aac_IsCut)
+                ((File_Aac*)streamItem.Parser)->Frame_IsCut=false;
+        #endif //MEDIAINFO_AAC_YES
         if (streamItem.Parser->Status[IsFinished]
-            || (streamItem.PacketCount>=300 && Config->ParseSpeed<1.0)
+            || (streamItem.PacketCount>=300 && Config->ParseSpeed<1.0 && (Probe_IsRunning || !streamItem.Parser->MustExtendParsingDuration)) //Up to the end of the first pass for some substreams difficult to detect (e.g. captions)
             || (streamItem.PacketCount>=3 && Config->ParseSpeed==0)
+            || (Probe_IsRunning && !streamItem.Parser->MustExtendParsingDuration) //Nothing more is needed from the probe of the middle of the file
             )
         {
             streamItem.Searching_Payload=false;
-            if (!streamItem.Searching_TimeStamps && !streamItem.Searching_TimeStamp_Start)
+            if (Probe_IsRunning)
+            {
+                if (Probe_Stream_Count)
+                    Probe_Stream_Count--;
+            }
+            else if (!streamItem.Searching_TimeStamps && !streamItem.Searching_TimeStamp_Start)
                 Stream_Count--;
         }
         FrameInfo.PTS=(int64u)-1;
@@ -3096,6 +3564,7 @@ void File_Mk::Segment_Cluster_BlockGroup_Block_Lace()
             Element_Size=Save_Element_Size;
             File_Offset=Save_File_Offset;
             Buffer_Offset=Save_Buffer_Offset;
+            Buffer_Size=Save_Buffer_Size;
             delete[] Buffer; Buffer=Save_Buffer;
         }
     }
@@ -3104,26 +3573,39 @@ void File_Mk::Segment_Cluster_BlockGroup_Block_Lace()
 
     //Filling
     Frame_Count++;
-    if (!Status[IsFilled] && (Stream_Count==0 || Frame_Count>(Config->ParseSpeed?512:3)*Stream.size()))
+    if (Probe_IsRunning && !Probe_Stream_Count)
+        Probe_End(); //Enough content from the probe of the middle of the file
+    if (!Status[IsFilled] && Laces_Pos+1>=Laces.size() && (Stream_Count==0 || Frame_Count>(Config->ParseSpeed?512:3)*Stream.size()) && !Stream_IsWaitingForLateTrack()) //At the end of a laced block: without a jump the next laces must still be parsed, and the parser gets all the frames of the block
     {
+        #if MEDIAINFO_ADVANCED
+            if (Config->TimeCode_Dumps && Config->ParseSpeed<1.0 && File_Offset+Buffer_Offset+Element_Size<Segment_Offset_End)
+                Config->TimeCode_Dumps_Parsed_IsPartial=true; //Next blocks are not parsed
+        #endif //MEDIAINFO_ADVANCED
         Fill();
         if (Config->ParseSpeed<1.0)
         {
             //Jumping
+            int64u GoToAfter=(int64u)-1;
             std::sort(Segment_Seeks.begin(), Segment_Seeks.end());
             for (size_t Pos=0; Pos<Segment_Seeks.size(); Pos++)
                 if (Segment_Seeks[Pos].SeekPosition>File_Offset+Buffer_Offset+Element_Size)
                 {
-                    JumpTo(Segment_Seeks[Pos].SeekPosition);
+                    GoToAfter=Segment_Seeks[Pos].SeekPosition;
                     break;
                 }
-            if (File_GoTo==(int64u)-1)
+            if (GoToAfter!=(int64u)-1)
             {
-                JumpTo(Segment_Offset_End);
+                Segment_Seeks_JumpFrom=File_Offset+Buffer_Offset+Element_Size;
+                Segment_Seeks_RunBegin=GoToAfter;
+            }
+            if (!Probe_Decide(GoToAfter))
+            {
+                if (GoToAfter!=(int64u)-1)
+                    JumpTo(GoToAfter);
+                if (File_GoTo==(int64u)-1)
+                    JumpTo(Segment_Offset_End);
             }
         }
-
-        Laces.clear();
     }
 
     Laces_Pos++;
@@ -3136,7 +3618,7 @@ void File_Mk::Segment_Cluster_BlockGroup_Block_Lace()
     Element_Show();
 
     #if MEDIAINFO_TRACE
-        if (Trace_Activated && (Trace_Segment_Cluster_Count>MaxCountSameElementInTrace || streamItem.Trace_Segment_Cluster_Block_Count>MaxCountSameElementInTrace))
+        if (Trace_Activated && (Trace_Segment_Cluster_Count>MaxCountSameElementInTrace || Trace_Block_Count>MaxCountSameElementInTrace))
             Element_Children_IfNoErrors();
     #endif // MEDIAINFO_TRACE
 }
@@ -3167,12 +3649,26 @@ void File_Mk::Segment_Cluster_BlockGroup_BlockAdditions_BlockMore_BlockAdditiona
         return;
     }
 
-    const auto& streamItem=Stream[TrackNumber];
-    const auto& BlockAdditions=streamItem.BlockAdditions;
-    auto Parser=BlockAdditions.find(BlockAddIDValue);
-    if (Parser!=BlockAdditions.end())
+    //Block additions before the block of the block group: the track is not yet known, the ones of a mapping are parsed after the block
+    if (!Segment_Cluster_BlockGroup_Block_IsParsed)
     {
-        Open_Buffer_Continue(Parser->second.Parser);
+        bool HasMapping=false;
+        for (const auto& Item : Stream)
+            if (Item.second.BlockAdditions.find(BlockAddIDValue)!=Item.second.BlockAdditions.end())
+                HasMapping=true;
+        if (HasMapping)
+        {
+            Segment_Cluster_BlockGroup_BlockAdditions_Pending.push_back({BlockAddIDValue, File_Offset+Buffer_Offset+Element_Offset, std::vector<int8u>(Buffer+Buffer_Offset+(size_t)Element_Offset, Buffer+Buffer_Offset+(size_t)Element_Size)});
+            Skip_XX(Element_Size-Element_Offset,                "Data (parsed after the block)");
+            return;
+        }
+    }
+
+    const auto& BlockAdditions=Stream[TrackNumber].BlockAdditions;
+    if (BlockAdditions.find(BlockAddIDValue)!=BlockAdditions.end())
+    {
+        Segment_Cluster_BlockGroup_BlockAdditions_BlockMore_BlockAdditional_Parse(Buffer+Buffer_Offset+(size_t)Element_Offset, (size_t)(Element_Size-Element_Offset));
+        Element_Offset=Element_Size;
         return;
     }
 
@@ -3181,6 +3677,22 @@ void File_Mk::Segment_Cluster_BlockGroup_BlockAdditions_BlockMore_BlockAdditiona
         case 4 : sei_message_user_data_registered_itu_t_t35(); break;
         default: {Skip_XX(Element_Size, "Data"); }
     }
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Segment_Cluster_BlockGroup_BlockAdditions_BlockMore_BlockAdditional_Parse(const int8u* Data, size_t Data_Size)
+{
+    const auto& streamItem=Stream[TrackNumber];
+    auto Parser=streamItem.BlockAdditions.find(BlockAddIDValue);
+    if (Parser==streamItem.BlockAdditions.end())
+        return;
+
+    //Number of the frame in the track, time stamp and duration of the frame, when known
+    const bool Block_IsKnown=Segment_Cluster_BlockGroup_Block_TimeCode!=(int64u)-1;
+    Parser->second.Parser->Frame_Count_NotParsedIncluded=(Block_IsKnown && !Probe_IsRunning)?(streamItem.PacketCount-1):(int64u)-1;
+    Parser->second.Parser->FrameInfo.PTS=Block_IsKnown?(Segment_Cluster_BlockGroup_Block_TimeCode*TimecodeScale):(int64u)-1;
+    Parser->second.Parser->FrameInfo.DUR=streamItem.TrackDefaultDuration?streamItem.TrackDefaultDuration:(int64u)-1;
+    Open_Buffer_Continue(Parser->second.Parser, Data, Data_Size);
 }
 
 //---------------------------------------------------------------------------
@@ -3219,8 +3731,11 @@ void File_Mk::Segment_Cluster_Timecode()
 //---------------------------------------------------------------------------
 void File_Mk::Segment_Cues()
 {
-    //Skipping Cues, we don't need of them
-    TestMultipleInstances();
+    //Skipping Cues, we don't need of them except for the position of the probe of the middle of the file
+    if (Probe_IsWaitingForCues)
+        Segment_Cues_End=File_Offset+Buffer_Offset+Element_TotalSize_Get();
+    else
+        TestMultipleInstances();
 
     #if MEDIAINFO_TRACE
         Trace_Segment_Cues_CuePoint_Count=0;
@@ -3239,6 +3754,21 @@ void File_Mk::Segment_Cues_CuePoint()
                 Element_Set_Remove_Children_IfNoErrors();
         }
     #endif // MEDIAINFO_TRACE
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Segment_Cues_CuePoint_CueTrackPositions_CueClusterPosition()
+{
+    //Parsing
+    int64u ClusterPosition=UInteger_Get();
+
+    //First cluster in the window of the probe of the middle of the file
+    if (Probe_IsWaitingForCues)
+    {
+        ClusterPosition+=Segment_Offset_Begin;
+        if (ClusterPosition>=Probe_WindowBegin && ClusterPosition<Probe_CueClusterPos)
+            Probe_CueClusterPos=ClusterPosition;
+    }
 }
 
 //---------------------------------------------------------------------------
@@ -3351,8 +3881,6 @@ void File_Mk::Segment_Info_WritingApp()
 //---------------------------------------------------------------------------
 void File_Mk::Segment_SeekHead()
 {
-    Segment_Seeks.clear();
-
     #if MEDIAINFO_TRACE
         Trace_Segment_SeekHead_Seek_Count=0;
     #endif // MEDIAINFO_TRACE
@@ -3406,12 +3934,13 @@ void File_Mk::Segment_Tags()
 //---------------------------------------------------------------------------
 void File_Mk::Segment_Tags_Tag()
 {
-    //Previous tags
-    Segment_Tags_Tag_Targets_Remap();
-
     //Init
-    Segment_Tags_Tag_Target_Value = { (int64u)-1, (int64u)-1 };
+    if (Segment_Tags_Tag_List.empty() || !Segment_Tags_Tag_List.back().Items.empty())
+        Segment_Tags_Tag_List.emplace_back();
+    else
+        Segment_Tags_Tag_List.back()=tag(); // The previous Tag element has no tag
     Segment_Tags_Tag_SimpleTag_TagString_Value.clear();
+    Segment_Tags_Tag_SimpleTag_Title_Pos=(size_t)-1;
 }
 
 //---------------------------------------------------------------------------
@@ -3421,7 +3950,27 @@ void File_Mk::Segment_Tags_Tag_SimpleTag_TagLanguage()
     Ztring Data=String_Get();
 
     FILLING_BEGIN();
-        //Fill(StreamKind_Last, StreamPos_Last, "Language", Data);
+        if (Element_Level!=5 || Segment_Tags_Tag_SimpleTag_HasLanguageBCP47) //5 is the first level of a tag, TagLanguageBCP47 has the priority
+            return;
+        Segment_Tags_Tag_SimpleTag_Language=Data;
+        if (!Segment_Tags_Tag_List.empty() && Segment_Tags_Tag_SimpleTag_Title_Pos<Segment_Tags_Tag_List.back().Titles.size())
+            Segment_Tags_Tag_List.back().Titles[Segment_Tags_Tag_SimpleTag_Title_Pos].Language=Data;
+    FILLING_END();
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Segment_Tags_Tag_SimpleTag_TagLanguageIETF()
+{
+    //Parsing
+    Ztring Data=String_Get();
+
+    FILLING_BEGIN();
+        if (Element_Level!=5 || Data.empty()) //5 is the first level of a tag
+            return;
+        Segment_Tags_Tag_SimpleTag_HasLanguageBCP47=true;
+        Segment_Tags_Tag_SimpleTag_Language=Data;
+        if (!Segment_Tags_Tag_List.empty() && Segment_Tags_Tag_SimpleTag_Title_Pos<Segment_Tags_Tag_List.back().Titles.size())
+            Segment_Tags_Tag_List.back().Titles[Segment_Tags_Tag_SimpleTag_Title_Pos].Language=Data;
     FILLING_END();
 }
 
@@ -3429,6 +3978,12 @@ void File_Mk::Segment_Tags_Tag_SimpleTag_TagLanguage()
 void File_Mk::Segment_Tags_Tag_SimpleTag()
 {
     Segment_Tag_SimpleTag_TagNames.resize(Element_Level - 4); //4 is the first level of a tag main element
+    if (Segment_Tag_SimpleTag_TagNames.empty())
+    {
+        Segment_Tags_Tag_SimpleTag_Language.clear();
+        Segment_Tags_Tag_SimpleTag_HasLanguageBCP47=false;
+        Segment_Tags_Tag_SimpleTag_Title_Pos=(size_t)-1;
+    }
 }
 
 //---------------------------------------------------------------------------
@@ -3453,9 +4008,16 @@ void File_Mk::Segment_Tags_Tag_SimpleTag_TagString()
 //---------------------------------------------------------------------------
 void File_Mk::Segment_Tags_Tag_SimpleTag_Assign()
 {
-    if (Segment_Tag_SimpleTag_TagNames.empty() || Segment_Tags_Tag_SimpleTag_TagString_Value.empty())
+    if (Segment_Tag_SimpleTag_TagNames.empty() || Segment_Tags_Tag_SimpleTag_TagString_Value.empty() || Segment_Tags_Tag_List.empty())
         return;
+    auto& Items=Segment_Tags_Tag_List.back().Items;
     auto TagString=std::move(Segment_Tags_Tag_SimpleTag_TagString_Value);
+    if (Segment_Tag_SimpleTag_TagNames.size()==1 && Segment_Tag_SimpleTag_TagNames[0]==__T("TITLE"))
+    {
+        auto& Titles=Segment_Tags_Tag_List.back().Titles;
+        Segment_Tags_Tag_SimpleTag_Title_Pos=Titles.size();
+        Titles.push_back({ Segment_Tags_Tag_SimpleTag_Language, TagString });
+    }
     if (Segment_Tag_SimpleTag_TagNames[0]==__T("AERMS_OF_USE")) Segment_Tag_SimpleTag_TagNames[0]=__T("TermsOfUse"); //Typo in the source file
     if (Segment_Tag_SimpleTag_TagNames[0]==__T("ARTIST")) Segment_Tag_SimpleTag_TagNames[0]=__T("Performer");
     if (Segment_Tag_SimpleTag_TagNames[0]==__T("BITSPS")) Segment_Tag_SimpleTag_TagNames[0].clear(); //Useless
@@ -3502,7 +4064,7 @@ void File_Mk::Segment_Tags_Tag_SimpleTag_Assign()
         else
         {
             Segment_Tag_SimpleTag_TagNames[0]=__T("TimeCode_FirstFrame");
-            Segment_Tags_Tag_Items[Segment_Tags_Tag_Target_Value]["TimeCode_Source"]="Matroska tags";
+            Items["TimeCode_Source"]="Matroska tags";
         }
     }
     if (Segment_Tag_SimpleTag_TagNames[0]==__T("TITLE")) Segment_Tag_SimpleTag_TagNames[0]=__T("Title");
@@ -3524,45 +4086,202 @@ void File_Mk::Segment_Tags_Tag_SimpleTag_Assign()
     }
 
     if (!TagName.empty())
-        Segment_Tags_Tag_Items[Segment_Tags_Tag_Target_Value][TagName]=TagString;
+        Mk_Value_Add(Items[TagName], TagString);
 }
 
 //---------------------------------------------------------------------------
 void File_Mk::Segment_Tags_Tag_Targets()
 {
-    Segment_Tags_Tag_Target_Value = {};
+    if (Segment_Tags_Tag_List.empty())
+        return;
+    Segment_Tags_Tag_List.back().TagTrackUIDs.clear();
+    Segment_Tags_Tag_List.back().TagBlockAddIDValues.clear();
+    Segment_Tags_Tag_List.back().TagEditionUIDs.clear();
+    Segment_Tags_Tag_List.back().TagChapterUIDs.clear();
+    Segment_Tags_Tag_List.back().TagAttachmentUIDs.clear();
 }
 
 //---------------------------------------------------------------------------
 void File_Mk::Segment_Tags_Tag_Targets_Remap()
 {
-    if (Segment_Tags_Tag_Target_Value == tagid{ (int64u)-1, (int64u)-1 })
-        return;
+    //Tracks, block addition mappings, editions and attachments which can be targeted
+    std::multimap<int64u, const stream*> Tracks;
+    std::set<int64u> BlockAddIDValues;
+    for (const auto& Temp : Stream)
+    {
+        Tracks.emplace(Temp.second.TrackUID, &Temp.second);
+        for (const auto& Add : Temp.second.BlockAdditions)
+            BlockAddIDValues.insert(Add.first);
+    }
+    std::set<int64u> EditionUIDs;
+    for (const auto& EditionEntry : EditionEntries)
+        EditionUIDs.insert(EditionEntry.EditionUID);
+    std::set<int64u> FileUIDs;
+    for (const auto& AttachedFile : AttachedFiles)
+        if (AttachedFile.StreamPos!=(size_t)-1)
+            FileUIDs.insert(AttachedFile.FileUID);
+    std::multimap<int64u, int64u> ChapterUIDs; // With the EditionUID of their edition
+    for (const auto& EditionEntry : EditionEntries)
+        for (const auto& ChapterAtom : EditionEntry.ChapterAtoms)
+            ChapterUIDs.emplace(ChapterAtom.ChapterUID, EditionEntry.EditionUID);
 
-    tags::iterator Items0 = Segment_Tags_Tag_Items.find({ (int64u)-1, (int64u)-1 });
-    if (Items0 == Segment_Tags_Tag_Items.end())
-        return;
+    for (auto& Tag : Segment_Tags_Tag_List)
+    {
+        //A Tag element is for all its targets, 0 or no TagTrackUID is for all tracks, 0 or no TagBlockAddIDValue is for the track itself
+        for (auto Values : { &Tag.TagTrackUIDs, &Tag.TagBlockAddIDValues, &Tag.TagEditionUIDs, &Tag.TagChapterUIDs, &Tag.TagAttachmentUIDs })
+        {
+            std::sort(Values->begin(), Values->end());
+            Values->erase(std::unique(Values->begin(), Values->end()), Values->end());
+            if (!Values->empty() && !Values->front())
+                Values->clear(); // As without value
+        }
 
-    tagspertrack& Items = Segment_Tags_Tag_Items[Segment_Tags_Tag_Target_Value]; // Creates it if not yet present, else take the previous one
+        //TITLE tags in the undetermined language, equivalent to the Name element of a track or to the FileDescription element of an attachment, first
+        Ztring Title_Und;
+        if (!Tag.Titles.empty())
+        {
+            Ztring Title_Others;
+            for (const auto& Title : Tag.Titles)
+                Mk_Value_Add(Mk_Language_Normalized(Title.Language)==__T("und") ? Title_Und : Title_Others, Title.Value);
+            Ztring& Title_All=Tag.Items[__T("Title")];
+            Title_All=Title_Und;
+            if (!Title_Others.empty())
+                Mk_Value_Add(Title_All, Title_Others);
+        }
 
-    //Change the key of the current tag
-    for (tagspertrack::iterator Item = Items0->second.begin(); Item != Items0->second.end(); ++Item)
-        Items[Item->first] = Item->second;
-    Segment_Tags_Tag_Items.erase(Items0);
+        //Tags of chapters, editions or attachments, not of the segment nor of tracks
+        //Different kinds of UIDs are a logical AND, the tags are only for a stream representing exactly the targets
+        if (!Tag.TagChapterUIDs.empty() || !Tag.TagEditionUIDs.empty() || !Tag.TagAttachmentUIDs.empty())
+        {
+            if (!Tag.TagTrackUIDs.empty() || !Tag.TagBlockAddIDValues.empty())
+                continue; // The stream of an edition or of an attachment is not per track, chapters have no stream
+            if (!Tag.TagAttachmentUIDs.empty() && (!Tag.TagChapterUIDs.empty() || !Tag.TagEditionUIDs.empty()))
+                continue; // The stream of an attachment is not per edition, an attachment is not in a chapter
+            if (!Tag.TagChapterUIDs.empty())
+            {
+                //Chapters have no stream of their own, TITLE tags are equivalent to the ChapString element in their language, chapters of other editions are not targeted
+                std::map<Ztring, Ztring> Titles;
+                for (const auto& Title : Tag.Titles)
+                    Mk_Value_Add(Titles[Mk_Language_Normalized(Title.Language)], Title.Value);
+                for (const auto UID : Tag.TagChapterUIDs)
+                {
+                    const auto Chapters_Range = ChapterUIDs.equal_range(UID);
+                    for (auto Chapter = Chapters_Range.first; Chapter != Chapters_Range.second; ++Chapter)
+                        if (Tag.TagEditionUIDs.empty() || std::binary_search(Tag.TagEditionUIDs.begin(), Tag.TagEditionUIDs.end(), Chapter->second))
+                        {
+                            for (const auto& Title : Titles)
+                                Segment_Tags_Tag_Titles_Chapters[UID][Title.first] = Title.second;
+                            break;
+                        }
+                }
+                continue;
+            }
+            const auto IsAttachment = !Tag.TagAttachmentUIDs.empty();
+            const auto& UIDs = IsAttachment ? Tag.TagAttachmentUIDs : Tag.TagEditionUIDs;
+            const auto& Existing = IsAttachment ? FileUIDs : EditionUIDs;
+            auto& Items_PerUID = IsAttachment ? Segment_Tags_Tag_Items_Attachments : Segment_Tags_Tag_Items_Editions;
+            for (const auto UID : UIDs)
+                if (Existing.find(UID) != Existing.end())
+                {
+                    tagspertrack& Items = Items_PerUID[UID]; // Creates it if not yet present, else take the previous one
+                    for (const auto& Item : Tag.Items)
+                        Items[Item.first] = Item.second;
+                    if (IsAttachment && !Title_Und.empty())
+                        Segment_Tags_Tag_Titles_Attachments[UID] = Title_Und;
+                }
+            continue;
+        }
+
+        std::vector<tagid> Targets;
+        if (Tag.TagTrackUIDs.empty())
+        {
+            if (Tag.TagBlockAddIDValues.empty())
+                Targets.push_back({}); // Segment
+            for (const auto BlockAddIDValue : Tag.TagBlockAddIDValues)
+                if (BlockAddIDValues.find(BlockAddIDValue) != BlockAddIDValues.end())
+                    Targets.push_back({ 0, BlockAddIDValue }); // Block addition mappings with this value in all tracks
+        }
+        for (const auto TrackUID : Tag.TagTrackUIDs)
+        {
+            const auto Tracks_Range = Tracks.equal_range(TrackUID);
+            for (auto Track = Tracks_Range.first; Track != Tracks_Range.second; ++Track)
+            {
+                if (Tag.TagBlockAddIDValues.empty())
+                    Targets.push_back({ TrackUID, 0 }); // Track
+                for (const auto& Add : Track->second->BlockAdditions)
+                    if (std::binary_search(Tag.TagBlockAddIDValues.begin(), Tag.TagBlockAddIDValues.end(), Add.first))
+                        Targets.push_back({ TrackUID, Add.first }); // Block addition mapping of the track
+            }
+        }
+
+        for (const auto& Target : Targets)
+        {
+            tagspertrack& Items = Segment_Tags_Tag_Items[Target]; // Creates it if not yet present, else take the previous one
+            for (const auto& Item : Tag.Items)
+                Mk_Value_Add(Items[Item.first], Item.second); // Same tag may be in several Tag elements with the same target
+            if (!Title_Und.empty() && Target.TagTrackUID && !Target.TagBlockAddIDValue)
+                Segment_Tags_Tag_Titles_Tracks[Target.TagTrackUID] = Title_Und;
+        }
+    }
+    Segment_Tags_Tag_List.clear();
 }
 
 //---------------------------------------------------------------------------
 void File_Mk::Segment_Tags_Tag_Targets_TagTrackUID()
 {
     //Parsing
-    Segment_Tags_Tag_Target_Value.TagTrackUID=UInteger_Get();
+    int64u Value=UInteger_Get();
+
+    if (!Segment_Tags_Tag_List.empty())
+        Segment_Tags_Tag_List.back().TagTrackUIDs.push_back(Value);
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Segment_Tags_Tag_Targets_TagEditionUID()
+{
+    //Parsing
+    int64u Value=UInteger_Get();
+
+    if (!Segment_Tags_Tag_List.empty())
+        Segment_Tags_Tag_List.back().TagEditionUIDs.push_back(Value);
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Segment_Tags_Tag_Targets_TagChapterUID()
+{
+    //Parsing
+    int64u Value=UInteger_Get();
+
+    if (!Segment_Tags_Tag_List.empty())
+        Segment_Tags_Tag_List.back().TagChapterUIDs.push_back(Value);
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Segment_Tags_Tag_Targets_TagAttachmentUID()
+{
+    //Parsing
+    int64u Value=UInteger_Get();
+
+    if (!Segment_Tags_Tag_List.empty())
+        Segment_Tags_Tag_List.back().TagAttachmentUIDs.push_back(Value);
 }
 
 //---------------------------------------------------------------------------
 void File_Mk::Segment_Tags_Tag_Targets_TagBlockAddIDValue()
 {
     //Parsing
-    Segment_Tags_Tag_Target_Value.TagBlockAddIDValue=UInteger_Get();
+    int64u Value=UInteger_Get();
+
+    if (!Segment_Tags_Tag_List.empty())
+        Segment_Tags_Tag_List.back().TagBlockAddIDValues.push_back(Value);
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Segment_Tags_Tag_Fill(stream_t StreamKind, size_t StreamPos, const tagspertrack& Items)
+{
+    for (const auto& Item : Items)
+        if (Item.first!=__T("Title") || Retrieve(StreamKind, StreamPos, "Title")!=Item.second) // Avoid repetition if the title is the same as the one from the element
+            Fill(StreamKind, StreamPos, Item.first.To_UTF8().c_str(), Item.second);
 }
 
 //---------------------------------------------------------------------------
@@ -3598,6 +4317,7 @@ void File_Mk::Segment_Tracks_TrackEntry()
     Fill(StreamKind_Last, StreamPos_Last, "Language", "eng");
     Fill(StreamKind_Last, StreamPos_Last, General_StreamOrder, Stream.size());
     Stream[(int64u)-1].ServiceKind[Service_Default] = true;
+    Stream[(int64u)-1].Projection={};
 }
 
 //---------------------------------------------------------------------------
@@ -3615,6 +4335,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Video_Projection_ProjectionType()
     FILLING_BEGIN();
         if (Segment_Info_Count>1)
             return; //First element has the priority
+        Stream[TrackNumber].Projection.Type=UInteger;
         if (UInteger)
         {
             Fill(StreamKind_Last, StreamPos_Last, "Spatial ProjectionType", File_Mpeg4_sv3d_ProjectionType(UInteger));
@@ -3631,6 +4352,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Video_Projection_ProjectionPoseYaw()
     FILLING_BEGIN();
         if (Segment_Info_Count>1)
             return; //First element has the priority
+        Stream[TrackNumber].Projection.Yaw=Value;
         Fill(StreamKind_Last, StreamPos_Last, "Spatial PoseYaw", Value);
     FILLING_END();
 }
@@ -3644,6 +4366,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Video_Projection_ProjectionPosePitch()
     FILLING_BEGIN();
         if (Segment_Info_Count>1)
             return; //First element has the priority
+        Stream[TrackNumber].Projection.Pitch=Value;
         Fill(StreamKind_Last, StreamPos_Last, "Spatial PosePitch", Value);
     FILLING_END();
 }
@@ -3657,6 +4380,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Video_Projection_ProjectionPoseRoll()
     FILLING_BEGIN();
         if (Segment_Info_Count>1)
             return; //First element has the priority
+        Stream[TrackNumber].Projection.Roll=Value;
         Fill(StreamKind_Last, StreamPos_Last, "Spatial PoseRoll", Value);
     FILLING_END();
 }
@@ -3668,7 +4392,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Audio()
     if (StreamKind_Last==Stream_Max)
         Stream_Prepare(Stream_Audio);
     Fill(Stream_Audio, StreamPos_Last, Audio_Channel_s_, 1);
-    if (Retrieve_Const(Stream_Audio, StreamPos_Last, Audio_SamplingRate).empty())
+    if (Retrieve_IsEmpty(Stream_Audio, StreamPos_Last, Audio_SamplingRate))
         Fill(Stream_Audio, StreamPos_Last, Audio_SamplingRate, 8000);
     Audio_Manage();
 }
@@ -3737,7 +4461,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Audio_SamplingFrequency()
             if (Retrieve(Stream_Audio, StreamPos_Last, Audio_SamplingRate)==__T("8000"))
                 Fill(Stream_Audio, StreamPos_Last, Audio_SamplingRate, Float, 0, true);
             #ifdef MEDIAINFO_AAC_YES
-                if (Retrieve(Stream_Audio, StreamPos_Last, Audio_CodecID).find(__T("A_AAC/"))==0)
+                if (Stream[TrackNumber].Parser_IsAacRaw && Retrieve(Stream_Audio, StreamPos_Last, Audio_CodecID).find(__T("A_AAC/"))==0)
                     ((File_Aac*)Stream[TrackNumber].Parser)->AudioSpecificConfig_OutOfBand(float64_int64s(Float));
             #endif //MEDIAINFO_AAC_YES
             Audio_Manage();
@@ -3782,6 +4506,7 @@ void File_Mk::Segment_Tracks_TrackEntry_BlockAdditionMapping_Manage()
             auto Temp=new File_Gxf_TimeCode();
             Temp->IsBigEndian=true;
             Temp->IsTimeCodeTrack=true;
+            Temp->IsBlockAddition=true;
             Temp->Format="SMPTE ST 12-1";
             #if MEDIAINFO_ADVANCED
             Temp->id=std::to_string(TrackNumber)+"-Add-"+std::to_string(BlockAddIDValue);
@@ -3797,8 +4522,9 @@ void File_Mk::Segment_Tracks_TrackEntry_BlockAdditionMapping_Manage()
     if (Parser)
     {
         Open_Buffer_Init(Parser);
-        stream& streamItem=Stream[TrackNumber];
-        streamItem.BlockAdditions[BlockAddIDValue].Parser=Parser;
+        auto& BlockAddition=Stream[TrackNumber].BlockAdditions[BlockAddIDValue];
+        delete BlockAddition.Parser; //A previous BlockAdditionMapping with the same BlockAddIDValue is replaced
+        BlockAddition.Parser=Parser;
     }
 }
 
@@ -3839,7 +4565,7 @@ void File_Mk::Segment_Tracks_TrackEntry_BlockAdditionMapping_BlockAddIDExtraData
                 break;
         case 0x68766345:
                 Element_Name("Dolby Vision EL HEVC");
-                #if MEDIAINFO_TRACE
+                #if MEDIAINFO_TRACE && defined(MEDIAINFO_HEVC_YES)
                     if (Trace_Activated)
                     {
                         File_Hevc* Parser=new File_Hevc();
@@ -3857,7 +4583,7 @@ void File_Mk::Segment_Tracks_TrackEntry_BlockAdditionMapping_BlockAddIDExtraData
                 break;
         case 0x6D766343:
                 Element_Name("MVC configuration");
-                #if MEDIAINFO_TRACE
+                #if MEDIAINFO_TRACE && defined(MEDIAINFO_AVC_YES)
                     if (Trace_Activated)
                     {
                         File_Avc* Parser=new File_Avc();
@@ -3924,6 +4650,7 @@ void File_Mk::Segment_Tracks_TrackEntry_ContentEncodings_ContentEncoding_Content
         if (Segment_Info_Count>1)
             return; //First element has the priority
         stream& streamItem = Stream[TrackNumber];
+        delete[] streamItem.ContentCompSettings_Buffer; //A previous ContentCompSettings is replaced
         streamItem.ContentCompSettings_Buffer=new int8u[(size_t)Element_Size];
         std::memcpy(streamItem.ContentCompSettings_Buffer, Buffer+Buffer_Offset, (size_t)Element_Size);
         streamItem.ContentCompSettings_Buffer_Size=(size_t)Element_Size;
@@ -3938,7 +4665,7 @@ void File_Mk::Segment_Tracks_TrackEntry_CodecPrivate()
         Skip_XX(Element_Size,                                   "Data (not parsed)");  
         return; //First element has the priority
     }
-    if (TrackNumber==(int64u)-1 || TrackType==(int64u)-1 || Retrieve(Stream[TrackNumber].StreamKind, Stream[TrackNumber].StreamPos, "CodecID").empty())
+    if (TrackNumber==(int64u)-1 || TrackType==(int64u)-1 || Retrieve_IsEmpty(Stream[TrackNumber].StreamKind, Stream[TrackNumber].StreamPos, "CodecID"))
     {
         //Codec not already known, saving CodecPrivate
         if (CodecPrivate)
@@ -4073,26 +4800,25 @@ void File_Mk::Segment_Tracks_TrackEntry_CodecPrivate_auds_ExtensibleWave(int16u 
             Fill(Stream_Audio, StreamPos_Last, Audio_CodecID, __T("A_MS/ACM / ")+Ztring().From_GUID(SubFormat), true);
             Fill(Stream_Audio, StreamPos_Last, Audio_Codec, MediaInfoLib::Config.Codec_Get(Ztring().From_Number(LegacyCodecID, 16)), true);
 
-            //Creating the parser
+            //Creating the parser so block data is fed to it (e.g. for Auro-3D detection in 24-bit PCM)
             #if defined(MEDIAINFO_PCM_YES)
-            if (MediaInfoLib::Config.CodecID_Get(Stream_Audio, InfoCodecID_Format_Riff, Ztring().From_Number(LegacyCodecID, 16))==__T("PCM"))
+            if (MediaInfoLib::Config.CodecID_Get(Stream_Audio, InfoCodecID_Format_Riff, Ztring().From_Number(LegacyCodecID, 16))==__T("PCM") && TrackNumber!=(int64u)-1 && !Stream[TrackNumber].Parser)
             {
-                //Creating the parser
-                File_Pcm MI;
-                MI.Frame_Count_Valid=0;
-                MI.Codec=Ztring().From_GUID(SubFormat);
-                MI.BitDepth=(int8u)BitsPerSample;
+                File_Pcm* Parser=new File_Pcm;
+                Parser->Codec=Ztring().From_GUID(SubFormat);
+                Parser->BitDepth=(int8u)BitsPerSample;
                 if (ValidBitsPerSample!=BitsPerSample)
-                    MI.BitDepth_Significant=(int8u)ValidBitsPerSample;
-
-                //Parsing
-                Open_Buffer_Init(&MI);
-                Open_Buffer_Continue(&MI, 0);
-
-                //Filling
-                Finish(&MI);
-                Merge(MI, StreamKind_Last, 0, StreamPos_Last);
+                    Parser->BitDepth_Significant=(int8u)ValidBitsPerSample;
+                Parser->Endianness='L';
+                Parser->Channels=(int8u)Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_Channel_s_).To_int8u();
+                Parser->SamplingRate=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_SamplingRate).To_int32u();
+                Parser->Sign=(BitsPerSample==8?'U':'S');
+                Stream[TrackNumber].Parser=Parser;
+                Stream[TrackNumber].StreamKind=Stream_Audio;
+                Open_Buffer_Init(Stream[TrackNumber].Parser);
             }
+            #else
+            (void)BitsPerSample;
             #endif
         }
         else
@@ -4163,7 +4889,9 @@ void File_Mk::Segment_Tracks_TrackEntry_CodecPrivate_vids()
             {
                 if (Resolution==32)
                 {
-                    Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Format), "RGBA", Unlimited, true, true);
+                    if (Retrieve(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Format))==__T("RGB")) //Not RLE or PNG
+                        Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Format), "RGBA", Unlimited, true, true);
+                    Fill(Stream_Video, StreamPos_Last, Video_ColorSpace, "RGBA", Unlimited, true, true);
                     Fill(StreamKind_Last, StreamPos_Last, "BitDepth", Resolution/4); //With Alpha
                 }
                 else
@@ -4203,6 +4931,19 @@ void File_Mk::Segment_Tracks_TrackEntry_DefaultDuration()
         if (Segment_Info_Count>1)
             return; //First element has the priority
         Stream[TrackNumber].TrackDefaultDuration=UInteger;
+    FILLING_END();
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Segment_Tracks_TrackEntry_FlagEnabled()
+{
+    //Parsing
+    int64u UInteger=UInteger_Get();
+
+    FILLING_BEGIN();
+        if (Segment_Info_Count>1)
+            return; //First element has the priority
+        Stream[TrackNumber].ServiceKind[Service_Disabled]=UInteger?false:true;
     FILLING_END();
 }
 
@@ -4352,13 +5093,18 @@ void File_Mk::Segment_Tracks_TrackEntry_TrackNumber()
         if (Segment_Info_Count>1)
             return; //First element has the priority
         Fill(StreamKind_Last, StreamPos_Last, General_ID, TrackNumber);
-        stream& streamItem = Stream[TrackNumber];
         auto Previous=Stream.find((int64u)-1);
-        if (Previous!=Stream.end())
+        if (Previous!=Stream.end() && TrackNumber!=(int64u)-1) //(int64u)-1 would be the stream itself
         {
-            streamItem=Previous->second;
+            Stream.erase(TrackNumber); //A previous track entry with the same TrackNumber is replaced, the memory it owns is deleted
+            Stream[TrackNumber]=Previous->second;
+            //The memory allocated by the elements before TrackNumber is now owned by Stream[TrackNumber], it must not be deleted by the erase
+            Previous->second.Parser=nullptr;
+            Previous->second.ContentCompSettings_Buffer=nullptr;
+            Previous->second.BlockAdditions.clear();
             Stream.erase(Previous);
         }
+        stream& streamItem=Stream[TrackNumber];
         if (StreamKind_Last!=Stream_Max)
         {
             streamItem.StreamKind=StreamKind_Last;
@@ -4498,7 +5244,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Video_Colour_MatrixCoefficients()
         if (Segment_Info_Count>1)
             return; //First element has the priority
         Stream[TrackNumber].Infos["colour_description_present"]="Yes";
-        Stream[TrackNumber].Infos["matrix_coefficients"]=Mpegv_matrix_coefficients(UInteger);
+        Stream[TrackNumber].Infos["matrix_coefficients"].From_UTF8(Mpegv_colour_description(UInteger<=0xFF?Mpegv_matrix_coefficients((int8u)UInteger):"", UInteger));
         Stream[TrackNumber].Infos["ColorSpace"]=Mpegv_matrix_coefficients_ColorSpace(UInteger);
     FILLING_END();
 }
@@ -4536,7 +5282,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Video_Colour_TransferCharacteristics()
         if (Segment_Info_Count>1)
             return; //First element has the priority
         Stream[TrackNumber].Infos["colour_description_present"]="Yes";
-        Stream[TrackNumber].Infos["transfer_characteristics"]=Mpegv_transfer_characteristics(UInteger);
+        Stream[TrackNumber].Infos["transfer_characteristics"].From_UTF8(Mpegv_colour_description(UInteger<=0xFF?Mpegv_transfer_characteristics((int8u)UInteger):"", UInteger));
     FILLING_END();
 }
 
@@ -4551,7 +5297,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Video_Colour_Primaries()
         if (Segment_Info_Count>1)
             return; //First element has the priority
         Stream[TrackNumber].Infos["colour_description_present"]="Yes";
-        Stream[TrackNumber].Infos["colour_primaries"]=Mpegv_colour_primaries(UInteger);
+        Stream[TrackNumber].Infos["colour_primaries"].From_UTF8(Mpegv_colour_description(UInteger<=0xFF?Mpegv_colour_primaries((int8u)UInteger):"", UInteger));
     FILLING_END();
 }
 
@@ -4660,7 +5406,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Video_PixelHeight()
             if (0);
         #endif
         #if defined(MEDIAINFO_FFV1_YES)
-        else if (Format==__T("FFV1"))
+        else if (Format==__T("FFV1") && streamItem.Parser && streamItem.Parser->ParserName=="FFV1")
         {
             File_Ffv1* parser = (File_Ffv1*)streamItem.Parser;
             parser->Height=UInteger;
@@ -4690,7 +5436,7 @@ void File_Mk::Segment_Tracks_TrackEntry_Video_PixelWidth()
             if (0);
         #endif
         #if defined(MEDIAINFO_FFV1_YES)
-        else if (Format==__T("FFV1"))
+        else if (Format==__T("FFV1") && streamItem.Parser && streamItem.Parser->ParserName=="FFV1")
         {
             File_Ffv1* parser = (File_Ffv1*)streamItem.Parser;
             parser->Width=UInteger;
@@ -5027,7 +5773,7 @@ Ztring File_Mk::String_Get()
             for (size_t i=0; i<s; i++)
                 if ((unsigned)Data[i]<0x20 || (unsigned)Data[i]>=0x80)
                 {
-                    Param_Error("EBML-ASCII-ONLY-IN-STRING:1");
+                    Param_Error("EBML-ASCII-ONLY-IN-STRING:1", conformance::Mk_StringElement_NotPermittedCharacters);
                     break;
                 }
         }
@@ -5055,7 +5801,7 @@ void File_Mk::CodecID_Manage()
     if (TrackType==(int64u)-1 || TrackNumber==(int64u)-1 || CodecID.empty() || Stream[TrackNumber].Parser)
         return; //Not ready (or not needed)
 
-    if (Retrieve(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_CodecID)).empty())
+    if (Retrieve_IsEmpty(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_CodecID)))
     {
         CodecID_Fill(CodecID, StreamKind_Last, StreamPos_Last, InfoCodecID_Format_Matroska);
         Fill(StreamKind_Last, StreamPos_Last, Fill_Parameter(StreamKind_Last, Generic_Codec), CodecID);
@@ -5063,7 +5809,7 @@ void File_Mk::CodecID_Manage()
     stream& streamItem = Stream[TrackNumber];
 
     //Creating the parser
-    #if defined(MEDIAINFO_MPEG4V_YES) || defined(MEDIAINFO_AV1_YES) || defined(MEDIAINFO_AV2_YES) || defined(MEDIAINFO_AVC_YES) || defined(MEDIAINFO_HEVC_YES) || defined(MEDIAINFO_VC1_YES) || defined(MEDIAINFO_DIRAC_YES) || defined(MEDIAINFO_MPEGV_YES) || defined(MEDIAINFO_VP8_YES) || defined(MEDIAINFO_VP9_YES) || defined(MEDIAINFO_OGG_YES) || defined(MEDIAINFO_DTS_YES)
+    #if defined(MEDIAINFO_MPEG4V_YES) || defined(MEDIAINFO_AV1_YES) || defined(MEDIAINFO_AV2_YES) || defined(MEDIAINFO_AVC_YES) || defined(MEDIAINFO_HEVC_YES) || defined(MEDIAINFO_VVC_YES) || defined(MEDIAINFO_VC1_YES) || defined(MEDIAINFO_DIRAC_YES) || defined(MEDIAINFO_MPEGV_YES) || defined(MEDIAINFO_VP8_YES) || defined(MEDIAINFO_VP9_YES) || defined(MEDIAINFO_OGG_YES) || defined(MEDIAINFO_DTS_YES)
         const Ztring &Format=MediaInfoLib::Config.CodecID_Get(StreamKind_Last, InfoCodecID_Format_Type, CodecID, InfoCodecID_Format);
     #endif
         if (0);
@@ -5102,6 +5848,7 @@ void File_Mk::CodecID_Manage()
             parser->MustSynchronize=false;
             parser->MustParse_SPS_PPS=true;
             parser->SizedBlocks=true;
+            parser->SizedBlocks_Probe=true; //Used if there is no usable configuration record
             #if MEDIAINFO_DEMUX
                 if (Config->Demux_Avc_Transcode_Iso14496_15_to_Iso14496_10_Get())
                 {
@@ -5109,6 +5856,14 @@ void File_Mk::CodecID_Manage()
                     streamItem.Parser->Demux_UnpacketizeContainer=true;
                 }
             #endif //MEDIAINFO_DEMUX
+        }
+        else if (InfoCodecID_Format_Type==InfoCodecID_Format_Riff)
+        {
+            //Video for Windows: the private data after the bitmap information header is a configuration record or parameter sets with start codes, the frames are probed if it is not usable
+            parser->MustSynchronize=false;
+            parser->MustParse_SPS_PPS=true;
+            parser->SizedBlocks=true;
+            parser->SizedBlocks_Probe=true;
         }
     }
     #endif
@@ -5118,7 +5873,7 @@ void File_Mk::CodecID_Manage()
         streamItem.Parser=new File_Avs3V;
     }
     #endif
-    #if defined(MEDIAINFO_HUFFYUV_YES)
+    #if defined(MEDIAINFO_DVDIF_YES)
     else if (Format==__T("DV"))
     {
         streamItem.Parser=new File_DvDif;
@@ -5136,6 +5891,7 @@ void File_Mk::CodecID_Manage()
             parser->MustParse_VPS_SPS_PPS=true;
             parser->MustParse_VPS_SPS_PPS_FromMatroska=true;
             parser->SizedBlocks=true;
+            parser->SizedBlocks_Probe=true; //Used if there is no usable configuration record
             #if MEDIAINFO_DEMUX
                 if (Config->Demux_Hevc_Transcode_Iso14496_15_to_AnnexB_Get())
                 {
@@ -5144,6 +5900,29 @@ void File_Mk::CodecID_Manage()
                 }
             #endif //MEDIAINFO_DEMUX
         }
+        else if (InfoCodecID_Format_Type==InfoCodecID_Format_Riff)
+        {
+            //Video for Windows: the private data after the bitmap information header is a configuration record or parameter sets with start codes, the frames are probed if it is not usable
+            parser->MustSynchronize=false;
+            parser->MustParse_VPS_SPS_PPS=true;
+            parser->SizedBlocks=true;
+            parser->SizedBlocks_Probe=true;
+        }
+    }
+    #endif
+    #if defined(MEDIAINFO_VVC_YES)
+    else if (Format==__T("VVC"))
+    {
+        File_Vvc* parser = new File_Vvc;
+        streamItem.Parser = parser;
+        parser->FrameIsAlwaysComplete=true;
+        if (InfoCodecID_Format_Type==InfoCodecID_Format_Matroska)
+        {
+            parser->MustSynchronize=false;
+            parser->MustParse_VPS_SPS_PPS=true;
+            parser->SizedBlocks=true;
+            parser->SizedBlocks_Probe=true; //Used if there is no usable configuration record
+        }
     }
     #endif
     #if defined(MEDIAINFO_FFV1_YES)
@@ -5151,8 +5930,8 @@ void File_Mk::CodecID_Manage()
     {
         File_Ffv1* parser = new File_Ffv1;
         streamItem.Parser = parser;
-        parser->Width=Retrieve(Stream_Video, StreamPos_Last, Video_Width).To_int32u();
-        parser->Height=Retrieve(Stream_Video, StreamPos_Last, Video_Height).To_int32u();
+        parser->Width=Retrieve_Value(Stream_Video, StreamPos_Last, Video_Width).To_int32u();
+        parser->Height=Retrieve_Value(Stream_Video, StreamPos_Last, Video_Height).To_int32u();
     }
     #endif
     #if defined(MEDIAINFO_HUFFYUV_YES)
@@ -5172,7 +5951,9 @@ void File_Mk::CodecID_Manage()
     #if defined(MEDIAINFO_DIRAC_YES)
     else if (Format==__T("Dirac"))
     {
-        streamItem.Parser=new File_Dirac;
+        File_Dirac* parser = new File_Dirac;
+        streamItem.Parser = parser;
+        parser->FrameIsAlwaysComplete=true;
     }
     #endif
     #if defined(MEDIAINFO_MPEGV_YES)
@@ -5235,6 +6016,7 @@ void File_Mk::CodecID_Manage()
     {
         File_Aac* parser = new File_Aac;
         streamItem.Parser = parser;
+        streamItem.Parser_IsAacRaw=true;
         parser->Mode=File_Aac::Mode_AudioSpecificConfig;
     }
     #endif
@@ -5263,10 +6045,11 @@ void File_Mk::CodecID_Manage()
             Fill(Stream_Audio, StreamPos_Last, Audio_Format_Settings_SBR, SBR?"Yes":"No");
         if (PS!=2)
             Fill(Stream_Audio, StreamPos_Last, Audio_Format_Settings_PS, PS?"Yes":"No");
-        int64s sampling_frequency=Retrieve(Stream_Audio, StreamPos_Last, Audio_SamplingRate).To_int64s();
+        int64s sampling_frequency=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_SamplingRate);
 
         File_Aac* parser = new File_Aac;
         streamItem.Parser = parser;
+        streamItem.Parser_IsAacRaw=true;
         parser->Mode=File_Aac::Mode_AudioSpecificConfig;
         parser->AudioSpecificConfig_OutOfBand(sampling_frequency, audioObjectType, SBR==1?true:false, PS==1?true:false, SBR==1?true:false, PS==1?true:false);
     }
@@ -5339,7 +6122,7 @@ void File_Mk::CodecID_Manage()
 //---------------------------------------------------------------------------
 void File_Mk::CodecPrivate_Manage()
 {
-    if (CodecPrivate==NULL || TrackNumber==(int64u)-1 || TrackType==(int64u)-1 || Retrieve(Stream[TrackNumber].StreamKind, Stream[TrackNumber].StreamPos, "CodecID").empty())
+    if (CodecPrivate==NULL || TrackNumber==(int64u)-1 || TrackType==(int64u)-1 || Retrieve_IsEmpty(Stream[TrackNumber].StreamKind, Stream[TrackNumber].StreamPos, "CodecID"))
         return; //Not ready (or not needed)
 
     //Codec Private is already here, so we can parse it now
@@ -5369,19 +6152,18 @@ void File_Mk::Audio_Manage()
     if (!Stream[TrackNumber].Parser)
         return; //Not ready (or not needed)
 
-    const stream& streamItem=Stream[TrackNumber];
-
     #ifdef MEDIAINFO_PCM_YES
-        if (streamItem.StreamKind==Stream_Audio && Retrieve(Stream_Audio, streamItem.StreamPos, Audio_Format)==__T("PCM"))
+        const stream& streamItem=Stream[TrackNumber];
+        if (streamItem.StreamKind==Stream_Audio && Retrieve(Stream_Audio, streamItem.StreamPos, Audio_Format)==__T("PCM") && streamItem.Parser->ParserName=="PCM")
         {
             File_Pcm* Parser=(File_Pcm*)streamItem.Parser;
-            int8u Channels=Retrieve(Stream_Audio, StreamPos_Last, Audio_Channel_s_).To_int8u();
+            int8u Channels=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_Channel_s_);
             if (Channels)
                 Parser->Channels=Channels;
-            int32u SamplingFrequency=Retrieve(Stream_Audio, StreamPos_Last, Audio_SamplingRate).To_int32u();
+            int32u SamplingFrequency=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_SamplingRate);
             if (SamplingFrequency)
                 Parser->SamplingRate=SamplingFrequency;
-            int8u BitDepth=Retrieve(Stream_Audio, StreamPos_Last, Audio_BitDepth).To_int8u();
+            int8u BitDepth=Retrieve_Value(Stream_Audio, StreamPos_Last, Audio_BitDepth);
             if (BitDepth)
             {
                 Parser->BitDepth=BitDepth;
@@ -5453,7 +6235,173 @@ void File_Mk::JumpTo (int64u GoToValue)
 
     //GoTo
     Open_Buffer_Unsynch();
+    if (GoToValue==File_Size && File_Size!=(int64u)-1 && !Config->File_IsGrowing
+        #if MEDIAINFO_DEMUX
+         && !Config->Demux_EventWasSent
+        #endif //MEDIAINFO_DEMUX
+        )
+    {
+        //Finishing is left to File__Analyze after the current element, GoTo() would finish now and close the elements still being parsed
+        #if MEDIAINFO_ADVANCED
+            if (Config->TimeCode_Dumps)
+                Config->TimeCode_Dumps_Jump(File_Offset+Buffer_Offset+Element_Offset, GoToValue);
+        #endif //MEDIAINFO_ADVANCED
+        File_GoTo=GoToValue;
+        return;
+    }
     GoTo(GoToValue);
+}
+
+//---------------------------------------------------------------------------
+bool File_Mk::Stream_IsWaitingForLateTrack() const
+{
+    //A track starting later (e.g. delayed with mkvmerge, or subtitles) gets no block during the quick scan if the other tracks have many blocks per second (e.g. TrueHD)
+    //Every track is waited for until its first block, and a track with a payload parser until its parser accepts the stream (some parsers need several frames),
+    //up to 30 seconds after the first block of the file so a track without block or with an unrecognized payload does not make the whole file parsed
+    if (!Config->ParseSpeed || !TimecodeScale)
+        return false;
+    int64u TimeCode_First=(int64u)-1;
+    bool IsWaiting=false;
+    for (const auto& Item : Stream)
+    {
+        if (Item.first==(int64u)-1)
+            continue; //Track entry without track number, no block refers to it
+        const auto& Stream_Item=Item.second;
+        if (Stream_Item.TimeCode_Start<TimeCode_First)
+            TimeCode_First=Stream_Item.TimeCode_Start;
+        if (!Stream_Item.PacketCount || (Stream_Item.Searching_Payload && Stream_Item.Parser && !Stream_Item.Parser->Status[IsAccepted]))
+            IsWaiting=true;
+    }
+    return IsWaiting && TimeCode_First!=(int64u)-1 && Segment_Cluster_TimeCode_Value<TimeCode_First+30000000000ULL/TimecodeScale;
+}
+
+//---------------------------------------------------------------------------
+bool File_Mk::Probe_Decide(int64u GoToAfter)
+{
+    //Only one probe decision per file, after the first pass
+    if (Probe_IsChecked)
+        return false;
+    Probe_IsChecked=true;
+    if (IsSub || ShouldContinueParsing || File_Size==(int64u)-1 || !Config->File_IsSeekable_Get() || Segment_Cluster_First==(int64u)-1 || Segment_Cluster_End==(int64u)-1)
+        return false;
+
+    //Streams with some substreams difficult to detect (e.g. captions, TrueHD presentation starting later)
+    bool HasProbedStreams=false;
+    for (const auto& Item : Stream)
+        if (Item.second.Parser && Item.second.Parser->MustExtendParsingDuration)
+            HasProbedStreams=true;
+    if (!HasProbedStreams)
+        return false;
+
+    //Window of the probe in the content, from the start of the first cluster to the end of the segment
+    const auto Probe=Config->File_ProbeCaption_Get("Matroska");
+    const auto ContentBegin=Segment_Cluster_First;
+    const auto ContentEnd=Segment_Offset_End<File_Size?Segment_Offset_End:File_Size;
+    if (ContentBegin>=ContentEnd)
+        return false;
+    const auto ContentSize=ContentEnd-ContentBegin;
+    const auto ContentDuration=(Duration>0 && TimecodeScale)?(Duration*int64u_float64(TimecodeScale)/1000000000):3000; //Else 50 minutes as for MXF, time values are still proportional
+    int64u BytePos=(int64u)-1;
+    int64u ByteDur=(int64u)-1;
+    switch (Probe.Start_Type)
+    {
+        case config_probe_size:
+            BytePos=Probe.Start;
+            break;
+        case config_probe_dur:
+            {
+                const auto Ratio=Probe.Start/ContentDuration;
+                BytePos=ContentBegin+(Ratio<1?(int64u)(Ratio*ContentSize):ContentSize); //TODO: real timestamp
+            }
+            break;
+        case config_probe_percent:
+            BytePos=ContentBegin+ContentSize/100*Probe.Start;
+            break;
+        default:; //No probe for this parser
+    }
+    switch (Probe.Duration_Type)
+    {
+        case config_probe_size:
+            ByteDur=Probe.Duration;
+            break;
+        case config_probe_dur:
+            {
+                const auto Ratio=Probe.Duration/ContentDuration;
+                ByteDur=Ratio<1?(int64u)(Ratio*ContentSize):ContentSize; //TODO: real timestamp
+            }
+            break;
+        case config_probe_percent:
+            ByteDur=ContentSize/100*Probe.Duration;
+            break;
+        default:; //No probe for this parser
+    }
+    if (BytePos==(int64u)-1 || ByteDur==(int64u)-1)
+        return false;
+    const auto ByteEnd=(BytePos<ContentEnd && ByteDur<ContentEnd-BytePos)?(BytePos+ByteDur):ContentEnd;
+    if (BytePos<Segment_Cluster_End)
+        BytePos=Segment_Cluster_End; //Content already parsed is not parsed twice, the probe continues with the next cluster
+    if (BytePos>=ByteEnd)
+        return false;
+    Probe_WindowBegin=BytePos;
+    Probe_WindowEnd=ByteEnd;
+
+    //Cues after the first pass, parsed before the probe for having the position of a cluster in its window
+    for (const auto& Seek : Segment_Seeks)
+        if (Seek.SeekID==Elements::Segment_Cues && Seek.SeekPosition>File_Offset+Buffer_Offset+Element_Size && Seek.SeekPosition<ContentEnd)
+        {
+            Probe_IsWaitingForCues=true;
+            return false;
+        }
+
+    Probe_Start(BytePos, GoToAfter);
+    return true;
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Probe_Start(int64u ByteStart, int64u GoToAfter)
+{
+    //Only the streams with some substreams difficult to detect are parsed, without the timing information (from the start of the file only)
+    Probe_Stream_Count=0;
+    for (auto& Item : Stream)
+    {
+        auto& Stream_Item=Item.second;
+        Stream_Item.Searching_Payload_BeforeProbe=Stream_Item.Searching_Payload;
+        Stream_Item.Searching_TimeStamps_BeforeProbe=Stream_Item.Searching_TimeStamps;
+        Stream_Item.Searching_TimeStamp_Start_BeforeProbe=Stream_Item.Searching_TimeStamp_Start;
+        Stream_Item.Searching_Payload=Stream_Item.Parser && Stream_Item.Parser->MustExtendParsingDuration;
+        Stream_Item.Searching_TimeStamps=false;
+        Stream_Item.Searching_TimeStamp_Start=false;
+        if (Stream_Item.Searching_Payload)
+        {
+            Stream_Item.PacketCount=0;
+            Probe_Stream_Count++;
+        }
+    }
+    Probe_IsRunning=true;
+    Probe_GoToAfter=GoToAfter;
+    Probe_MustSynchronize=ByteStart!=Segment_Cluster_End; //Also a check of the position from Cues
+    JumpTo(ByteStart);
+}
+
+//---------------------------------------------------------------------------
+void File_Mk::Probe_End()
+{
+    //Back to the states of the end of the first pass
+    for (auto& Item : Stream)
+    {
+        auto& Stream_Item=Item.second;
+        Stream_Item.Searching_Payload=Stream_Item.Searching_Payload_BeforeProbe;
+        Stream_Item.Searching_TimeStamps=Stream_Item.Searching_TimeStamps_BeforeProbe;
+        Stream_Item.Searching_TimeStamp_Start=Stream_Item.Searching_TimeStamp_Start_BeforeProbe;
+    }
+    Probe_IsRunning=false;
+    Probe_MustSynchronize=false;
+
+    //Jumping as after the first pass
+    if (Probe_GoToAfter!=(int64u)-1)
+        JumpTo(Probe_GoToAfter);
+    if (File_GoTo==(int64u)-1)
+        JumpTo(Segment_Offset_End);
 }
 
 //---------------------------------------------------------------------------
@@ -5498,9 +6446,9 @@ bool File_Mk::CRC32_Check_In_Node(const std::string& ToSearchInInfo, const std::
     //Check in the current node
     for (size_t i = 0; i < node->Infos.size(); ++i)
     {
-        if (node->Infos[i]->data == ToSearchInInfo)
+        if (node->Infos[i].data == ToSearchInInfo)
         {
-            node->Infos[i]->data = info;
+            node->Infos[i].data = info;
             return true;
         }
     }
@@ -5616,210 +6564,25 @@ void File_Mk::sei_message_user_data_registered_itu_t_t35()
 {
     Element_Info1("user_data_registered_itu_t_t35");
 
-    int8u itu_t_t35_country_code;
-    Get_B1(itu_t_t35_country_code,                              "itu_t_t35_country_code");
-
-    switch (itu_t_t35_country_code)
-    {
-        case 0xB5:  sei_message_user_data_registered_itu_t_t35_B5(); break; // USA
-        case 0x26:  sei_message_user_data_registered_itu_t_t35_26(); break; // China
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA
-void File_Mk::sei_message_user_data_registered_itu_t_t35_B5()
-{
-    int16u itu_t_t35_terminal_provider_code;
-    Get_B2 (itu_t_t35_terminal_provider_code,                   "itu_t_t35_terminal_provider_code");
-
-    switch (itu_t_t35_terminal_provider_code)
-    {
-        case 0x003C: sei_message_user_data_registered_itu_t_t35_B5_003C(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 003C
-void File_Mk::sei_message_user_data_registered_itu_t_t35_B5_003C()
-{
-    int16u itu_t_t35_terminal_provider_oriented_code;
-    Get_B2 (itu_t_t35_terminal_provider_oriented_code,          "itu_t_t35_terminal_provider_oriented_code");
-
-    switch (itu_t_t35_terminal_provider_oriented_code)
-    {
-        case 0x0001: sei_message_user_data_registered_itu_t_t35_B5_003C_0001(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 003C - 0001
-void File_Mk::sei_message_user_data_registered_itu_t_t35_B5_003C_0001()
-{
-    int8u application_identifier;
-    Get_B1 (application_identifier,                             "application_identifier");
-
-    switch (application_identifier)
-    {
-        case 0x04: sei_message_user_data_registered_itu_t_t35_B5_003C_0001_04(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - USA - 003C - 0001 - SMPTE ST 2094-40 (HDR10+)
-void File_Mk::sei_message_user_data_registered_itu_t_t35_B5_003C_0001_04()
-{
-    Element_Info1("SMPTE ST 2094 App 4");
-
-    int8u application_version{};
-    bool IsHDRplus{ false }, tone_mapping_flag{};
-    Get_SMPTE_ST_2094_40(application_version, IsHDRplus, tone_mapping_flag);
-
-    FILLING_BEGIN();
-        auto& HDR_Format=HDR[Video_HDR_Format][HdrFormat_SmpteSt209440];
-        if (HDR_Format.empty())
+    #if defined(MEDIAINFO_T35_YES)
+        //Parsing
+        if (!T35_Parser)
         {
-            HDR_Format=__T("SMPTE ST 2094 App 4");
-            HDR[Video_HDR_Format_Version][HdrFormat_SmpteSt209440].From_Number(application_version);
-            if (IsHDRplus)
-                HDR[Video_HDR_Format_Compatibility][HdrFormat_SmpteSt209440]=tone_mapping_flag?__T("HDR10+ Profile B"):__T("HDR10+ Profile A");
+            T35_Parser=new File_T35(this, &HDR);
+            Open_Buffer_Init(T35_Parser);
         }
-    FILLING_END();
-}
-
-
-//---------------------------------------------------------------------------
-// SEI - 4 - China
-void File_Mk::sei_message_user_data_registered_itu_t_t35_26()
-{
-    int16u itu_t_t35_terminal_provider_code;
-    Get_B2(itu_t_t35_terminal_provider_code, "itu_t_t35_terminal_provider_code");
-
-    //HDR Vivid terminal provide code 0x0004, terminal provide oriented code 0x0005 , 0x0005 indicates HDR Vivid version 1
-    switch (itu_t_t35_terminal_provider_code)
-    {
-    case 0x0004: sei_message_user_data_registered_itu_t_t35_26_0004(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - China    similar to sei_message_user_data_registered_itu_t_t35_B5_003C()
-void File_Mk::sei_message_user_data_registered_itu_t_t35_26_0004()
-{
-    int16u itu_t_t35_terminal_provider_oriented_code;
-    Get_B2(itu_t_t35_terminal_provider_oriented_code, "itu_t_t35_terminal_provider_oriented_code");
-    //HDR Vivid terminal provide code 0x0004, terminal provide oriented code 0x0005
-    switch (itu_t_t35_terminal_provider_oriented_code)
-    {
-    case 0x0005: sei_message_user_data_registered_itu_t_t35_26_0004_0005(); break;
-    }
-}
-
-//---------------------------------------------------------------------------
-// SEI - 4 - China - 0004
-void File_Mk::sei_message_user_data_registered_itu_t_t35_26_0004_0005()
-{
-    //Parsing
-    Element_Info1("T/UWA 005 (HDR Vivid)");
-    int16u targeted_system_display_maximum_luminance_Max = 0;
-    int8u system_start_code;
-    bool color_saturation_mapping_enable_flag;
-    Get_B1(system_start_code, "system_start_code");
-    if (system_start_code != 0x01)
-    {
-        Skip_XX(Element_Size, "Unknown");
-        return;
-    }
-    BS_Begin();
-    //int8u num_windows=1;
-    //for (int8u w=0; w<num_windows; w++)
-    {
-        Skip_S2(12, "minimum_maxrgb_pq");
-        Skip_S2(12, "average_maxrgb_pq");
-        Skip_S2(12, "variance_maxrgb_pq");
-        Skip_S2(12, "maximum_maxrgb_pq");
-    }
-
-    //for (int8u w=0; w<num_windows; w++)
-    {
-        bool tone_mapping_enable_mode_flag;
-        Get_SB(tone_mapping_enable_mode_flag, "tone_mapping_enable_mode_flag");
-        if (tone_mapping_enable_mode_flag)
+        if (Segment_Cluster_BlockGroup_Block_IsParsed)
         {
-            int8u tone_mapping_param_enable_num;
-            Get_S1(1, tone_mapping_param_enable_num, "tone_mapping_param_enable_num");
-            for (int i = 0; i < (tone_mapping_param_enable_num + 1); i++)
-            {
-                Element_Begin1("tone_mapping_param");
-                int16u targeted_system_display_maximum_luminance_pq;
-                bool base_enable_flag, ThreeSpline_enable_flag;
-                Get_S2(12, targeted_system_display_maximum_luminance_pq,
-                    "targeted_system_display_maximum_luminance_pq");
-                if (targeted_system_display_maximum_luminance_Max < targeted_system_display_maximum_luminance_pq)
-                    targeted_system_display_maximum_luminance_Max = targeted_system_display_maximum_luminance_pq;
-                Get_SB(base_enable_flag, "base_enable_flag");
-                if (base_enable_flag)
-                {
-                    Skip_S2(14, "base_param_m_p");
-                    Skip_S1(6, "base_param_m_m");
-                    Skip_S2(10, "base_param_m_a");
-                    Skip_S2(10, "base_param_m_b");
-                    Skip_S1(6, "base_param_m_n");
-                    Skip_S1(2, "base_param_K1");
-                    Skip_S1(2, "base_param_K2");
-                    Skip_S1(4, "base_param_K3");
-                    Skip_S1(3, "base_param_Delta_enable_mode");
-                    Skip_S1(7, "base_param_enable_Delta");
-                }
-                Get_SB(ThreeSpline_enable_flag, "3Spline_enable_flag");
-                if (ThreeSpline_enable_flag)
-                {
-                    int8u ThreeSpline_enable_num;
-                    Get_S1(1, ThreeSpline_enable_num, "3Spline_enable_num");
-                    for (int j = 0; j < (ThreeSpline_enable_num + 1); j++)
-                    {
-                        Element_Begin1("3Spline");
-                        int8u ThreeSpline_TH_enable_mode;
-                        Get_S1(2, ThreeSpline_TH_enable_mode, "3Spline_TH_enable_mode");
-                        switch (ThreeSpline_TH_enable_mode)
-                        {
-                        case 0:
-                        case 2:
-                            Skip_S1(8, "3Spline_TH_enable_MB");
-                            break;
-                        default:;
-                        }
-                        Skip_S2(12, "3Spline_TH_enable");
-                        Skip_S2(10, "3Spline_TH_enable_Delta1");
-                        Skip_S2(10, "3Spline_TH_enable_Delta2");
-                        Skip_S1(8, "3Spline_enable_Strength");
-                        Element_End0();
-                    }
-                }
-                Element_End0();
-            }
+            T35_TrackNumber=TrackNumber;
+            if (!T35_Parser->AspectRatio)
+                T35_Parser->AspectRatio=Stream[TrackNumber].DisplayAspectRatio;
         }
-        Get_SB(color_saturation_mapping_enable_flag, "color_saturation_mapping_enable_flag");
-        if (color_saturation_mapping_enable_flag)
-        {
-            int8u color_saturation_enable_num;
-            Get_S1(3, color_saturation_enable_num, "color_saturation_enable_num");
-            for (int i = 0; i < color_saturation_enable_num; i++)
-            {
-                Skip_S1(8, "color_saturation_enable_gain");
-            }
-        }
-    }
-    BS_End();
-
-    FILLING_BEGIN();
-    auto& HDR_Format = HDR[Video_HDR_Format][HdrFormat_T_UWA005];
-    if (HDR_Format.empty())
-    {
-        HDR_Format = __T("HDR Vivid");
-        HDR[Video_HDR_Format_Version][HdrFormat_T_UWA005] = Ztring::ToZtring(system_start_code);
-    }
-    FILLING_END();
+        const bool Block_IsKnown=Segment_Cluster_BlockGroup_Block_TimeCode!=(int64u)-1;
+        T35_Parser->FrameInfo.PTS=Block_IsKnown?(Segment_Cluster_BlockGroup_Block_TimeCode*TimecodeScale):(int64u)-1;
+        T35_Parser->FrameInfo.DTS=T35_Parser->FrameInfo.PTS;
+        Open_Buffer_Continue(T35_Parser);
+        Merge_Conformance(*T35_Parser);
+    #endif //defined(MEDIAINFO_T35_YES)
 }
 
 } //NameSpace

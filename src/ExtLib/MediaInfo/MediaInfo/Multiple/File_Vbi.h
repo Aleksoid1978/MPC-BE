@@ -44,6 +44,13 @@ public :
     int16u              LineNumber;
     bool                IsLast;
  
+    //Out
+    bool IsDetected(int16u Line) const
+    {
+        auto Stream=Streams.find(Line);
+        return Stream!=Streams.end() && Stream->second.Parser;
+    }
+
     //Constructor/Destructor
     File_Vbi();
 

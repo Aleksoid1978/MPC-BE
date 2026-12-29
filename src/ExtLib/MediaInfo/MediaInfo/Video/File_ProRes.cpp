@@ -85,6 +85,7 @@ namespace MediaInfoLib
 //---------------------------------------------------------------------------
 const char* Mpegv_colour_primaries(int8u colour_primaries);
 const char* Mpegv_transfer_characteristics(int8u transfer_characteristics);
+std::string Mpegv_colour_description(const char* Name, int64u Value);
 const char* Mpegv_matrix_coefficients(int8u matrix_coefficients);
 const char* Mpegv_matrix_coefficients_ColorSpace(int8u matrix_coefficients);
 const char* Mk_Video_Colour_Range(int8u range);
@@ -205,6 +206,9 @@ void File_ProRes::Read_Buffer_OutOfBand()
 //---------------------------------------------------------------------------
 void File_ProRes::Read_Buffer_Continue()
 {
+    if (Buffer_Size==0)
+        return;
+
     //Parsing
     int32u  Name, creatorID;
     int16u  hdrSize, version, frameWidth, frameHeight;
@@ -334,9 +338,9 @@ void File_ProRes::Read_Buffer_Continue()
             Fill(Stream_Video, 0, Video_colour_description_present, "Yes");
             if (primaries || transf_func || colorMatrix) //Some streams have all 0 when it means unknwon, instead of assigned 2 for unknown
             {
-                Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_primaries(primaries));
-                Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_transfer_characteristics(transf_func));
-                Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_matrix_coefficients(colorMatrix));
+                Fill(Stream_Video, 0, Video_colour_primaries, Mpegv_colour_description(Mpegv_colour_primaries(primaries), primaries).c_str());
+                Fill(Stream_Video, 0, Video_transfer_characteristics, Mpegv_colour_description(Mpegv_transfer_characteristics(transf_func), transf_func).c_str());
+                Fill(Stream_Video, 0, Video_matrix_coefficients, Mpegv_colour_description(Mpegv_matrix_coefficients(colorMatrix), colorMatrix).c_str());
                 if (colorMatrix!=2)
                     Fill(Stream_Video, 0, Video_ColorSpace, Ztring().From_UTF8(Mpegv_matrix_coefficients_ColorSpace(colorMatrix))+(alpha_info?__T("A"):__T("")), true);
             }

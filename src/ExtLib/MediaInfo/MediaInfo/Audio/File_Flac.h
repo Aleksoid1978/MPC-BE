@@ -34,13 +34,18 @@ public :
     bool NoFileHeader;
     bool VorbisHeader;
     bool FromIamf;
+    stream_t VorbisComment_StreamKind_Multiple; //Stream kind of the tags of the stream if there are several streams, see File_VorbisCom
+    stream_t VorbisComment_StreamKind_Common; //Stream kind of the common tags, see File_VorbisCom
+
+    //Out
+    std::unique_ptr<File__Analyze> VorbisComment_Parser; //Tags of the Vorbis comment block, e.g. for Ogg
 
     //Constructor/Destructor
     File_Flac();
 
 private :
     //Streams management
-    void Streams_Finish()                                                       {File__Tags_Helper::Streams_Finish();}
+    void Streams_Finish();
 
     //Buffer - File header
     bool FileHeader_Begin();
@@ -65,6 +70,7 @@ private :
     //Temp
     bool Last_metadata_block;
     bool IsAudioFrames;
+    int64u AudioFrames_Offset;
     std::unique_ptr<int16u[]> CRC_16_Table;
 };
 

@@ -16,6 +16,50 @@
 #include "MediaInfo/Setup.h"
 //---------------------------------------------------------------------------
 
+#if defined(MEDIAINFO_DTS_YES) || defined(MEDIAINFO_DTSUHD_YES)
+namespace MediaInfoLib
+{
+//---------------------------------------------------------------------------
+// CRC Table for CRC-16/CCITT-FALSE
+// Polynomial - 0x1021
+extern const ZenLib::int16u CRC_16_CCITT_Table[256] =
+{
+    0x0000, 0x2110, 0x4220, 0x6330, 0x8440, 0xA550, 0xC660, 0xE770,
+    0x0881, 0x2991, 0x4AA1, 0x6BB1, 0x8CC1, 0xADD1, 0xCEE1, 0xEFF1,
+    0x3112, 0x1002, 0x7332, 0x5222, 0xB552, 0x9442, 0xF772, 0xD662,
+    0x3993, 0x1883, 0x7BB3, 0x5AA3, 0xBDD3, 0x9CC3, 0xFFF3, 0xDEE3,
+    0x6224, 0x4334, 0x2004, 0x0114, 0xE664, 0xC774, 0xA444, 0x8554,
+    0x6AA5, 0x4BB5, 0x2885, 0x0995, 0xEEE5, 0xCFF5, 0xACC5, 0x8DD5,
+    0x5336, 0x7226, 0x1116, 0x3006, 0xD776, 0xF666, 0x9556, 0xB446,
+    0x5BB7, 0x7AA7, 0x1997, 0x3887, 0xDFF7, 0xFEE7, 0x9DD7, 0xBCC7,
+    0xC448, 0xE558, 0x8668, 0xA778, 0x4008, 0x6118, 0x0228, 0x2338,
+    0xCCC9, 0xEDD9, 0x8EE9, 0xAFF9, 0x4889, 0x6999, 0x0AA9, 0x2BB9,
+    0xF55A, 0xD44A, 0xB77A, 0x966A, 0x711A, 0x500A, 0x333A, 0x122A,
+    0xFDDB, 0xDCCB, 0xBFFB, 0x9EEB, 0x799B, 0x588B, 0x3BBB, 0x1AAB,
+    0xA66C, 0x877C, 0xE44C, 0xC55C, 0x222C, 0x033C, 0x600C, 0x411C,
+    0xAEED, 0x8FFD, 0xECCD, 0xCDDD, 0x2AAD, 0x0BBD, 0x688D, 0x499D,
+    0x977E, 0xB66E, 0xD55E, 0xF44E, 0x133E, 0x322E, 0x511E, 0x700E,
+    0x9FFF, 0xBEEF, 0xDDDF, 0xFCCF, 0x1BBF, 0x3AAF, 0x599F, 0x788F,
+    0x8891, 0xA981, 0xCAB1, 0xEBA1, 0x0CD1, 0x2DC1, 0x4EF1, 0x6FE1,
+    0x8010, 0xA100, 0xC230, 0xE320, 0x0450, 0x2540, 0x4670, 0x6760,
+    0xB983, 0x9893, 0xFBA3, 0xDAB3, 0x3DC3, 0x1CD3, 0x7FE3, 0x5EF3,
+    0xB102, 0x9012, 0xF322, 0xD232, 0x3542, 0x1452, 0x7762, 0x5672,
+    0xEAB5, 0xCBA5, 0xA895, 0x8985, 0x6EF5, 0x4FE5, 0x2CD5, 0x0DC5,
+    0xE234, 0xC324, 0xA014, 0x8104, 0x6674, 0x4764, 0x2454, 0x0544,
+    0xDBA7, 0xFAB7, 0x9987, 0xB897, 0x5FE7, 0x7EF7, 0x1DC7, 0x3CD7,
+    0xD326, 0xF236, 0x9106, 0xB016, 0x5766, 0x7676, 0x1546, 0x3456,
+    0x4CD9, 0x6DC9, 0x0EF9, 0x2FE9, 0xC899, 0xE989, 0x8AB9, 0xABA9,
+    0x4458, 0x6548, 0x0678, 0x2768, 0xC018, 0xE108, 0x8238, 0xA328,
+    0x7DCB, 0x5CDB, 0x3FEB, 0x1EFB, 0xF98B, 0xD89B, 0xBBAB, 0x9ABB,
+    0x754A, 0x545A, 0x376A, 0x167A, 0xF10A, 0xD01A, 0xB32A, 0x923A,
+    0x2EFD, 0x0FED, 0x6CDD, 0x4DCD, 0xAABD, 0x8BAD, 0xE89D, 0xC98D,
+    0x267C, 0x076C, 0x645C, 0x454C, 0xA23C, 0x832C, 0xE01C, 0xC10C,
+    0x1FEF, 0x3EFF, 0x5DCF, 0x7CDF, 0x9BAF, 0xBABF, 0xD98F, 0xF89F,
+    0x176E, 0x367E, 0x554E, 0x745E, 0x932E, 0xB23E, 0xD10E, 0xF01E,
+};
+}
+#endif // defined(MEDIAINFO_DTS_YES) || defined(MEDIAINFO_DTSUHD_YES)
+
 //---------------------------------------------------------------------------
 #if defined(MEDIAINFO_DTS_YES)
 //---------------------------------------------------------------------------
@@ -24,7 +68,7 @@
 #include "MediaInfo/Audio/File_Dts.h"
 #include "ZenLib/Utils.h"
 #include "ZenLib/BitStream.h"
-#include "MediaInfo/TimeCode.h"
+#include "ThirdParty/TimeCode/TimeCode.h"
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #if MEDIAINFO_EVENTS
     #include "MediaInfo/MediaInfo_Events.h"
@@ -82,48 +126,13 @@ static const int16u DTS_HD_RefClockCode[]=
 static constexpr size_t DTS_HD_RefClockCode_Size=sizeof(DTS_HD_RefClockCode)/sizeof(*DTS_HD_RefClockCode);
 
 //---------------------------------------------------------------------------
-static const int16u CRC_CCIT_Table[256]=
-{
-    0x0000, 0x2110, 0x4220, 0x6330, 0x8440, 0xA550, 0xC660, 0xE770,
-    0x0881, 0x2991, 0x4AA1, 0x6BB1, 0x8CC1, 0xADD1, 0xCEE1, 0xEFF1,
-    0x3112, 0x1002, 0x7332, 0x5222, 0xB552, 0x9442, 0xF772, 0xD662,
-    0x3993, 0x1883, 0x7BB3, 0x5AA3, 0xBDD3, 0x9CC3, 0xFFF3, 0xDEE3,
-    0x6224, 0x4334, 0x2004, 0x0114, 0xE664, 0xC774, 0xA444, 0x8554,
-    0x6AA5, 0x4BB5, 0x2885, 0x0995, 0xEEE5, 0xCFF5, 0xACC5, 0x8DD5,
-    0x5336, 0x7226, 0x1116, 0x3006, 0xD776, 0xF666, 0x9556, 0xB446,
-    0x5BB7, 0x7AA7, 0x1997, 0x3887, 0xDFF7, 0xFEE7, 0x9DD7, 0xBCC7,
-    0xC448, 0xE558, 0x8668, 0xA778, 0x4008, 0x6118, 0x0228, 0x2338,
-    0xCCC9, 0xEDD9, 0x8EE9, 0xAFF9, 0x4889, 0x6999, 0x0AA9, 0x2BB9,
-    0xF55A, 0xD44A, 0xB77A, 0x966A, 0x711A, 0x500A, 0x333A, 0x122A,
-    0xFDDB, 0xDCCB, 0xBFFB, 0x9EEB, 0x799B, 0x588B, 0x3BBB, 0x1AAB,
-    0xA66C, 0x877C, 0xE44C, 0xC55C, 0x222C, 0x033C, 0x600C, 0x411C,
-    0xAEED, 0x8FFD, 0xECCD, 0xCDDD, 0x2AAD, 0x0BBD, 0x688D, 0x499D,
-    0x977E, 0xB66E, 0xD55E, 0xF44E, 0x133E, 0x322E, 0x511E, 0x700E,
-    0x9FFF, 0xBEEF, 0xDDDF, 0xFCCF, 0x1BBF, 0x3AAF, 0x599F, 0x788F,
-    0x8891, 0xA981, 0xCAB1, 0xEBA1, 0x0CD1, 0x2DC1, 0x4EF1, 0x6FE1,
-    0x8010, 0xA100, 0xC230, 0xE320, 0x0450, 0x2540, 0x4670, 0x6760,
-    0xB983, 0x9893, 0xFBA3, 0xDAB3, 0x3DC3, 0x1CD3, 0x7FE3, 0x5EF3,
-    0xB102, 0x9012, 0xF322, 0xD232, 0x3542, 0x1452, 0x7762, 0x5672,
-    0xEAB5, 0xCBA5, 0xA895, 0x8985, 0x6EF5, 0x4FE5, 0x2CD5, 0x0DC5,
-    0xE234, 0xC324, 0xA014, 0x8104, 0x6674, 0x4764, 0x2454, 0x0544,
-    0xDBA7, 0xFAB7, 0x9987, 0xB897, 0x5FE7, 0x7EF7, 0x1DC7, 0x3CD7,
-    0xD326, 0xF236, 0x9106, 0xB016, 0x5766, 0x7676, 0x1546, 0x3456,
-    0x4CD9, 0x6DC9, 0x0EF9, 0x2FE9, 0xC899, 0xE989, 0x8AB9, 0xABA9,
-    0x4458, 0x6548, 0x0678, 0x2768, 0xC018, 0xE108, 0x8238, 0xA328,
-    0x7DCB, 0x5CDB, 0x3FEB, 0x1EFB, 0xF98B, 0xD89B, 0xBBAB, 0x9ABB,
-    0x754A, 0x545A, 0x376A, 0x167A, 0xF10A, 0xD01A, 0xB32A, 0x923A,
-    0x2EFD, 0x0FED, 0x6CDD, 0x4DCD, 0xAABD, 0x8BAD, 0xE89D, 0xC98D,
-    0x267C, 0x076C, 0x645C, 0x454C, 0xA23C, 0x832C, 0xE01C, 0xC10C,
-    0x1FEF, 0x3EFF, 0x5DCF, 0x7CDF, 0x9BAF, 0xBABF, 0xD98F, 0xF89F,
-    0x176E, 0x367E, 0x554E, 0x745E, 0x932E, 0xB23E, 0xD10E, 0xF01E,
-};
 uint16_t Dts_CRC_CCIT_Compute(const uint8_t* Buffer, size_t Size)
 {
     uint16_t C = 0xFFFF; 
     const uint8_t *End = Buffer + Size;
 
     while (Buffer < End)
-        C = (C >> 8) ^ CRC_CCIT_Table[((uint8_t)C) ^ *Buffer++];
+        C = (C >> 8) ^ CRC_16_CCITT_Table[((uint8_t)C) ^ *Buffer++];
 
     return C;
 }
@@ -184,30 +193,20 @@ private:
     bool IsValid;
 };
 
-struct dtsx_exss_probe
+struct dtsx_exss_probe : dts_exss_static_header
 {
     bool StaticFieldsPresent=false;
     int8u SizeFieldBits=0;
     int32u HeaderSize=0;
     int32u FrameSize=0;
-    int32u FrameDuration=0;
     int8u AssetCount=0;
-    int8u SpeakerMetadataPresent=0;
-    int8u SpeakerMaskCount=0;
-    int8u SpeakerCounts[8]{};
     int32u AssetSizes[8]{};
     size_t AssetHeaderBitOffsets[8]{};
 };
 
-struct dtsx_asset_probe
+struct dtsx_asset_probe : dts_exss_static_asset
 {
     int32u HeaderSize=0;
-    int32u ChannelCount=0;
-    bool OneToOneMapping=false;
-    bool EmbeddedStereo=false;
-    bool EmbeddedSixChannel=false;
-    bool SpeakerMaskPresent=false;
-    int32u SpeakerActivityMask=0;
     int8u CodingMode=0;
     int16u CodingComponents=0;
     int32u ComponentSize[12]{};
@@ -233,8 +232,9 @@ static int8u DtsX_SpeakerCount(int32u Mask)
     return Count;
 }
 
-static int8u DtsX_AddedSpeakerCount(const int8u* Buffer, size_t Size, size_t Offset, int32u FallbackReferenceMask)
+static int8u DtsX_AddedSpeakerCount(const int8u* Buffer, size_t Size, size_t Offset, int32u FallbackReferenceMask, int32u& AddedMask)
 {
+    AddedMask=0;
     if (Offset>=Size)
         return 0;
     dtsx_bit_reader Source(Buffer+Offset, Size-Offset);
@@ -300,10 +300,13 @@ static int8u DtsX_AddedSpeakerCount(const int8u* Buffer, size_t Size, size_t Off
             if ((UpdateMask&((int32u)1<<Reference)) && Source.Get(6)>61)
                 return 0;
     }
-    return Source.Valid()?AddedCount:0;
+    if (!Source.Valid())
+        return 0;
+    AddedMask=OutputMask&~ReferenceMask;
+    return AddedCount;
 }
 
-static bool DtsX_ExssHeader(const int8u* Buffer, size_t Size, dtsx_exss_probe& Header)
+static bool DtsX_ExssHeader(const int8u* Buffer, size_t Size, dtsx_exss_probe& Header, dts_exss_static& Static)
 {
     dtsx_bit_reader Source(Buffer, Size);
     if (Source.Get(32)!=0x64582025)
@@ -343,9 +346,14 @@ static bool DtsX_ExssHeader(const int8u* Buffer, size_t Size, dtsx_exss_probe& H
             for (size_t i=0; i<Header.SpeakerMaskCount; ++i)
                 Header.SpeakerCounts[i]=DtsX_SpeakerCount(Source.Get(4*(SpeakerMaskBits+1)));
         }
+        if (Source.Valid())
+            Static.Header=Header;
     }
     else
+    {
         Header.AssetCount=1;
+        static_cast<dts_exss_static_header&>(Header)=Static.Header;
+    }
 
     if (PresentationCount>8 || Header.AssetCount>8)
         return false;
@@ -362,7 +370,7 @@ static bool DtsX_ExssHeader(const int8u* Buffer, size_t Size, dtsx_exss_probe& H
     return Source.Valid();
 }
 
-static bool DtsX_AssetHeader(const int8u* Buffer, size_t Size, const dtsx_exss_probe& Exss, size_t AssetOrdinal, dtsx_asset_probe& Asset)
+static bool DtsX_AssetHeader(const int8u* Buffer, size_t Size, const dtsx_exss_probe& Exss, size_t AssetOrdinal, dtsx_asset_probe& Asset, dts_exss_static& Static)
 {
     if (AssetOrdinal>=Exss.AssetCount || Exss.AssetHeaderBitOffsets[AssetOrdinal]>=Size*8)
         return false;
@@ -400,11 +408,13 @@ static bool DtsX_AssetHeader(const int8u* Buffer, size_t Size, const dtsx_exss_p
                 Asset.SpeakerActivityMask=Source.Get(MaskBits);
             }
             int8u RemapSets=(int8u)Source.Get(3);
+            int8u Destinations[8];
+            for (size_t Set=0; Set<RemapSets; ++Set)
+                Destinations[Set]=DtsX_SpeakerCount(Source.Get(MaskBits));
             for (size_t Set=0; Set<RemapSets; ++Set)
             {
-                int8u Destinations=DtsX_SpeakerCount(Source.Get(MaskBits));
                 int8u CoefficientBits=(int8u)(Source.Get(5)+1);
-                for (size_t Destination=0; Destination<Destinations; ++Destination)
+                for (size_t Destination=0; Destination<Destinations[Set]; ++Destination)
                 {
                     int32u CoefficientMask=Source.Get(CoefficientBits);
                     int8u CoefficientCount=0;
@@ -416,7 +426,11 @@ static bool DtsX_AssetHeader(const int8u* Buffer, size_t Size, const dtsx_exss_p
         }
         else
             Source.Skip(3);
+        if (!AssetOrdinal && Source.Valid())
+            Static.Asset=Asset;
     }
+    else
+        static_cast<dts_exss_static_asset&>(Asset)=Static.Asset;
 
     bool LanguagePresent=Source.Get(1)!=0;
     if (LanguagePresent)
@@ -491,7 +505,15 @@ static bool DtsX_AssetHeader(const int8u* Buffer, size_t Size, const dtsx_exss_p
             Source.Skip(16);
     }
     else if (Asset.CodingMode==1)
-        Source.Skip(Exss.SizeFieldBits);
+    {
+        Asset.ComponentSize[9]=Source.Get(Exss.SizeFieldBits)+1;
+        if (Source.Get(1))
+        {
+            Source.Skip(4);
+            int8u DelayBits=(int8u)(Source.Get(5)+1);
+            Source.Skip(DelayBits+Exss.SizeFieldBits);
+        }
+    }
     else
         Source.Skip(14);
 
@@ -501,12 +523,13 @@ static bool DtsX_AssetHeader(const int8u* Buffer, size_t Size, const dtsx_exss_p
     const size_t XllPrivateEnd=Size*8;
     if (HasXll && Source.Offset()+3<=XllPrivateEnd)
         Source.Skip(3);
-    if (Asset.OneToOneMapping && Exss.StaticFieldsPresent && Exss.SpeakerMetadataPresent && !MixMetadataPresent && Source.Offset()<XllPrivateEnd)
+    if (Asset.OneToOneMapping && Exss.SpeakerMetadataPresent && !MixMetadataPresent && Source.Offset()<XllPrivateEnd)
     {
         if (Source.Get(1) && Source.Offset()<XllPrivateEnd)
         {
-            bool PerSpeaker=Source.Get(1)!=0;
-            Source.Skip(6*(PerSpeaker?Asset.ChannelCount:1));
+            bool PerChannel=Source.Get(1)!=0;
+            for (size_t Config=0; Config<Exss.SpeakerMaskCount; ++Config)
+                Source.Skip(6*(PerChannel?Exss.SpeakerCounts[Config]:1));
         }
     }
     if (Source.Offset()<XllPrivateEnd)
@@ -752,10 +775,10 @@ static bool DtsX_ExtensionProbe(const int8u* Buffer, size_t Size, int8u& ObjectC
     return HasValidatedEvidence;
 }
 
-static int8u DtsX_ObjectCount(const int8u* Buffer, size_t Size, int8u& SupplementalChannelCount)
+static int8u DtsX_ObjectCount(const int8u* Buffer, size_t Size, int8u& SupplementalChannelCount, int32u& SupplementalMask, dts_exss_static& Static)
 {
     dtsx_exss_probe Exss;
-    if (!DtsX_ExssHeader(Buffer, Size, Exss))
+    if (!DtsX_ExssHeader(Buffer, Size, Exss, Static))
         return 0;
 
     int8u MaximumObjectCount=0;
@@ -763,7 +786,7 @@ static int8u DtsX_ObjectCount(const int8u* Buffer, size_t Size, int8u& Supplemen
     for (size_t AssetOrdinal=0; AssetOrdinal<Exss.AssetCount; ++AssetOrdinal)
     {
         dtsx_asset_probe Asset;
-        if (!DtsX_AssetHeader(Buffer, Size, Exss, AssetOrdinal, Asset)
+        if (!DtsX_AssetHeader(Buffer, Size, Exss, AssetOrdinal, Asset, Static)
          || !Asset.XllMetadataPresent
          || Asset.MetadataElementSizes.empty()
          || !(Asset.CodingMode==1 || (Asset.CodingComponents&(1<<9))))
@@ -815,7 +838,8 @@ static int8u DtsX_ObjectCount(const int8u* Buffer, size_t Size, int8u& Supplemen
             ElementOffset+=2+ElementSize;
         }
         size_t AssociatedOffset=MetadataOffset+MetadataSize;
-        int8u AddedSpeakerCount=DtsX_AddedSpeakerCount(Buffer, Size, MetadataOffset, Asset.SpeakerActivityMask);
+        int32u AddedSpeakerMask;
+        int8u AddedSpeakerCount=DtsX_AddedSpeakerCount(Buffer, Size, MetadataOffset, Asset.SpeakerActivityMask, AddedSpeakerMask);
         for (size_t i=0; i<Asset.AssociatedChunkTypes.size() && i<Asset.AssociatedChunkExtents.size(); ++i)
         {
             size_t Extent=Asset.AssociatedChunkExtents[i];
@@ -827,6 +851,7 @@ static int8u DtsX_ObjectCount(const int8u* Buffer, size_t Size, int8u& Supplemen
                     if (DtsX_FourChannelSetHeader(Buffer, ChunkEnd, Candidate))
                     {
                         SupplementalChannelCount=max(SupplementalChannelCount, (int8u)4);
+                        SupplementalMask|=AddedSpeakerMask;
                         break;
                     }
             AssociatedOffset=ChunkEnd;
@@ -838,11 +863,13 @@ static int8u DtsX_ObjectCount(const int8u* Buffer, size_t Size, int8u& Supplemen
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char*  DTS_FrameType[]=
 {
     "Termination",
     "Normal",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const int32u DTS_SamplingRate[]=
@@ -852,6 +879,7 @@ static const int32u DTS_SamplingRate[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const int32u DTS_BitRate[]=
 {
       32000,   56000,   64000,   96000,  112000,  128000,  192000,  224000,
@@ -859,6 +887,7 @@ static const int32u DTS_BitRate[]=
      960000, 1024000, 1152000, 1280000, 1344000, 1408000, 1411200, 1472000,
     1509750, 1920000, 2048000, 3072000, 3840000,       0,       0,       0,
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const int8u DTS_Channels[]=
@@ -884,7 +913,7 @@ const char*  DTS_ChannelPositions[16]=
     "Front: L C R, Back: C",
     "Front: L R, Side: L R",
     "Front: L C R, Side: L R",
-    "Front: L C C R, Side: L R",
+    "Front: L Lc Rc R, Side: L R",
     "Front: L C R, Side: L R",
     "Front: L R, Side: L R, Back: L R",
     "Front: L C R, Side: L R, Back: L R",
@@ -935,6 +964,7 @@ static const char*  DTS_ChannelLayout[16]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* DTS_ExtensionAudioDescriptor[]=
 {
     "Channel Extension",
@@ -946,47 +976,53 @@ static const char* DTS_ExtensionAudioDescriptor[]=
     "",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 std::string DTS_HD_SpeakerActivityMask (int16u SpeakerActivityMask, bool AddCs=false, bool AddLrsRrs=false)
 {
     std::string Text;
-    if ((SpeakerActivityMask&0x0003)==0x0003)
-        Text+="Front: L C R";
-    else
+    if (SpeakerActivityMask&0x0203)
     {
-        if (SpeakerActivityMask&0x0001)
-            Text+="Front: C";
+        Text+="Front:";
         if (SpeakerActivityMask&0x0002)
-            Text+="Front: L R";
+            Text+=" L";
+        if (SpeakerActivityMask&0x0200)
+            Text+=" Lc";
+        if (SpeakerActivityMask&0x0001)
+            Text+=" C";
+        if (SpeakerActivityMask&0x0200)
+            Text+=" Rc";
+        if (SpeakerActivityMask&0x0002)
+            Text+=" R";
     }
 
-    if (SpeakerActivityMask&0x0004)
-        Text+=", Side: L R";
+    if (SpeakerActivityMask&0x0804)
+    {
+        Text+=", Side:";
+        if (SpeakerActivityMask&0x0004)
+            Text+=" L R"; //Ls Rs
+        if (SpeakerActivityMask&0x0800)
+            Text+=" L R"; //Lss Rss
+    }
 
-    if (SpeakerActivityMask&0x0010 || AddCs)
-        Text+=", Back: C";
+    bool HasCs=(SpeakerActivityMask&0x0010) || AddCs;
+    bool HasLsrRsr=(SpeakerActivityMask&0x0040) || AddLrsRrs;
+    if (HasCs || HasLsrRsr)
+        Text+=HasLsrRsr?(HasCs?", Back: L C R":", Back: L R"):", Back: C";
 
     if ((SpeakerActivityMask&0x00A0)==0x00A0)
         Text+=", High: L C R";
     else
     {
-        if (SpeakerActivityMask&0x0020 || AddLrsRrs)
+        if (SpeakerActivityMask&0x0020)
             Text+=", High: L R";
         if (SpeakerActivityMask&0x0080)
             Text+=", High: C";
     }
 
-    if (SpeakerActivityMask&0x0800)
-        Text+=", Side: L R";
-
-    if (SpeakerActivityMask&0x0040)
-        Text+=", Back: L R";
-
     if (SpeakerActivityMask&0x0100)
         Text+=", TopCtrSrrd";
-    if (SpeakerActivityMask&0x0200)
-        Text+=", Ctr: L R";
     if (SpeakerActivityMask&0x0400)
         Text+=", Wide: L R";
     if (SpeakerActivityMask&0x2000)
@@ -1007,74 +1043,58 @@ std::string DTS_HD_SpeakerActivityMask (int16u SpeakerActivityMask, bool AddCs=f
     if (SpeakerActivityMask&0x1000)
         Text+=", LFE2";
 
+    if (Text.find(", ")==0)
+        Text.erase(0, 2); //No front channel
     return Text;
 }
 
 //---------------------------------------------------------------------------
 std::string DTS_HD_SpeakerActivityMask2 (int16u SpeakerActivityMask, bool AddCs=false, bool AddLrsRrs=false)
 {
-    std::string Text;
-    if ((SpeakerActivityMask&0x0003)==0x0003)
-        Text+="3";
-    else
-    {
-        if (SpeakerActivityMask&0x0001)
-            Text+="1";
-        else if (SpeakerActivityMask&0x0002)
-            Text+="2";
-        else
-            Text+="0";
-    }
+    int8u Front=0, Side=0, Back=0, LFE=0, Height=0;
+
+    if (SpeakerActivityMask&0x0001)
+        Front++;   //C
+    if (SpeakerActivityMask&0x0002)
+        Front+=2;  //L R
+    if (SpeakerActivityMask&0x0200)
+        Front+=2;  //Lc Rc
 
     if (SpeakerActivityMask&0x0004)
-        Text+="/2";
-    else if ((SpeakerActivityMask&0x0840)==0x0000)
-        Text+="/0";
+        Side+=2;   //Ls Rs
+    if (SpeakerActivityMask&0x0800)
+        Side+=2;   //Lss Rss
+    if (SpeakerActivityMask&0x0400)
+        Side+=2;   //Lw Rw, between front and side
 
     if (SpeakerActivityMask&0x0010 || AddCs)
-        Text+="/1";
-    else if ((SpeakerActivityMask&0x0840)==0x0000)
-        Text+="/0";
-
-    if ((SpeakerActivityMask&0x00A0)==0x00A0)
-        Text+=".3";
-    else
-    {
-        if (SpeakerActivityMask&0x0020 || AddLrsRrs)
-            Text+=".2";
-        if (SpeakerActivityMask&0x0080)
-            Text+=".2";
-    }
-
-    if (SpeakerActivityMask&0x0800)
-        Text+="/2";
-    if (SpeakerActivityMask&0x0040)
-        Text+="/2";
-
-    if (SpeakerActivityMask&0x0100)
-        Text+=".1";
-    if (SpeakerActivityMask&0x0200)
-        Text+=".2";
-    if (SpeakerActivityMask&0x0400)
-        Text+=".2";
-    if (SpeakerActivityMask&0x2000)
-        Text+=".2";
-
-    if ((SpeakerActivityMask&0xC000)==0x0C000)
-        Text+=".3";
-    else
-    {
-        if (SpeakerActivityMask&0x4000)
-            Text+=".1";
-        if (SpeakerActivityMask&0x8000)
-            Text+=".2";
-    }
+        Back++;    //Cs
+    if (SpeakerActivityMask&0x0040 || AddLrsRrs)
+        Back+=2;   //Lsr Rsr
 
     if (SpeakerActivityMask&0x0008)
-        Text+=".1";
+        LFE++;
     if (SpeakerActivityMask&0x1000)
-        Text+=".1";
+        LFE++;
 
+    if (SpeakerActivityMask&0x0020)
+        Height+=2; //Lh Rh
+    if (SpeakerActivityMask&0x0080)
+        Height++;  //Ch
+    if (SpeakerActivityMask&0x0100)
+        Height++;  //Oh
+    if (SpeakerActivityMask&0x2000)
+        Height+=2; //Lhs Rhs
+    if (SpeakerActivityMask&0x4000)
+        Height++;  //Chr
+    if (SpeakerActivityMask&0x8000)
+        Height+=2; //Lhr Rhr
+
+    std::string Text=std::to_string(Front)+'/'+std::to_string(Side)+'/'+std::to_string(Back);
+    if (LFE || Height)
+        Text+='.'+std::to_string(LFE);
+    if (Height)
+        Text+='.'+std::to_string(Height);
     return Text;
 }
 
@@ -1115,7 +1135,7 @@ std::string DTS_HD_SpeakerActivityMask_ChannelLayout (int16u SpeakerActivityMask
     if (SpeakerActivityMask&0x4000)
         Text+=" Chr";
     if (SpeakerActivityMask&0x8000)
-        Text+=" Lhr";
+        Text+=" Lhr Rhr";
 
     if (!Text.empty())
         Text.erase(0, 1);
@@ -1123,6 +1143,7 @@ std::string DTS_HD_SpeakerActivityMask_ChannelLayout (int16u SpeakerActivityMask
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* DTS_HD_TypeDescriptor[]=
 {
     "Music",
@@ -1142,6 +1163,7 @@ static const char* DTS_HD_TypeDescriptor[]=
     "Complete Audio Presentation",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static int32u DTS_HD_MaximumSampleRate[]=
@@ -1212,6 +1234,7 @@ static int32u DTS_Extension_Mapping[]=
     0x9A1105A0,
 };
 static_assert(sizeof(DTS_Extension_Mapping)/sizeof(decltype(*DTS_Extension_Mapping))==Ext_Max, "");
+#if MEDIAINFO_TRACE
 static const char* DTS_Extension_Names[]=
 {
     "Padding",
@@ -1225,6 +1248,7 @@ static const char* DTS_Extension_Names[]=
     "Aux",
 };
 static_assert(sizeof(DTS_Extension_Names)/sizeof(decltype(*DTS_Extension_Names))==Ext_Max, "");
+#endif //MEDIAINFO_TRACE
 static size_t DTS_Extension_Index_Get(int32u SyncWord)
 {
     for (size_t i=0; i<Ext_Max; i++)
@@ -1264,7 +1288,7 @@ File_Dts::File_Dts()
     //Temp
     HD_size=0;
     Primary_Frame_Byte_Size=0;
-    HD_SpeakerActivityMask=(int16u)-1;
+    HD_SpeakerActivityMask=0;
     channel_arrangement=(int8u)-1;
     sample_frequency=(int8u)-1;
     bit_rate=(int8u)-1;
@@ -1279,11 +1303,22 @@ File_Dts::File_Dts()
     HD_ExSSFrameDurationCode=(int8u)-1;
     DtsXObjectCount=0;
     DtsXSupplementalChannelCount=0;
+    DtsXSupplementalMask=0;
     DtsXObjectCountProbeDone=false;
+    HD_SpeakerActivityMask_IsSet=false;
+    Extension_SpeakerActivityMask=0;
     AuxiliaryData=false;
     ExtendedCoding=false;
     ES=false;
     Core_Exists=false;
+    One2OneMapChannels2Speakers=false; //Static field of the first asset, kept for the extension substream headers without static fields
+    Core_XXCH_nuNumChSetsInXXCH=0;
+}
+
+//---------------------------------------------------------------------------
+File_Dts::~File_Dts()
+{
+    delete[] Save_Buffer; //Converted copy of a little endian or 14-bit frame
 }
 
 //***************************************************************************
@@ -1334,7 +1369,8 @@ void File_Dts::Streams_Fill_Extension()
     {
         Data[Channels].push_back(Ztring());
     }
-    if (HD_SpeakerActivityMask!=(int16u)-1) // && !AddX)
+    Extension_SpeakerActivityMask=AddCs?(int16u)(HD_SpeakerActivityMask|0x0010):HD_SpeakerActivityMask;
+    if (HD_SpeakerActivityMask_IsSet) // && !AddX)
     {
         Data[ChannelPositions].push_back(DTS_HD_SpeakerActivityMask(HD_SpeakerActivityMask, AddCs).c_str()); //AddLrsRrs
         Data[ChannelPositions2].push_back(DTS_HD_SpeakerActivityMask2(HD_SpeakerActivityMask, AddCs).c_str()); //AddLrsRrs
@@ -1432,14 +1468,14 @@ void File_Dts::Streams_Fill_Core(bool With96k)
     {
         Data[Channels].push_back(Ztring::ToZtring(DTS_Channels[Core_Core_AMODE]+(Core_Core_LFF?1:0)));
         Data[ChannelPositions].push_back(Ztring().From_UTF8(DTS_ChannelPositions[Core_Core_AMODE])+(Core_Core_LFF?__T(", LFE"):__T("")));
-        Data[ChannelPositions2].push_back(Ztring().From_UTF8(DTS_ChannelPositions2[Core_Core_AMODE])+(Core_Core_LFF?__T(".1"):__T(".0")));
+        Data[ChannelPositions2].push_back(Ztring().From_UTF8(DTS_ChannelPositions2[Core_Core_AMODE])+(Core_Core_LFF?__T(".1"):__T("")));
         Data[ChannelLayout].push_back(Ztring().From_UTF8(DTS_ChannelLayout[Core_Core_AMODE])+(Core_Core_LFF?__T(" LFE"):__T("")));
     }
     else
     {
         Data[Channels].push_back(__T("User Defined"));
         Data[ChannelPositions].push_back(Ztring(__T("User Defined"))+(Core_Core_LFF?__T(", LFE"):__T("")));
-        Data[ChannelPositions2].push_back(Ztring(__T("User Defined"))+(Core_Core_LFF?__T(".1"):__T(".0")));
+        Data[ChannelPositions2].push_back(Ztring(__T("User Defined"))+(Core_Core_LFF?__T(".1"):__T("")));
         Data[ChannelLayout].push_back(Ztring(__T("User Defined"))+(Core_Core_LFF?__T(" LFE"):__T("")));
     }
     Data[BitDepth].push_back(bits_per_sample<sizeof(DTS_Resolution)?Ztring::ToZtring(DTS_Resolution[bits_per_sample]):Ztring());
@@ -1487,21 +1523,16 @@ void File_Dts::Streams_Fill()
     {
         Data[Profiles].push_back(__T("X"));
         Streams_Fill_Extension();
-        if (DtsXSupplementalChannelCount && !Data[ChannelLayout].back().empty() && !Data[Channels].back().empty())
+        if (DtsXSupplementalChannelCount && HD_SpeakerActivityMask_IsSet &&!Data[ChannelLayout].back().empty() && !Data[Channels].back().empty())
         {
-            DtsXBedChannelConfiguration=Data[ChannelLayout].back()+__T(" Tfl Tfr Tbl Tbr");
-            if (!Data[ChannelPositions].back().empty())
-            {
-                DtsXBedChannelPositions=Data[ChannelPositions].back();
-                Ztring Heights=__T(", TopFront: L R, TopRear: L R");
-                size_t LfePos=DtsXBedChannelPositions.find(__T(", LFE"));
-                if (LfePos==string::npos)
-                    DtsXBedChannelPositions+=Heights;
-                else
-                    DtsXBedChannelPositions.insert(LfePos, Heights);
-            }
-            if (!Data[ChannelPositions2].back().empty())
-                DtsXBedChannelPositions2=Data[ChannelPositions2].back()+__T(".4");
+            //Supplemental speakers from the stream when known, else the front and rear height pairs, without the speakers of the bed
+            int16u SupplementalMask=(DtsXSupplementalMask && !(DtsXSupplementalMask>>16))?(int16u)DtsXSupplementalMask:0x8020; //Lh Rh Lhr Rhr
+            SupplementalMask=(int16u)(SupplementalMask&~Extension_SpeakerActivityMask);
+            DtsXBedChannelConfiguration=Data[ChannelLayout].back(); //Supplemental channels coded after the bed
+            if (SupplementalMask)
+                DtsXBedChannelConfiguration+=__T(' ')+Ztring().From_UTF8(SupplementalMask==1?string("C"):DTS_HD_SpeakerActivityMask_ChannelLayout(SupplementalMask));
+            DtsXBedChannelPositions.From_UTF8(DTS_HD_SpeakerActivityMask(Extension_SpeakerActivityMask|SupplementalMask));
+            DtsXBedChannelPositions2.From_UTF8(DTS_HD_SpeakerActivityMask2(Extension_SpeakerActivityMask|SupplementalMask));
             DtsXBedChannelCount=Data[Channels].back().To_int64u()+DtsXSupplementalChannelCount;
 
             for (int8u pos = 0; pos < (Presence[presence_Extended_IMAX] ? 2 : 1); ++pos) {
@@ -1660,8 +1691,8 @@ void File_Dts::Streams_Finish()
     if (FrameInfo.PTS!=(int64u)-1 && FrameInfo.PTS>PTS_Begin)
     {
         Fill(Stream_Audio, 0, Audio_Duration, ((float64)(FrameInfo.PTS-PTS_Begin))/1000000, 0, true);
-        float64 SamplesPerFrame=Retrieve(Stream_Audio, 0, Audio_SamplesPerFrame).To_float64();
-        float64 SamplingRate=Retrieve(Stream_Audio, 0, Audio_SamplingRate).To_float64();
+        float64 SamplesPerFrame=Retrieve_Value(Stream_Audio, 0, Audio_SamplesPerFrame);
+        float64 SamplingRate=Retrieve_Value(Stream_Audio, 0, Audio_SamplingRate);
         if (SamplesPerFrame && SamplingRate)
             Fill(Stream_Audio, 0, Audio_FrameCount, ((float64)(FrameInfo.PTS-PTS_Begin))/1000000000/(SamplesPerFrame/SamplingRate), 0, true);
     }
@@ -1677,6 +1708,13 @@ bool File_Dts_Common::FileHeader_Begin()
     //Must have enough buffer for having header
     if (Buffer_Size<12)
         return false; //Must wait for more data
+
+    //False positives detection: Matroska and PDF files, the synchronization may find frames in an attachment
+    if ((!IsSub || IsFormatCandidate) && (CC4(Buffer)==0x1A45DFA3 || CC4(Buffer)==0x25504446))
+    {
+        Finish("DTS");
+        return false;
+    }
 
     //False positives detection: Detect WAV files, the parser can't detect it easily, there is only 70 bytes of beginning for saying WAV
     switch (CC4(Buffer))
@@ -1703,7 +1741,6 @@ void File_Dts_Common::FileHeader_Parse()
         return;
     int64u StreamSize{ static_cast<int64u>(-1) };
     int16u Bitw_Stream_Metadata{};
-    bool Header_Parsed{ false };
     int64u Num_Samples_Orig_Audio_At_Max_Fs{ 0 };
     int32u Num_Frames_Total{};
     int32u TimeStamp{};
@@ -1715,7 +1752,7 @@ void File_Dts_Common::FileHeader_Parse()
     int16u Codec_Delay_At_Max_Fs{ 0 };
     int8u RefClockCode{};
     int8u TC_Frame_Rate{ static_cast<int8u>(-1) };
-    while (StreamSize==-1 && Element_Size-Element_Offset>=16)
+    while (StreamSize==(int64u)-1 && Element_Size-Element_Offset>=16)
     {
         int64u Name, Size;
         Element_Begin1("Element");
@@ -1815,7 +1852,7 @@ void File_Dts_Common::FileHeader_Parse()
         }
         Element_End0();
     }
-    if (StreamSize==-1)
+    if (StreamSize==(int64u)-1)
     {
         Element_WaitForMoreData();
         return;
@@ -1867,7 +1904,7 @@ void File_Dts_Common::FileHeader_Parse()
 //---------------------------------------------------------------------------
 bool File_Dts_Common::Header_Begin()
 {
-    if (Stream_Offset_Max==-1 || File_Offset+Buffer_Offset!=Stream_Offset_Max || File_Size==-1)
+    if (Stream_Offset_Max==(int64u)-1 || File_Offset+Buffer_Offset!=Stream_Offset_Max || File_Size==(int64u)-1)
         return true;
 
     //Handling DTSHDHDR footer
@@ -2046,7 +2083,7 @@ bool File_Dts::Synched_Test()
         return false; //Need more data
     if (!Synched)
     {
-        if (Stream_Offset_Max!=-1 && File_Offset+Buffer_Offset==Stream_Offset_Max && File_Size!=-1)
+        if (Stream_Offset_Max!=(int64u)-1 && File_Offset+Buffer_Offset==Stream_Offset_Max && File_Size!=(int64u)-1)
             Synched=true; // It is the file footer
         return true;
     }
@@ -2137,11 +2174,13 @@ void File_Dts::Data_Parse()
         if (Presence[presence_Extended_X] || !DtsXObjectCountProbeDone)
         {
             int8u FrameDtsXSupplementalChannelCount=0;
-            int8u FrameDtsXObjectCount=DtsX_ObjectCount(Buffer+Buffer_Offset, Element_Size, FrameDtsXSupplementalChannelCount);
+            int32u FrameDtsXSupplementalMask=0;
+            int8u FrameDtsXObjectCount=DtsX_ObjectCount(Buffer+Buffer_Offset, Element_Size, FrameDtsXSupplementalChannelCount, FrameDtsXSupplementalMask, DtsXExssStatic);
             if (FrameDtsXObjectCount || FrameDtsXSupplementalChannelCount)
             {
                 DtsXObjectCount=max(DtsXObjectCount, FrameDtsXObjectCount);
                 DtsXSupplementalChannelCount=max(DtsXSupplementalChannelCount, FrameDtsXSupplementalChannelCount);
+                DtsXSupplementalMask|=FrameDtsXSupplementalMask;
                 Presence.set(presence_Extended_X);
             }
             if (!Presence[presence_Extended_X])
@@ -2197,8 +2236,8 @@ void File_Dts::Data_Parse()
                 ActiveExSSMasks.push_back(ActiveExSSMask);
             }
             for (int8u Pos=0; Pos<NumAudioPresent; Pos++)
-                for (int8u Pos2=0; Pos2<SubStreamIndex+1; Pos2+=2)
-                    if (ActiveExSSMasks[Pos]%2)
+                for (int8u Pos2=0; Pos2<SubStreamIndex+1; Pos2++)
+                    if (ActiveExSSMasks[Pos]&(1<<Pos2))
                         Skip_S1(8,                              "ActiveAssetMask");
             TEST_SB_SKIP(                                       "MixMetadataEnbl");
                 int8u Bits4MixOutMask, NumMixOutConfigs;
@@ -2220,14 +2259,16 @@ void File_Dts::Data_Parse()
             Asset_Sizes.push_back(Size);
         }
         Element_End0();
+        int64u Header_End=EndBS-((int64u)ExtSSHeaderSize-6)*8; //As count of remaining bits
         for (int8u Asset_Pos=0; Asset_Pos<NumAssets; Asset_Pos++)
         {
             Element_Begin1("AssetDescriptor");
+            int64u AssetDescriptor_Begin=Data_BS_Remain();
             int16u AssetSize;
             Get_S2 (9, AssetSize,                               "AssetDescriptFsize");
             AssetSize++;  Param_Info2(AssetSize, " bytes?");
             Skip_S1(3,                                          "AssetIndex");
-            if (StaticFieldsPresent)
+            if (StaticFieldsPresent && !Asset_Pos) //The stream is described by its first asset
             {
                 TEST_SB_SKIP(                                   "AssetTypeDescrPresent");
                     Info_S1( 4, TypeDescriptor,                 "AssetTypeDescriptor"); Param_Info1(DTS_HD_TypeDescriptor[TypeDescriptor]);
@@ -2247,13 +2288,14 @@ void File_Dts::Data_Parse()
                 TEST_SB_GET(One2OneMapChannels2Speakers,        "One2OneMapChannels2Speakers");
                     int8u SpeakerActivityMaskBits, SpeakerRemapSetsCount;
                     if (HD_TotalNumberChannels>2)
-                        Skip_SB(                                "TotalNumChs"); //else is 0
+                        Skip_SB(                                "EmbeddedStereoFlag"); //else is 0
                     if (HD_TotalNumberChannels>6)
                         Skip_SB(                                "EmbeddedSixChFlag"); //else is 0
                     TESTELSE_SB_SKIP(                           "SpkrMaskEnabled");
                         Get_S1 (2, SpeakerActivityMaskBits,     "NumBits4SAMask"); Param_Info2(4+SpeakerActivityMaskBits*4, " bits");
                         SpeakerActivityMaskBits=4+SpeakerActivityMaskBits*4;
                         Get_S2 (SpeakerActivityMaskBits, HD_SpeakerActivityMask, "SpkrActivityMask"); Param_Info1(DTS_HD_SpeakerActivityMask(HD_SpeakerActivityMask).c_str());
+                        HD_SpeakerActivityMask_IsSet=true;
                     TESTELSE_SB_ELSE(                           "SpkrMaskEnabled");
                         SpeakerActivityMaskBits=0;
                     TESTELSE_SB_END();
@@ -2267,8 +2309,13 @@ void File_Dts::Data_Parse()
                         break; //Not finnished!
                     }
                 TEST_SB_END();
-                Element_End0();
             }
+            int64u AssetDescriptor_End=((int64u)AssetSize)*8<AssetDescriptor_Begin?AssetDescriptor_Begin-((int64u)AssetSize)*8:0; //As count of remaining bits
+            if (AssetDescriptor_End<Header_End)
+                AssetDescriptor_End=Header_End;
+            if (Data_BS_Remain()>AssetDescriptor_End)
+                Skip_BS(Data_BS_Remain()-AssetDescriptor_End,   "(Not parsed)");
+            Element_End0();
         }
         auto RemainingBits=(ExtSSHeaderSize-6)*8-(EndBS-Data_BS_Remain());
         if (RemainingBits)
@@ -2382,6 +2429,7 @@ void File_Dts::Data_Parse()
         }
 
         Skip_XX(Element_Size-Element_Offset,                    "Data");
+        Asset_Sizes.clear(); //The assets are not parsed
         return;
     }
 
@@ -2437,7 +2485,7 @@ void File_Dts::Core()
             //No more need data
             if (!IsSub && Config->ParseSpeed<1.0)
             {
-                if (Stream_Offset_Max!=-1)
+                if (Stream_Offset_Max!=(int64u)-1)
                     GoTo(Stream_Offset_Max);
                 else
                     Finish("DTS");
@@ -2450,13 +2498,21 @@ void File_Dts::Core()
 void File_Dts::Extensions()
 {
     //Parsing
-    for (auto Size : Asset_Sizes)
+    for (size_t Asset_Pos=0; Asset_Pos<Asset_Sizes.size(); Asset_Pos++)
     {
+        const auto Size=Asset_Sizes[Asset_Pos];
+        if (Size>Element_Size-Element_Offset)
+        {
+            Trusted_IsNot("Size is wrong");
+            break;
+        }
         if (Element_Code)
             Element_Begin1("Asset");
-        if (Size<4)
+        if (Size<4 || Asset_Pos) //The stream is described by its first asset
         {
-            Skip_XX(Size,                                       "?");
+            Skip_XX(Size,                                       Asset_Pos?"(Not parsed)":"?");
+            if (Element_Code)
+                Element_End0();
             continue;
         }
         auto Element_Size_Save=Element_Size;
@@ -2655,7 +2711,6 @@ void File_Dts::LBR()
 void File_Dts::X96()
 {
     //Coherency check
-    auto MaxSize=Element_Size-Element_Offset+3;
     if (Element_Code)
     {
         // HD
@@ -2870,7 +2925,7 @@ void File_Dts::XLL()
         auto Buffer_Temp=Buffer+Buffer_Offset+Element_Offset+NaviByteCount;
         auto Buffer_End=Buffer+Buffer_Offset+(size_t)Element_Size;
         while (CRC && Buffer_Temp<Buffer_End)
-            CRC=(CRC>>8)^CRC_CCIT_Table[((uint8_t)CRC)^*Buffer_Temp++];
+            CRC=(CRC>>8)^CRC_16_CCITT_Table[((uint8_t)CRC)^*Buffer_Temp++];
         if (CRC)
         {
             Skip_XX(Element_Size-Element_Offset,                "(Unknown)");
@@ -2960,6 +3015,8 @@ void File_Dts::XXCH()
     Get_S1 (5, Bits4SpkrMaskXXCH,                               "Bits4SpkrMaskXXCH minus 1");
     Bits4SpkrMaskXXCH++;
     Get_S1 (2, NumChSetsInXXCH,                                 "NumChSetsInXXCH minus 1");
+    if (!Element_Code)
+        Core_XXCH_nuNumChSetsInXXCH=NumChSetsInXXCH+1;
     for (int8u nChSet=0; nChSet<=NumChSetsInXXCH; nChSet++)
     {
         int16u ChSetFsizeXXCH;
@@ -3037,7 +3094,7 @@ void File_Dts::XCh()
     int16u Begin;
     Peek_B2(Begin);
     int16u Size=Begin>>6;
-    if (Size<95 || (Size!=MaxSize && Size-1!=MaxSize)) // Is last item and manage legacy bitstreams
+    if (Size<95 || (Size!=MaxSize && (int64u)Size-1!=MaxSize)) // Is last item and manage legacy bitstreams
         return;
 
     FILLING_BEGIN();
@@ -3112,7 +3169,6 @@ void File_Dts::XBR()
     BS_End();
     Skip_B2 (                                                   "CRC16Header"); Param_Info1("OK");
     Element_End0();
-    int32u ChSetFsizeXXCHs_Total=0;
     for (auto ChSetFsize : ChSetFsizes)
         ChSetFsizes_Total+=ChSetFsize;
     if (Element_Size-Element_Offset<ChSetFsizes_Total+ChSetFsizes.size())

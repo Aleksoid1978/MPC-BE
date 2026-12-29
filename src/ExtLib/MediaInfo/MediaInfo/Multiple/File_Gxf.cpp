@@ -55,6 +55,7 @@
 #endif //MEDIAINFO_EVENTS
 #include "MediaInfo/MediaInfo_Config_MediaInfo.h"
 #include "ZenLib/Utils.h"
+#include <cmath>
 //---------------------------------------------------------------------------
 
 namespace MediaInfoLib
@@ -65,6 +66,7 @@ namespace MediaInfoLib
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Gxf_Tag_Name(int8u Tag)
 {
     switch (Tag)
@@ -124,6 +126,7 @@ static const char* Gxf_MediaTypes(int8u Type)
         default : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static stream_t Gxf_MediaTypes_StreamKind(int8u Type)
@@ -164,18 +167,19 @@ double Gxf_FrameRate(int32u Content)
     switch (Content)
     {
         case 1 : return 60.000;
-        case 2 : return 59.940;
+        case 2 : return 60000.0/1001;
         case 3 : return 50.000;
         case 4 : return 30.000;
-        case 5 : return 29.970;
+        case 5 : return 30000.0/1001;
         case 6 : return 25.000;
         case 7 : return 24.000;
-        case 8 : return 23.976;
+        case 8 : return 24000.0/1001;
         default: return  0.000;
     }
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static int32u Gxf_LinesPerFrame_Height(int32u Content)
 {
     switch (Content)
@@ -198,6 +202,7 @@ static const char* Gxf_FieldsPerFrame(int32u Tag)
         default: return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //***************************************************************************
 // Constructor/Destructor
@@ -223,6 +228,9 @@ File_Gxf::File_Gxf()
     #endif //MEDIAINFO_DEMUX
 
     //Temp
+    Material_Fields_First=0;
+    Material_Fields_Last=0;
+    Material_File_Size=0;
     Material_Fields_FieldsPerFrame=1; //Progressive by default
     Parsers_Count=0;
     AncillaryData_StreamID=(int8u)-1;
@@ -251,7 +259,9 @@ File_Gxf::File_Gxf()
 File_Gxf::~File_Gxf()
 {
     //Temp
-    delete Ancillary; //Ancillary=NULL;
+    #if defined(MEDIAINFO_ANCILLARY_YES)
+        delete Ancillary; //Ancillary=NULL;
+    #endif //defined(MEDIAINFO_ANCILLARY_YES)
     delete UMF_File; //UMF_File=NULL;
 }
 
@@ -268,9 +278,9 @@ void File_Gxf::Streams_Finish()
         if (Gxf_MediaTypes_StreamKind(Streams[StreamID].MediaType)==Stream_Video)
         {
             Ztring Title=Streams[StreamID].MediaName;
-            size_t Title_Extension_Offset=Title.find(__T(".M0"));
+            size_t Title_Extension_Offset=Title.rfind(__T(".M0"));
             if (Title_Extension_Offset==std::string::npos || Title_Extension_Offset!=Title.size()-3)
-                Title_Extension_Offset=Title.find(__T(".H0"));
+                Title_Extension_Offset=Title.rfind(__T(".H0"));
             if (Title_Extension_Offset!=std::string::npos && Title_Extension_Offset==Title.size()-3)
             {
                 Title.resize(Title.size()-3);
@@ -280,7 +290,7 @@ void File_Gxf::Streams_Finish()
         if (Gxf_MediaTypes_StreamKind(Streams[StreamID].MediaType)==Stream_Audio && Config->File_Audio_MergeMonoStreams_Get())
         {
             Ztring Title=Streams[StreamID].MediaName;
-            size_t Title_Extension_Offset=Title.find(__T(".A0"));
+            size_t Title_Extension_Offset=Title.rfind(__T(".A0"));
             if (Title_Extension_Offset!=std::string::npos && Title_Extension_Offset==Title.size()-3)
             {
                 Title.resize(Title.size()-3);
@@ -291,9 +301,9 @@ void File_Gxf::Streams_Finish()
                         Streams[StreamID].MediaName=Title;
                         if (Streams[StreamID].Parsers.size()==1 && Streams[StreamID2].Parsers.size()==1)
                         {
-                            int32u Channels=Streams[StreamID].Parsers[0]->Retrieve(Stream_Audio, 0, Audio_Channel_s_).To_int32u()+Streams[StreamID2].Parsers[0]->Retrieve(Stream_Audio, 0, Audio_Channel_s_).To_int32u();
+                            int32u Channels=Streams[StreamID].Parsers[0]->Retrieve_Value(Stream_Audio, 0, Audio_Channel_s_).To_int32u()+Streams[StreamID2].Parsers[0]->Retrieve_Value(Stream_Audio, 0, Audio_Channel_s_).To_int32u();
                             Streams[StreamID].Parsers[0]->Fill(Stream_Audio, 0, Audio_Channel_s_, Channels, 10, true);
-                            int32u BitRate=Streams[StreamID].Parsers[0]->Retrieve(Stream_Audio, 0, Audio_BitRate).To_int32u()+Streams[StreamID2].Parsers[0]->Retrieve(Stream_Audio, 0, Audio_BitRate).To_int32u();
+                            int32u BitRate=Streams[StreamID].Parsers[0]->Retrieve_Value(Stream_Audio, 0, Audio_BitRate).To_int32u()+Streams[StreamID2].Parsers[0]->Retrieve_Value(Stream_Audio, 0, Audio_BitRate).To_int32u();
                             Streams[StreamID].Parsers[0]->Fill(Stream_Audio, 0, Audio_BitRate, BitRate, 10, true);
                         }
                         Streams[StreamID2].MediaType=(int8u)-1;
@@ -311,9 +321,9 @@ void File_Gxf::Streams_Finish()
     if (Material_Fields_First_IsValid && Material_Fields_Last_IsValid && Material_Fields_Last-Material_Fields_First)
     {
         int64u FrameCount=(Material_Fields_Last+1-Material_Fields_First)/Material_Fields_FieldsPerFrame;
-        Fill(Stream_Video, 0, Video_FrameCount, FrameCount);
+        Fill(Stream_Video, 0, Video_FrameCount, FrameCount, 10, true);
         if (Gxf_FrameRate(Streams[0x00].FrameRate_Code))
-            Fill(Stream_Video, 0, Video_Duration, ((float64)FrameCount)/Gxf_FrameRate(Streams[0x00].FrameRate_Code)*1000, 0); //In milliseconds
+            Fill(Stream_Video, 0, Video_Duration, ((float64)FrameCount)/Gxf_FrameRate(Streams[0x00].FrameRate_Code)*1000, 0, true); //In milliseconds
 
         //We trust more the MPEG Video bitrate thant the rest
         //TODO: Chech why there is incohenrency (mainly about Material File size info in the sample)
@@ -359,12 +369,16 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
     if (Temp.MediaType==(int8u)-1)
         return;
 
+    //When there are few frames, difficult to detect PCM
+    if (Temp.IsChannelGrouping && Temp.Parsers.size()==1 && !Temp.Parsers[0]->Status[IsAccepted] && !Temp.Parsers[0]->Status[IsFinished])
+        Temp.Parsers[0]->Accept();
+
     //By the parser
     if (Temp.Parsers.size()==1 && Temp.Parsers[0]->Status[IsAccepted])
     {
         StreamKind_Last=Stream_Max;
         StreamPos_Last=(size_t)-1;
-        if (Config->ParseSpeed<=1.0)
+        if (Config->ParseSpeed<1.0)
         {
             Fill(Temp.Parsers[0]);
             Temp.Parsers[0]->Open_Buffer_Unsynch();
@@ -384,8 +398,11 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
 
                 if (TimeCodes.empty())
                 {
-                    Fill(Stream_Video, StreamPos_Last, Video_Delay, ((float64)(Material_Fields_First/Material_Fields_FieldsPerFrame))/Gxf_FrameRate(Streams[0x00].FrameRate_Code)*1000, 0);
-                    Fill(Stream_Video, StreamPos_Last, Video_Delay_Source, "Container");
+                    if (Material_Fields_First_IsValid && Gxf_FrameRate(Streams[0x00].FrameRate_Code))
+                    {
+                        Fill(Stream_Video, StreamPos_Last, Video_Delay, ((float64)(Material_Fields_First/Material_Fields_FieldsPerFrame))/Gxf_FrameRate(Streams[0x00].FrameRate_Code)*1000, 0);
+                        Fill(Stream_Video, StreamPos_Last, Video_Delay_Source, "Container");
+                    }
                 }
                 else
                     for (std::map<int8u, tc>::iterator TimeCode=TimeCodes.begin(); TimeCode!=TimeCodes.end(); ++TimeCode)
@@ -400,7 +417,7 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
                         if (TimeCode_FirstFrame_ms!=(int64u)-1)
                         {
                             Fill(Stream_Video, StreamPos_Last, Video_Delay, TimeCode_FirstFrame_ms, 0);
-                            if (TimeCode_FirstFrame.size()==11)
+                            if (TimeCode_FirstFrame.size()>=11)
                                 Fill(Stream_Video, StreamPos_Last, Video_Delay_DropFrame, TimeCode_FirstFrame[8]==';'?"Yes":"No");
                             Fill(Stream_Video, StreamPos_Last, Video_Delay_Source, "Container");
 
@@ -410,6 +427,8 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
                     }
 
                 Merge(*Temp.Parsers[0], Stream_Video, 0, StreamPos_Last);
+                if (Retrieve_IsEmpty(Stream_Video, StreamPos_Last, Video_FrameRate) && Gxf_FrameRate(Temp.FrameRate_Code))
+                    Fill(Stream_Video, StreamPos_Last, Video_FrameRate, Gxf_FrameRate(Temp.FrameRate_Code));
                 Fill(Stream_Video, StreamPos_Last, Video_CodecID, Temp.MediaType);
 
                 Fill(Stream_Video, StreamPos_Last, Video_ID, StreamID, 10, true);
@@ -419,7 +438,7 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
                 if (!LawRating.empty())
                     Fill(Stream_General, 0, General_LawRating, LawRating, true);
                 Ztring Title=Temp.Parsers[0]->Retrieve(Stream_General, 0, General_Title);
-                if (!Title.empty() && Retrieve(Stream_General, 0, General_Title).empty())
+                if (!Title.empty() && Retrieve_IsEmpty(Stream_General, 0, General_Title))
                     Fill(Stream_General, 0, General_Title, Title);
 
                 //Special cases
@@ -432,8 +451,9 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
                         Stream_Prepare(Stream_Text);
                         Merge(*Temp.Parsers[0], Stream_Text, Parser_Text_Pos, StreamPos_Last);
                         Ztring ID=Retrieve(Stream_Text, StreamPos_Last, Text_ID);
-                        Fill(Stream_Text, StreamPos_Last, Text_ID, Ztring::ToZtring(AncillaryData_StreamID)+__T("-")+ID, true);
-                        Fill(Stream_Text, StreamPos_Last, Text_ID_String, Ztring::ToZtring(AncillaryData_StreamID)+__T("-")+ID, true);
+                        Ztring ID_Prefix=Ztring::ToZtring(AncillaryData_StreamID==(int8u)-1?StreamID:AncillaryData_StreamID); //In the video stream itself if there is no ancillary data track
+                        Fill(Stream_Text, StreamPos_Last, Text_ID, ID_Prefix+__T("-")+ID, true);
+                        Fill(Stream_Text, StreamPos_Last, Text_ID_String, ID_Prefix+__T("-")+ID, true);
                         Fill(Stream_Text, StreamPos_Last, Text_Delay, Retrieve(Stream_Video, Count_Get(Stream_Video)-1, Video_Delay), true);
                         Fill(Stream_Text, StreamPos_Last, Text_Delay_Source, Retrieve(Stream_Video, Count_Get(Stream_Video)-1, Video_Delay_Source), true);
                         Fill(Stream_Text, StreamPos_Last, Text_Delay_Original, Retrieve(Stream_Video, Count_Get(Stream_Video)-1, Video_Delay_Original), true);
@@ -453,8 +473,11 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
 
                 if (TimeCodes.empty())
                 {
-                    Fill(Stream_Audio, StreamPos_Last, Audio_Delay, ((float64)(Material_Fields_First/Material_Fields_FieldsPerFrame))/Gxf_FrameRate(Streams[0x00].FrameRate_Code)*1000, 0);
-                    Fill(Stream_Audio, StreamPos_Last, Audio_Delay_Source, "Container");
+                    if (Material_Fields_First_IsValid && Gxf_FrameRate(Streams[0x00].FrameRate_Code))
+                    {
+                        Fill(Stream_Audio, StreamPos_Last, Audio_Delay, ((float64)(Material_Fields_First/Material_Fields_FieldsPerFrame))/Gxf_FrameRate(Streams[0x00].FrameRate_Code)*1000, 0);
+                        Fill(Stream_Audio, StreamPos_Last, Audio_Delay_Source, "Container");
+                    }
                 }
                 else
                     for (std::map<int8u, tc>::iterator TimeCode=TimeCodes.begin(); TimeCode!=TimeCodes.end(); ++TimeCode)
@@ -469,7 +492,7 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
                         if (TimeCode_FirstFrame_ms!=(int64u)-1)
                         {
                             Fill(Stream_Audio, StreamPos_Last, Audio_Delay, TimeCode_FirstFrame_ms, 0);
-                            if (TimeCode_FirstFrame.size()==11)
+                            if (TimeCode_FirstFrame.size()>=11)
                                 Fill(Stream_Audio, StreamPos_Last, Audio_Delay_DropFrame, TimeCode_FirstFrame[8]==';'?"Yes":"No");
                             Fill(Stream_Audio, StreamPos_Last, Audio_Delay_Source, "Container");
 
@@ -489,7 +512,7 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
                     ID=Ztring::ToZtring(StreamID-1)+__T(" / "); //First half of the channel grouping
                 ID+=Ztring::ToZtring(StreamID); //Second half of the channel grouping or standalone
                 Ztring ID_String=ID;
-                if (!Retrieve(Stream_Audio, StreamPos_Last, Audio_ID).empty())
+                if (!Retrieve_IsEmpty(Stream_Audio, StreamPos_Last, Audio_ID))
                 {
                     ID+=__T('-')+Retrieve(Stream_Audio, StreamPos_Last, Audio_ID);
                     ID_String+=__T('-')+Retrieve(Stream_Audio, StreamPos_Last, Audio_ID_String);
@@ -500,12 +523,12 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
                 for (std::map<std::string, Ztring>::iterator Info=Temp.Infos.begin(); Info!=Temp.Infos.end(); ++Info)
                     if (Info->first=="BitRate" && Temp.Parsers[0]->Count_Get(Stream_Audio)>1)
                         Fill(Stream_Audio, StreamPos_Last, Audio_BitRate_Encoded, Pos?Ztring(__T("0")):Info->second, true); // In case of more than 1 audio sub-stream Encoded bit rate is the bit rate of all streams + overhead
-                    else if (Retrieve(Stream_Audio, StreamPos_Last, Info->first.c_str()).empty())
+                    else if (Retrieve_IsEmpty(Stream_Audio, StreamPos_Last, Info->first.c_str()))
                         Fill(Stream_Audio, StreamPos_Last, Info->first.c_str(), Info->second);
             }
 
             //Text
-            if (Temp.Parsers[0]->Count_Get(Stream_Text))
+            if (!Temp.Parsers[0]->Count_Get(Stream_Video) && Temp.Parsers[0]->Count_Get(Stream_Text))
             {
                 size_t Parser_Text_Count=Temp.Parsers[0]->Count_Get(Stream_Text);
                 for (size_t Parser_Text_Pos=0; Parser_Text_Pos<Parser_Text_Count; Parser_Text_Pos++)
@@ -526,7 +549,7 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
                 if (!LawRating.empty())
                     Fill(Stream_General, 0, General_LawRating, LawRating, true);
                 Ztring Title=Temp.Parsers[0]->Retrieve(Stream_General, 0, General_Title);
-                if (!Title.empty() && Retrieve(Stream_General, 0, General_Title).empty())
+                if (!Title.empty() && Retrieve_IsEmpty(Stream_General, 0, General_Title))
                     Fill(Stream_General, 0, General_Title, Title);
 
                 StreamKind_Last=Stream_Max;
@@ -559,6 +582,28 @@ void File_Gxf::Streams_Finish_PerStream(size_t StreamID, stream &Temp)
             }
         }
     }
+}
+
+//***************************************************************************
+// Buffer - File header
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+bool File_Gxf::FileHeader_Begin()
+{
+    //False positives detection: Matroska and PDF files, the synchronization may find packets in an attachment
+    if (!IsSub || IsFormatCandidate)
+    {
+        if (Buffer_Size<4)
+            return false; //Must wait for more data
+        if (CC4(Buffer)==0x1A45DFA3 || CC4(Buffer)==0x25504446)
+        {
+            Reject();
+            return false;
+        }
+    }
+
+    return true;
 }
 
 //***************************************************************************
@@ -1025,7 +1070,9 @@ void File_Gxf::map()
                                         #ifdef MEDIAINFO_MPEGV_YES
                                         File__Analyze* Parser=new File_Mpegv();
                                         ((File_Mpegv*)Parser)->FrameIsAlwaysComplete=true;
+                                        #if defined(MEDIAINFO_ANCILLARY_YES)
                                         ((File_Mpegv*)Parser)->Ancillary=&Ancillary;
+                                        #endif //defined(MEDIAINFO_ANCILLARY_YES)
                                         Open_Buffer_Init(Parser);
                                         Streams[TrackID].Parsers.push_back(Parser);
 
@@ -1041,12 +1088,14 @@ void File_Gxf::map()
                         case 25 :   // was found for DVCPro HD in some files (not in SMPTE ST 360-2009, maybe it is present in a later version)
                                     //DV
                                     {
+                                        #ifdef MEDIAINFO_DVDIF_YES
                                         File__Analyze* Parser=new File_DvDif();
                                         Open_Buffer_Init(Parser);
                                         Streams[TrackID].Parsers.push_back(Parser);
 
                                         Parsers_Count++;
                                         Streams[TrackID].Searching_Payload=true;
+                                        #endif //MEDIAINFO_DVDIF_YES
                                     }
                                     break;
                         case 17 :   //AC-3 in AES3 (half)
@@ -1066,7 +1115,7 @@ void File_Gxf::map()
                                     break;
                         case 21 :   //Ancillary Metadata
                                     {
-                                        #ifdef MEDIAINFO_RIFF_YES
+                                        #if defined(MEDIAINFO_RIFF_YES) && defined(MEDIAINFO_ANCILLARY_YES)
                                         File__Analyze* Parser=new File_Riff();
                                         ((File_Riff*)Parser)->Ancillary=&Ancillary;
                                         Open_Buffer_Init(Parser);
@@ -1075,6 +1124,7 @@ void File_Gxf::map()
                                         Parsers_Count++;
                                         Streams[TrackID].Searching_Payload=true;
 
+                                        delete Ancillary; //The last ancillary data track is the one in use
                                         Ancillary=new File_Ancillary;
                                         Ancillary->WithTenBit=true;
                                         Ancillary->WithChecksum=true;
@@ -1082,28 +1132,32 @@ void File_Gxf::map()
                                         AncillaryData_StreamID=TrackID;
                                         if (SizeToAnalyze<8*16*1024*1024)
                                             SizeToAnalyze*=8; //10x more, to be sure to find captions
-                                        #endif //MEDIAINFO_RIFF_YES
+                                        #endif //defined(MEDIAINFO_RIFF_YES) && defined(MEDIAINFO_ANCILLARY_YES)
                                     }
                                     break;
                         case 26 :
                         case 29 :   //AVC
                                     {
+                                        #ifdef MEDIAINFO_AVC_YES
                                         File__Analyze* Parser=new File_Avc();
                                         Open_Buffer_Init(Parser);
                                         Streams[TrackID].Parsers.push_back(Parser);
 
                                         Parsers_Count++;
                                         Streams[TrackID].Searching_Payload=true;
+                                        #endif //MEDIAINFO_AVC_YES
                                     }
                                     break;
                         case 30 :   //VC-3
                                     {
+                                        #ifdef MEDIAINFO_VC3_YES
                                         File__Analyze* Parser=new File_Vc3();
                                         Open_Buffer_Init(Parser);
                                         Streams[TrackID].Parsers.push_back(Parser);
 
                                         Parsers_Count++;
                                         Streams[TrackID].Searching_Payload=true;
+                                        #endif //MEDIAINFO_VC3_YES
                                     }
                                     break;
                         default :   ;
@@ -1288,7 +1342,9 @@ void File_Gxf::map()
                     TimeCodes[TrackID].Milliseconds=Hours  *60*60*1000
                                                    +Minutes   *60*1000
                                                    +Seconds      *1000;
-                    TimeCodes[TrackID].String=TimeCode(Hours, Minutes, Seconds, Fields/2, 99, TimeCode::DropFrame(DropFrame).Field(Fields%2)).ToString();
+                    const bool IsProgressive=Streams[TrackID].FieldsPerFrame_Code==1; //The count of fields is then a count of frames
+                    const bool IsSecondField=!IsProgressive && Fields%2;
+                    TimeCodes[TrackID].String=TimeCode(Hours, Minutes, Seconds, (IsProgressive || IsSecondField)?Fields:Fields/2, 99, TimeCode::DropFrame(DropFrame).Field(IsSecondField)).ToString();
 
                     if (!FrameRate)
                     {
@@ -1301,7 +1357,7 @@ void File_Gxf::map()
                             }
                     }
                     if (FrameRate)
-                        float64_int64s(Fields*1000/(FrameRate*2));
+                        TimeCodes[TrackID].Milliseconds+=float64_int64s(Fields*1000/(FrameRate*(IsProgressive?1:2)));
                 }
             }
         }
@@ -1317,9 +1373,9 @@ void File_Gxf::map()
             Streams[TrackID].FrameRate_Code=Stream_Video_FrameRate_Code;
             Streams[TrackID].FieldsPerFrame_Code=Stream_Video_FieldsPerFrame_Code;
         }
-        if (Material_Fields_First_IsValid && Gxf_MediaTypes_StreamKind(Streams[TrackID].MediaType)==Stream_Audio) //In case of offset, MediaFieldNumber-Material_Fields_First is not well rounded
+        if (Material_Fields_First_IsValid && Gxf_MediaTypes_StreamKind(Streams[TrackID].MediaType)==Stream_Audio && Gxf_FrameRate(Streams[TrackID].FrameRate_Code)) //In case of offset, MediaFieldNumber-Material_Fields_First is not well rounded
         {
-            float64 Temp=((float64)Material_Fields_First/Streams[TrackID].FieldsPerFrame_Code)/Gxf_FrameRate(Streams[TrackID].FrameRate_Code);
+            float64 Temp=((float64)Material_Fields_First/(Streams[TrackID].FieldsPerFrame_Code?Streams[TrackID].FieldsPerFrame_Code:Material_Fields_FieldsPerFrame))/Gxf_FrameRate(Streams[TrackID].FrameRate_Code); //Fields per frame of the material if 0 for the track, as in media()
             Temp*=48000; //TODO: find where this piece of info is available
             Temp/=32768;
             Temp-=(int64u)(Temp);
@@ -1373,18 +1429,23 @@ void File_Gxf::media()
         }
     }
 
+    #if MEDIAINFO_SEEK || MEDIAINFO_DEMUX
+        int64s MediaFieldOffset=(int64s)MediaFieldNumber-(Material_Fields_First_IsValid?Material_Fields_First:0); //Negative if the media packet is before the material start
+        int64s MediaFrameOffset=MediaFieldOffset>=0?(MediaFieldOffset/Material_Fields_FieldsPerFrame):-((Material_Fields_FieldsPerFrame-1-MediaFieldOffset)/Material_Fields_FieldsPerFrame); //Rounded down
+    #endif //MEDIAINFO_SEEK || MEDIAINFO_DEMUX
+
     #if MEDIAINFO_SEEK
         if (!IFrame_IsParsed)
         {
             if (UMF_File && ((File_Umf*)UMF_File)->GopSize!=(int64u)-1)
-                IFrame_IsParsed=(((MediaFieldNumber-(Material_Fields_First_IsValid?Material_Fields_First:0))/Material_Fields_FieldsPerFrame)%((File_Umf*)UMF_File)->GopSize)==0;
+                IFrame_IsParsed=(MediaFrameOffset%(int64s)((File_Umf*)UMF_File)->GopSize)==0;
             else if (Gxf_MediaTypes_StreamKind(Streams[TrackNumber].MediaType)==Stream_Video)
                 IFrame_IsParsed=true;
         }
     #endif //MEDIAINFO_SEEK
 
     #if MEDIAINFO_DEMUX
-            if (Streams[TrackNumber].MediaType!=8) //Not a TimeCode stream
+            if (TimeCodes.find(TrackNumber)==TimeCodes.end()) //Not a TimeCode stream
             {
                 Element_Code=TrackNumber;
                 int64u TimeCode_First=0;
@@ -1400,18 +1461,19 @@ void File_Gxf::media()
                 {
                     if (Gxf_FrameRate(Streams[TrackNumber].FrameRate_Code))
                     {
-                        FrameInfo.DTS=TimeCode_First+float64_int64s(((float64)MediaFieldNumber-(Material_Fields_First_IsValid?Material_Fields_First:0))/Material_Fields_FieldsPerFrame*1000000000/Gxf_FrameRate(Streams[TrackNumber].FrameRate_Code));
+                        int64s DTS_Relative=float64_int64s(((float64)MediaFieldOffset)/Material_Fields_FieldsPerFrame*1000000000/Gxf_FrameRate(Streams[TrackNumber].FrameRate_Code));
+                        FrameInfo.DTS=(DTS_Relative<0 && (TimeCode_First==(int64u)-1 || (int64u)-DTS_Relative>TimeCode_First))?(int64u)-1:(TimeCode_First+DTS_Relative);
                         FrameInfo.PTS=(int64u)-1;
                         FrameInfo.DUR=float64_int64s(((float64)1000000000)/Gxf_FrameRate(Streams[TrackNumber].FrameRate_Code));
                     }
                     else
                         FrameInfo.DTS=FrameInfo.PTS=FrameInfo.DUR=(int64u)-1;
-                    if (MediaFieldNumber-(Material_Fields_First_IsValid?Material_Fields_First:0)==0)
+                    if (!MediaFieldOffset)
                         Demux_random_access=true;
                     else
                     {
                         if (UMF_File && ((File_Umf*)UMF_File)->GopSize!=(int64u)-1)
-                            Demux_random_access=(((MediaFieldNumber-(Material_Fields_First_IsValid?Material_Fields_First:0))/Material_Fields_FieldsPerFrame)%((File_Umf*)UMF_File)->GopSize)==0;
+                            Demux_random_access=(MediaFrameOffset%(int64s)((File_Umf*)UMF_File)->GopSize)==0;
                         else
                             Demux_random_access=false;
                     }
@@ -1420,14 +1482,15 @@ void File_Gxf::media()
                 {
                     if (Gxf_FrameRate(Streams[TrackNumber].FrameRate_Code))
                     {
-                        Frame_Count_NotParsedIncluded=(int64u)((MediaFieldNumber-(Material_Fields_First_IsValid?Material_Fields_First:0))/Gxf_FrameRate(Streams[TrackNumber].FrameRate_Code)*48000/32768/Material_Fields_FieldsPerFrame); //A block is 32768 samples at 48 KHz
-                        FrameInfo.PTS=TimeCode_First+Frame_Count_NotParsedIncluded*1000000000*32768/48000; //A block is 32768 samples at 48 KHz
+                        int64s Block=(int64s)floor(((float64)MediaFieldOffset)/Gxf_FrameRate(Streams[TrackNumber].FrameRate_Code)*48000/32768/Material_Fields_FieldsPerFrame); //A block is 32768 samples at 48 KHz
+                        int64s PTS_Relative=Block>=0?(Block*2048000000/3):-((2-Block*2048000000)/3); //1000000000*32768/48000 rounded down
                         if (Material_Fields_First_IsValid && MediaFieldNumber!=Material_Fields_First && Streams[TrackNumber].FirstFrameDuration) //In case of offset, MediaFieldNumber-Material_Fields_First is not well rounded
                         {
-                            FrameInfo.PTS+=Streams[TrackNumber].FirstFrameDuration;
-                            Frame_Count_NotParsedIncluded++;
+                            PTS_Relative+=Streams[TrackNumber].FirstFrameDuration;
+                            Block++;
                         }
-                        FrameInfo.DTS=FrameInfo.PTS;
+                        Frame_Count_NotParsedIncluded=MediaFieldOffset<0?(int64u)-1:Block;
+                        FrameInfo.DTS=FrameInfo.PTS=(PTS_Relative<0 && (TimeCode_First==(int64u)-1 || (int64u)-PTS_Relative>TimeCode_First))?(int64u)-1:(TimeCode_First+PTS_Relative);
                     }
                     else
                         FrameInfo.DTS=FrameInfo.PTS=(int64u)-1;
@@ -1437,7 +1500,10 @@ void File_Gxf::media()
                 else
                 {
                     if (Gxf_FrameRate(Streams[0x00].FrameRate_Code))
-                        FrameInfo.DTS=FrameInfo.PTS=TimeCode_First+float64_int64s(((float64)(MediaFieldNumber-(Material_Fields_First_IsValid?Material_Fields_First:0)))*1000000000/Gxf_FrameRate(Streams[0x00].FrameRate_Code)/Material_Fields_FieldsPerFrame);
+                    {
+                        int64s DTS_Relative=float64_int64s(((float64)MediaFieldOffset)*1000000000/Gxf_FrameRate(Streams[0x00].FrameRate_Code)/Material_Fields_FieldsPerFrame);
+                        FrameInfo.DTS=FrameInfo.PTS=(DTS_Relative<0 && (TimeCode_First==(int64u)-1 || (int64u)-DTS_Relative>TimeCode_First))?(int64u)-1:(TimeCode_First+DTS_Relative);
+                    }
                     else
                         FrameInfo.DTS=FrameInfo.PTS=(int64u)-1;
                     FrameInfo.DUR=(int64u)-1;
@@ -1448,7 +1514,7 @@ void File_Gxf::media()
                 #endif //MEDIAINFO_SEEK
                 {
                     if (Gxf_MediaTypes_StreamKind(Streams[TrackNumber].MediaType)!=Stream_Audio)
-                        Frame_Count_NotParsedIncluded=(MediaFieldNumber-(Material_Fields_First_IsValid?Material_Fields_First:0))/Material_Fields_FieldsPerFrame;
+                        Frame_Count_NotParsedIncluded=MediaFrameOffset<0?(int64u)-1:MediaFrameOffset;
                     Demux_Level=(!Streams[TrackNumber].Parsers.empty() && (Streams[TrackNumber].Parsers[0]->Demux_UnpacketizeContainer || Streams[TrackNumber].Parsers[0]->Demux_Level==2))?4:2; //Intermediate (D-10 Audio) / Container
                     Demux(Buffer+Buffer_Offset+(size_t)Element_Offset, (size_t)(Element_Size-Element_Offset), ContentType_MainStream);
                 }
@@ -1599,11 +1665,8 @@ File__Analyze* File_Gxf::ChooseParser_ChannelGrouping(int8u TrackID)
 {
 #ifdef MEDIAINFO_SMPTEST0337_YES
     File_ChannelGrouping* Parser;
-    if (Audio_Count%2)
+    if (TrackID && Streams[TrackID-1].IsChannelGrouping && !Streams[TrackID-1].DisplayInfo && !Streams[TrackID-1].Parsers.empty()) //The previous track is the first half of a pair
     {
-        if (!TrackID || !Streams[TrackID-1].IsChannelGrouping)
-            return NULL; //Not a channel grouping
-
         Parser=new File_ChannelGrouping;
         Parser->CanBePcm=true;
         Parser->Channel_Pos=1;

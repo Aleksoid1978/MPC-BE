@@ -62,6 +62,7 @@ namespace Elements
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Clpi_Offsets[]=
 {
     "ClipInfo",
@@ -129,6 +130,7 @@ static const char* Bdmv_Type(int32u Type_Indicator, size_t Start_Adress_Pos)
         default             : return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Clpi_Format(int8u StreamType)
@@ -199,6 +201,7 @@ static stream_t Clpi_Type(int8u StreamType)
 }
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Clpi_Video_Format[]=
 {
     "",
@@ -218,6 +221,7 @@ static const char* Clpi_Video_Format[]=
     "",
     "",
 };
+#endif //MEDIAINFO_TRACE
 
 //---------------------------------------------------------------------------
 static const char* Clpi_Video_Interlacement[]=
@@ -304,24 +308,24 @@ static const int16u Clpi_Video_Height[]=
 };
 
 //---------------------------------------------------------------------------
-static const float32 Clpi_Video_FrameRate[]=
+static const float64 Clpi_Video_FrameRate[]=
 {
-    (float32) 0.000,
-    (float32)23.976,
-    (float32)24.000,
-    (float32)25.000,
-    (float32)29.970,
-    (float32) 0.000,
-    (float32)50.000,
-    (float32)59.940,
-    (float32) 0.000,
-    (float32) 0.000,
-    (float32) 0.000,
-    (float32) 0.000,
-    (float32) 0.000,
-    (float32) 0.000,
-    (float32) 0.000,
-    (float32) 0.000,
+    0.0,
+    24000.0/1001,
+    24.0,
+    25.0,
+    30000.0/1001,
+    0.0,
+    50.0,
+    60000.0/1001,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
+    0.0,
 };
 
 //---------------------------------------------------------------------------
@@ -388,6 +392,7 @@ static const int32u Clpi_Audio_SamplingRate[]=
 };
 
 //---------------------------------------------------------------------------
+#if MEDIAINFO_TRACE
 static const char* Indx_object_type[]=
 {
     "",
@@ -433,6 +438,7 @@ static const char* Mpls_PlayListMarks_Mark_type(int8u type)
         default: return "";
     }
 }
+#endif //MEDIAINFO_TRACE
 
 //***************************************************************************
 // Helpers
@@ -442,6 +448,24 @@ static const char* Mpls_PlayListMarks_Mark_type(int8u type)
 static Ztring Bdmv_Decimal_Hexa(int64u Number)
 {
     return Get_Hex_ID(Number);
+}
+
+//---------------------------------------------------------------------------
+// The file (name of 10 characters) is in its folder of a Blu-ray disc, else the files of the other folders can not be found from its name
+static bool Bdmv_IsInFolder(const Ztring& File_Name, const Char* Folder)
+{
+    if (!RelatedFiles_CanBeSearched(File_Name) || FileName::FullName_Get(File_Name).size()!=10)
+        return false;
+    Ztring Name=FileName::FolderName_Get(File_Name);
+    Name.MakeUpperCase();
+    return Name==Folder;
+}
+
+//---------------------------------------------------------------------------
+// The name is the BDMV folder of a Blu-ray disc (directory), also e.g. "." from this folder
+static bool Bdmv_IsDirectory(const Ztring& File_Name)
+{
+    return RelatedFiles_CanBeSearched(File_Name) && FileName::FolderName_Get(File_Name+PathSeparator)==__T("BDMV");
 }
 
 //***************************************************************************
@@ -468,8 +492,7 @@ void File_Bdmv::Streams_Accept()
 //---------------------------------------------------------------------------
 bool File_Bdmv::FileHeader_Begin()
 {
-    size_t BDMV_Pos=File_Name.find(Ztring(1, PathSeparator)+__T("BDMV"));
-    if (BDMV_Pos!=string::npos && BDMV_Pos+5==File_Name.size()) //Blu-ray directory
+    if (Bdmv_IsDirectory(File_Name))
         return true;
 
     //Element_Size
@@ -501,8 +524,7 @@ bool File_Bdmv::FileHeader_Begin()
 //---------------------------------------------------------------------------
 void File_Bdmv::Read_Buffer_Continue()
 {
-    size_t BDMV_Pos=File_Name.find(Ztring(1, PathSeparator)+__T("BDMV"));
-    if (BDMV_Pos!=string::npos && BDMV_Pos+5==File_Name.size()) //Blu-ray directory
+    if (Bdmv_IsDirectory(File_Name))
     {
         BDMV();
         return;
@@ -513,6 +535,7 @@ void File_Bdmv::Read_Buffer_Continue()
         Element_WaitForMoreData();
         return; //Wait for more data
     }
+    FrameIsAlwaysComplete=true; //The whole file is there, the data missing in a cut file is not waited for
 
     //Parsing
     int16u version_numberH;
@@ -550,6 +573,8 @@ void File_Bdmv::Read_Buffer_Continue()
                 int32u length;
                 Get_B4 (length,                                 "length");
                 int64u End=Element_Offset+length;
+                auto Type_Next=std::next(Type);
+                Items_End_Set(End, Type_Next==Types.end()?Element_Size:Type_Next->first);
                 switch (type_indicator)
                 {
                     case Elements::CLPI :
@@ -600,6 +625,40 @@ void File_Bdmv::Read_Buffer_Continue()
     }
     else
         Skip_XX(Element_Size-Element_Offset,                    "Unknown");
+
+    ForceFinish("BDMV"); //The whole file is parsed, also when it is cut (Finish() would continue the parsing with ParseSpeed>=1)
+}
+
+//---------------------------------------------------------------------------
+//The items end at the declared end, or at the start of what follows if later (declared length too small), up to the end of the data if they reach it
+//A declared end after the end of the data is replaced by the start of what follows, which is then still parsed
+void File_Bdmv::Items_End_Set(int64u& End, int64u Next_Start)
+{
+    if (End>Element_Size && Next_Start<Element_Size)
+        End=Next_Start;
+    Items_End=std::max(End, Next_Start);
+    if (Items_End>=Element_Size)
+        Items_End=(int64u)-1;
+}
+
+//---------------------------------------------------------------------------
+//An item declared up to after the end of the data ends at the end of the items when something follows them
+int64u File_Bdmv::Item_End(int64u End)
+{
+    if (End>Element_Size && Items_End<Element_Size)
+        return std::max(Items_End, Element_Offset);
+    return End;
+}
+
+//---------------------------------------------------------------------------
+//Bound of the counts of fixed size items: items starting before the end of the items, as variable size items, and fully in the data
+int64u File_Bdmv::Items_Remain(int64u Item_Size)
+{
+    auto Data_Remain=Element_Size>Element_Offset?(Element_Size-Element_Offset):0;
+    if (Items_End>=Element_Size)
+        return Data_Remain;
+    auto Bound_Remain=Items_End>Element_Offset?(Items_End-Element_Offset):0;
+    return std::min((Bound_Remain+Item_Size-1)/Item_Size*Item_Size, Data_Remain/Item_Size*Item_Size);
 }
 
 //***************************************************************************
@@ -640,8 +699,26 @@ void File_Bdmv::BDMV()
         //Merging
         MediaInfo_Internal MI;
         MI.Option(__T("File_IsReferenced"), __T("1"));
+        MI.Option(__T("File_DisplayCaptions"), Config->Option(__T("File_DisplayCaptions_Get"), Ztring()));
         MI.Open(List[MaxDuration_Pos]); //Open it again for having the M2TS part
         Merge(MI);
+
+        //Names of the streams from the disc folder, the playlist gives them from the PLAYLIST folder (e.g. "../STREAM/00000.m2ts")
+        const Ztring Up(__T("../"));
+        for (size_t StreamKind=Stream_General+1; StreamKind<Stream_Max; StreamKind++)
+            for (size_t StreamPos=0; StreamPos<Count_Get((stream_t)StreamKind); StreamPos++)
+            {
+                ZtringList Sources;
+                Sources.Separator_Set(0, __T(" / "));
+                Sources.Quote_Set(Ztring());
+                Sources.Write(Retrieve((stream_t)StreamKind, StreamPos, "Source"));
+                if (Sources.empty())
+                    continue;
+                for (size_t Sources_Pos=0; Sources_Pos<Sources.size(); Sources_Pos++)
+                    if (!Sources[Sources_Pos].compare(0, Up.size(), Up))
+                        Sources[Sources_Pos].replace(0, 2, __T("BDMV"));
+                Fill((stream_t)StreamKind, StreamPos, "Source", Sources.Read(), true);
+            }
 
         Clear(Stream_General, 0, General_Format);
         Clear(Stream_General, 0, General_Format_String);
@@ -664,22 +741,25 @@ void File_Bdmv::BDMV()
      || Dir::Exists(File_Name+PathSeparator+__T("SLYVM"))
      || Dir::Exists(File_Name+PathSeparator+__T("ANYVM")))
         Fill(Stream_General, 0, General_Format_Profile, "BD+");
-    if (Dir::Exists(File_Name+PathSeparator+__T("BDJO")) && !Dir::GetAllFileNames(File_Name+PathSeparator+__T("BDJO")).empty())
-        Fill(Stream_General, 0, General_Format_Profile, "BD-Java");
+    if (Dir::Exists(File_Name+PathSeparator+__T("BDJO")))
+    {
+        ZtringList BDJO_Files=Dir::GetAllFileNames(File_Name+PathSeparator+__T("BDJO"));
+        Dir::ReleaseFileNames(BDJO_Files); //Only their count is used
+        if (!BDJO_Files.empty())
+            Fill(Stream_General, 0, General_Format_Profile, "BD-Java");
+    }
     #endif //defined(MEDIAINFO_DIRECTORY_YES)
 
     //Filling
-    File_Name.resize(File_Name.size()-5); //Removing "/BDMV"
+    Ztring Disc_Name=FileName::FolderName_Get(File_Name+PathSeparator, 1); //Also for "." or ".."
+    File_Name=FileName::FolderPath_Get(File_Name+PathSeparator, 1); //Removing "BDMV", ".." for "."
     Fill(Stream_General, 0, General_Format, "Blu-ray movie", Unlimited, true, true);
     Fill(Stream_General, 0, General_CompleteName, File_Name, true);
     Fill(Stream_General, 0, General_FolderName, FileName::Path_Get(File_Name), true);
-    if (FileName::Extension_Get(File_Name).empty())
-        Fill(Stream_General, 0, General_FileName, FileName::Name_Get(File_Name), true);
-    else
-        Fill(Stream_General, 0, General_FileName, FileName::Name_Get(File_Name)+__T('.')+FileName::Extension_Get(File_Name), true);
+    Fill(Stream_General, 0, General_FileName, Disc_Name, true);
     File_Name.clear();
 
-    Finish("BDMV");
+    ForceFinish("BDMV"); //The folder is parsed (Finish() would continue the parsing with ParseSpeed>=1)
 }
 
 //---------------------------------------------------------------------------
@@ -688,32 +768,34 @@ void File_Bdmv::Clpi_ProgramInfo()
     //Retrieving data from the M2TS file
     std::map<int16u, stream_t> PIDs_StreamKind;
     std::map<int16u, size_t> PIDs_StreamPos;
-    if (Config->File_Bdmv_ParseTargetedFile_Get() && File_Name.size()>10+1+7)
+    if (Config->File_Bdmv_ParseTargetedFile_Get())
     {
-        Ztring file=File_Name.substr(File_Name.size()-10, 5);
-        Ztring M2TS_File=File_Name;
-        M2TS_File.resize(M2TS_File.size()-(10+1+7));
-        M2TS_File+=__T("STREAM");
-        M2TS_File+=PathSeparator;
-        M2TS_File+=file;
-        M2TS_File+=__T(".m2ts");
-
-        MediaInfo_Internal MI;
-        MI.Option(__T("File_Bdmv_ParseTargetedFile"), __T("0"));
-        MI.Option(__T("File_IsReferenced"), __T("1"));
-        if (MI.Open(M2TS_File))
+        if (Bdmv_IsInFolder(File_Name, __T("CLIPINF")))
         {
-            Merge(MI);
-            for (size_t StreamKind=Stream_General+1; StreamKind<Stream_Max; StreamKind++)
-                for (size_t StreamPos=0; StreamPos<Count_Get((stream_t)StreamKind); StreamPos++)
-                    Fill((stream_t)StreamKind, StreamPos, "Source", file+__T(".m2ts"));
+            Ztring file=File_Name.substr(File_Name.size()-10, 5);
+            Ztring M2TS_File=__T("STREAM");
+            M2TS_File+=PathSeparator;
+            M2TS_File+=file;
+            M2TS_File+=__T(".m2ts");
+
+            MediaInfo_Internal MI;
+            MI.Option(__T("File_Bdmv_ParseTargetedFile"), __T("0"));
+            MI.Option(__T("File_IsReferenced"), __T("1"));
+            MI.Option(__T("File_DisplayCaptions"), Config->Option(__T("File_DisplayCaptions_Get"), Ztring()));
+            if (MI.Open(FileName::FromFolder_Get(File_Name, M2TS_File, 1)))
+            {
+                Merge(MI);
+                for (size_t StreamKind=Stream_General+1; StreamKind<Stream_Max; StreamKind++)
+                    for (size_t StreamPos=0; StreamPos<Count_Get((stream_t)StreamKind); StreamPos++)
+                        Fill((stream_t)StreamKind, StreamPos, "Source", __T("../STREAM/")+file+__T(".m2ts")); //From the CLIPINF folder, also from the PLAYLIST folder, with "/" on every platform
+            }
         }
 
         //Retrieving PID mapping
         for (size_t StreamKind=(size_t)Stream_General+1; StreamKind<(size_t)Stream_Max; StreamKind++)
             for (size_t StreamPos=0; StreamPos<Count_Get((stream_t)StreamKind); StreamPos++)
             {
-                int16u PID=Retrieve((stream_t)StreamKind, StreamPos, General_ID).To_int16u();
+                int16u PID=Retrieve_Value((stream_t)StreamKind, StreamPos, General_ID);
                 PIDs_StreamKind[PID]=(stream_t)StreamKind;
                 PIDs_StreamPos[PID]=StreamPos;
             }
@@ -723,14 +805,20 @@ void File_Bdmv::Clpi_ProgramInfo()
     int8u number_of_program_sequences;
     Skip_B1(                                                    "Unknown");
     Get_B1 (number_of_program_sequences,                        "number_of_program_sequences");
-    for (int8u program_sequence=0; program_sequence<number_of_program_sequences; program_sequence++)
+    auto number_of_program_sequences_Declared=number_of_program_sequences;
+    Loop_CheckValue(number_of_program_sequences, 8, "number_of_program_sequences");
+    int8u program_sequence=0;
+    for (; program_sequence<number_of_program_sequences && Element_Offset<Items_End; program_sequence++)
     {
         int8u number_of_streams_in_ps;
         Skip_B4(                                                "Unknown");
         Skip_B2(                                                "program_map_PID");
         Get_B1 (number_of_streams_in_ps,                        "number_of_streams_in_ps");
         Skip_B1(                                                "Unknown");
-        for (int16u Pos=0; Pos<number_of_streams_in_ps; Pos++)
+        auto number_of_streams_in_ps_Declared=number_of_streams_in_ps;
+        Loop_CheckValue(number_of_streams_in_ps, 4, "number_of_streams_in_ps");
+        int16u Pos=0;
+        for (; Pos<number_of_streams_in_ps && Element_Offset<Items_End; Pos++)
         {
             Element_Begin1("Stream");
             int16u stream_PID;
@@ -766,7 +854,11 @@ void File_Bdmv::Clpi_ProgramInfo()
                 }
             FILLING_END();
         }
+        if (number_of_streams_in_ps==number_of_streams_in_ps_Declared && Element_Offset<Element_Size)
+            Loop_CheckValue(number_of_streams_in_ps, Pos, 1, "number_of_streams_in_ps"); //Variable size items, lowered to the items starting before the end of the items if they stop before the end of the data
     }
+    if (number_of_program_sequences==number_of_program_sequences_Declared && Element_Offset<Element_Size)
+        Loop_CheckValue(number_of_program_sequences, program_sequence, 1, "number_of_program_sequences"); //Variable size items, lowered to the items starting before the end of the items if they stop before the end of the data
 }
 
 struct entry
@@ -789,6 +881,7 @@ void File_Bdmv::Clpi_ExtensionData()
     Skip_B3(                                                    "Unknown");
     Element_Begin1("Offsets");
     Get_B1 (number_of_ext_data_entries,                         "number_of_ext_data_entries");
+    Loop_CheckValue(number_of_ext_data_entries, Items_Remain(12), 12, "number_of_ext_data_entries");
     for (size_t Start_Adress_Pos=0; Start_Adress_Pos<number_of_ext_data_entries; Start_Adress_Pos++)
     {
         int32u Start_Adress, Length;
@@ -803,6 +896,7 @@ void File_Bdmv::Clpi_ExtensionData()
     }
     Element_End0();
 
+    auto Section_Items_End=Items_End;
     for (entries::iterator Entry=Entries.begin(); Entry!=Entries.end(); ++Entry)
     {
         if (Entry->first>=Element_Offset) //If valid
@@ -814,6 +908,8 @@ void File_Bdmv::Clpi_ExtensionData()
             int32u length;
             Get_B4 (length,                                 "length");
             int64u End=Element_Offset+length;
+            auto Entry_Next=std::next(Entry);
+            Items_End_Set(End, Entry_Next==Entries.end()?Section_Items_End:Entry_Next->first);
             switch (Entry->second.ID1)
             {
                 case 0x0002 :
@@ -865,6 +961,7 @@ void File_Bdmv::Indx_Indexes()
         Indx_Indexes_Index(TopMenu_object_type);
     Element_End0();
     Get_B2 (number_of_Titles,                                   "number_of_Titles");
+    Loop_CheckValue(number_of_Titles, Items_Remain(12), 12, "number_of_Titles");
     for (int16u Pos=0; Pos<number_of_Titles; Pos++)
     {
         Element_Begin1("Title");
@@ -915,6 +1012,7 @@ void File_Bdmv::Indx_ExtensionData()
     Skip_B4(                                                    "data_block_start_adress");
     Skip_B3(                                                    "reserved");
     Get_B1 (number_of_ext_data_entries,                         "number_of_ext_data_entries");
+    Loop_CheckValue(number_of_ext_data_entries, Items_Remain(12), 12, "number_of_ext_data_entries");
     for (int16u Pos=0; Pos<number_of_ext_data_entries; Pos++)
     {
         Element_Begin1("ext_data_entry");
@@ -927,15 +1025,18 @@ void File_Bdmv::Indx_ExtensionData()
         exts[ext_data_start_adress]=ext_data_length;
     }
 
+    auto Section_Items_End=Items_End;
     for (std::map<int32u, int32u>::iterator ext=exts.begin(); ext!=exts.end(); ++ext)
     {
         if (Base_Offset+ext->first>=Element_Offset)
         {
             if (Base_Offset+ext->first>Element_Offset)
-                Skip_XX(ext->first-Element_Offset,              "Unknown");
+                Skip_XX(Base_Offset+ext->first-Element_Offset,  "Unknown");
 
             Element_Begin0();
             int64u End=Element_Offset+ext->second;
+            auto ext_Next=std::next(ext);
+            Items_End_Set(End, ext_Next==exts.end()?Section_Items_End:(Base_Offset+ext_Next->first));
 
             int32u type_indicator;
             Get_C4(type_indicator,                              "type_indicator"); Element_Info1(Ztring().From_CC4(type_indicator));
@@ -1038,6 +1139,7 @@ void File_Bdmv::Indx_ExtensionData_IDEX_MakersPrivateData()
     Get_B4 (datablock_start_adress,                             "datablock_start_adress");
     Skip_XX(24,                                                 "reserved");
     Get_B1 (number_of_maker_entries,                            "number_of_maker_entries");
+    Loop_CheckValue(number_of_maker_entries, Items_Remain(12), 12, "number_of_maker_entries");
     for (int8u Pos=0; Pos<number_of_maker_entries; Pos++)
     {
         Element_Begin1("maker_entry");
@@ -1065,8 +1167,10 @@ void File_Bdmv::Mobj_MovieObjects()
     int16u number_of_mobjs;
     Skip_B4(                                                    "reserved");
     Get_B2 (number_of_mobjs,                                    "number_of_mobj");
+    auto number_of_mobjs_Declared=number_of_mobjs;
     Loop_CheckValue(number_of_mobjs, 4, "number_of_mobj");
-    for (int16u mobjs_Pos=0; mobjs_Pos<number_of_mobjs; mobjs_Pos++)
+    int16u mobjs_Pos=0;
+    for (; mobjs_Pos<number_of_mobjs && Element_Offset<Items_End; mobjs_Pos++)
     {
         Element_Begin1("mobj");
         int16u number_of_navigation_commands;
@@ -1077,8 +1181,10 @@ void File_Bdmv::Mobj_MovieObjects()
         Skip_BS(13,                                             "reserved");
         BS_End();
         Get_B2 (number_of_navigation_commands,                  "number_of_navigation_commands");
+        auto number_of_navigation_commands_Declared=number_of_navigation_commands;
         Loop_CheckValue(number_of_navigation_commands, 12, "number_of_navigation_commands");
-        for (int16u navigation_command_Pos=0; navigation_command_Pos<number_of_navigation_commands; navigation_command_Pos++)
+        int16u navigation_command_Pos=0;
+        for (; navigation_command_Pos<number_of_navigation_commands && Element_Offset<Items_End; navigation_command_Pos++)
         {
             Element_Begin1("navigation_command");
             Skip_B4(                                            "opcode");
@@ -1086,8 +1192,12 @@ void File_Bdmv::Mobj_MovieObjects()
             Skip_B4(                                            "source");
             Element_End0();
         }
+        if (number_of_navigation_commands==number_of_navigation_commands_Declared && Element_Offset<Element_Size)
+            Loop_CheckValue(number_of_navigation_commands, navigation_command_Pos, 1, "number_of_navigation_commands"); //Read like variable size items, a movie object has no length and a cut one would make the next one start inside it
         Element_End0();
     }
+    if (number_of_mobjs==number_of_mobjs_Declared && Element_Offset<Element_Size)
+        Loop_CheckValue(number_of_mobjs, mobjs_Pos, 1, "number_of_mobj"); //Variable size items, lowered to the items starting before the end of the items if they stop before the end of the data
 }
 
 //---------------------------------------------------------------------------
@@ -1124,31 +1234,46 @@ void File_Bdmv::Mpls_PlayList()
     Skip_B2(                                                    "reserved");
     Get_B2 (number_of_PlayItems,                                "number_of_PlayItems");
     Get_B2 (number_of_SubPaths,                                 "number_of_SubPaths");
-    for (int16u Pos=0; Pos<number_of_PlayItems; Pos++)
+    auto number_of_PlayItems_Declared=number_of_PlayItems;
+    Loop_CheckValue(number_of_PlayItems, 7, "number_of_PlayItems"); //Up to the clip name, the clip information file of a cut play item is still used
+    int16u Pos=0;
+    for (; Pos<number_of_PlayItems && Element_Offset<Items_End; Pos++)
         Mpls_PlayList_PlayItem();
+    if (number_of_PlayItems==number_of_PlayItems_Declared && Element_Offset<Element_Size)
+        Loop_CheckValue(number_of_PlayItems, Pos, 1, "number_of_PlayItems"); //Variable size items, lowered to the items starting before the end of the items if they stop before the end of the data
 
     if (Mpls_PlayList_Duration)
         Fill(Stream_General, 0, General_Duration, Mpls_PlayList_Duration/45);
 
-    for (int16u SubPath_Pos=0; SubPath_Pos<number_of_SubPaths; SubPath_Pos++)
+    auto number_of_SubPaths_Declared=number_of_SubPaths;
+    Loop_CheckValue(number_of_SubPaths, 10, "number_of_SubPaths");
+    int16u SubPath_Pos=0;
+    for (; SubPath_Pos<number_of_SubPaths && Element_Offset<Items_End; SubPath_Pos++)
     {
         Element_Begin1("SubPath");
         int32u SubPath_length;
         int16u number_of_SubPlayItems;
         int8u  SubPath_type;
         Get_B4 (SubPath_length,                                 "length");
-        int64u SubPath_End=Element_Offset+SubPath_length;
+        int64u SubPath_End=Item_End(Element_Offset+SubPath_length);
         Skip_B1(                                                "Unknown");
         Get_B1 (SubPath_type,                                   "SubPath_type");
         Skip_B2(                                                "repeat");
         Get_B2 (number_of_SubPlayItems,                         "number_of_SubPlayItems");
-        for (int16u Pos=0; Pos<number_of_SubPlayItems; Pos++)
-            Mpls_PlayList_SubPlayItem(SubPath_type, Pos);
+        auto number_of_SubPlayItems_Declared=number_of_SubPlayItems;
+        Loop_CheckValue(number_of_SubPlayItems, 30, "number_of_SubPlayItems");
+        int16u SubPlayItem_Pos=0;
+        for (; SubPlayItem_Pos<number_of_SubPlayItems && Element_Offset<Items_End; SubPlayItem_Pos++)
+            Mpls_PlayList_SubPlayItem(SubPath_type, SubPlayItem_Pos);
+        if (number_of_SubPlayItems==number_of_SubPlayItems_Declared && Element_Offset<Element_Size)
+            Loop_CheckValue(number_of_SubPlayItems, SubPlayItem_Pos, 1, "number_of_SubPlayItems"); //Variable size items, lowered to the items starting before the end of the items if they stop before the end of the data
 
         if (SubPath_End>Element_Offset)
             Skip_XX(SubPath_End-Element_Offset,                 "unknown");
         Element_End0();
     }
+    if (number_of_SubPaths==number_of_SubPaths_Declared && Element_Offset<Element_Size)
+        Loop_CheckValue(number_of_SubPaths, SubPath_Pos, 1, "number_of_SubPaths"); //Variable size items, lowered to the items starting before the end of the items if they stop before the end of the data
 
     FILLING_BEGIN();
         if (!Mpls_PlayList_IsParsed)
@@ -1167,7 +1292,7 @@ void File_Bdmv::Mpls_PlayList_PlayItem()
     int32u Time_In, Time_Out;
     int16u length;
     Get_B2 (length,                                         "length");
-    int64u End=Element_Offset+length;
+    int64u End=Item_End(Element_Offset+length);
     Get_UTF8 (5, Clip_Information_file_name,                "Clip_Information_file_name"); Element_Info1(Clip_Information_file_name);
     Skip_Local(4,                                           "Clip_codec_identifier");
     Skip_B2(                                                "unknown");
@@ -1188,11 +1313,9 @@ void File_Bdmv::Mpls_PlayList_PlayItem()
 
     Mpls_PlayList_PlayItem_STN_table();
 
-    if (Clip_Information_file_names.find(Clip_Information_file_name)==Clip_Information_file_names.end() && File_Name.size()>10+1+8)
+    if (Clip_Information_file_names.find(Clip_Information_file_name)==Clip_Information_file_names.end() && Bdmv_IsInFolder(File_Name, __T("PLAYLIST")))
     {
-        Ztring CLPI_File=File_Name;
-        CLPI_File.resize(CLPI_File.size()-(10+1+8));
-        CLPI_File+=__T("CLIPINF");
+        Ztring CLPI_File=__T("CLIPINF");
         CLPI_File+=PathSeparator;
         CLPI_File+=Clip_Information_file_name;
         CLPI_File+=__T(".clpi");
@@ -1200,7 +1323,8 @@ void File_Bdmv::Mpls_PlayList_PlayItem()
         MediaInfo_Internal MI;
         MI.Option(__T("File_Bdmv_ParseTargetedFile"), Config->File_Bdmv_ParseTargetedFile_Get()?__T("1"):__T("0"));
         MI.Option(__T("File_IsReferenced"), __T("1"));
-        if (MI.Open(CLPI_File))
+        MI.Option(__T("File_DisplayCaptions"), Config->Option(__T("File_DisplayCaptions_Get"), Ztring()));
+        if (MI.Open(FileName::FromFolder_Get(File_Name, CLPI_File, 1)))
         {
             for (size_t StreamKind=Stream_General+1; StreamKind<Stream_Max; StreamKind++)
                 for (size_t StreamPos=0; StreamPos<MI.Count_Get((stream_t)StreamKind); StreamPos++)
@@ -1359,7 +1483,7 @@ void File_Bdmv::Mpls_PlayList_SubPlayItem(int8u SubPath_type, int16u Pos)
     Ztring Clip_Information_file_name;
     int16u length;
     Get_B2 (length,                                             "length");
-    int64u End=Element_Offset+length;
+    int64u End=Item_End(Element_Offset+length);
     Get_UTF8 (5, Clip_Information_file_name,                    "Clip_Information_file_name"); Element_Info1(Clip_Information_file_name);
     Skip_Local(4,                                               "Clip_codec_identifier");
     Skip_B4(                                                    "unknown");
@@ -1376,11 +1500,9 @@ void File_Bdmv::Mpls_PlayList_SubPlayItem(int8u SubPath_type, int16u Pos)
     FILLING_BEGIN();
         if (SubPath_type==8 && Pos!=(int16u)-1) //MVC
         {
-            if (File_Name.size()>=10+1+8)
+            if (Bdmv_IsInFolder(File_Name, __T("PLAYLIST")))
             {
-                Ztring CLPI_File=File_Name;
-                CLPI_File.resize(CLPI_File.size()-(10+1+8));
-                CLPI_File+=__T("CLIPINF");
+                Ztring CLPI_File=__T("CLIPINF");
                 CLPI_File+=PathSeparator;
                 CLPI_File+=Clip_Information_file_name;
                 CLPI_File+=__T(".clpi");
@@ -1388,7 +1510,7 @@ void File_Bdmv::Mpls_PlayList_SubPlayItem(int8u SubPath_type, int16u Pos)
                 MediaInfo_Internal MI;
                 MI.Option(__T("File_Bdmv_ParseTargetedFile"), Config->File_Bdmv_ParseTargetedFile_Get()?__T("1"):__T("0"));
                 MI.Option(__T("File_IsReferenced"), __T("1"));
-                if (MI.Open(CLPI_File))
+                if (MI.Open(FileName::FromFolder_Get(File_Name, CLPI_File, 1)))
                 {
                     if (MI.Count_Get(Stream_Video))
                     {
@@ -1404,7 +1526,7 @@ void File_Bdmv::Mpls_PlayList_SubPlayItem(int8u SubPath_type, int16u Pos)
                         if (!BitRate.empty())
                             Fill(Stream_Video, Pos, Video_BitRate, Ztring::ToZtring(BitRate.To_int32u()+MI.Get(Stream_Video, 0, Video_BitRate).To_int32u())+__T(" / ")+BitRate, true);
                         if (!Source.empty())
-                            Fill(Stream_Video, Pos, "Source", Clip_Information_file_name +__T(".m2ts / ")+Source, true);
+                            Fill(Stream_Video, Pos, "Source", __T("../STREAM/")+Clip_Information_file_name+__T(".m2ts / ")+Source, true);
                     }
                 }
             }
@@ -1422,6 +1544,7 @@ void File_Bdmv::Mpls_PlayListMarks()
     int32u time_Pos0=0, time_Pos=1;
     int16u count;
     Get_B2 (count,                                              "count");
+    Loop_CheckValue(count, Items_Remain(14), 14, "number_of_PlayList_marks");
     for (int16u Pos=0; Pos<count; Pos++)
     {
         Element_Begin1("Mark");
@@ -1472,6 +1595,7 @@ void File_Bdmv::Mpls_ExtensionData()
     Skip_B3(                                                    "Unknown");
     Element_Begin1("Offsets");
     Get_B1 (number_of_ext_data_entries,                         "number_of_ext_data_entries");
+    Loop_CheckValue(number_of_ext_data_entries, Items_Remain(12), 12, "number_of_ext_data_entries");
     for (size_t Start_Adress_Pos=0; Start_Adress_Pos<number_of_ext_data_entries; Start_Adress_Pos++)
     {
         int32u Start_Adress, Length;
@@ -1486,6 +1610,7 @@ void File_Bdmv::Mpls_ExtensionData()
     }
     Element_End0();
 
+    auto Section_Items_End=Items_End;
     for (entries::iterator Entry=Entries.begin(); Entry!=Entries.end(); ++Entry)
     {
         if (Entry->first>=Element_Offset) //If valid
@@ -1495,6 +1620,8 @@ void File_Bdmv::Mpls_ExtensionData()
 
             Element_Begin1("Entry");
             int64u End=Element_Offset+Entry->second.Length;
+            auto Entry_Next=std::next(Entry);
+            Items_End_Set(End, Entry_Next==Entries.end()?Section_Items_End:Entry_Next->first);
             switch (Entry->second.ID1)
             {
                 case 0x0001 :
@@ -1535,8 +1662,10 @@ void File_Bdmv::Mpls_ExtensionData_SubPath_entries()
     Get_B4 (length,                                             "length");
     int64u End=Element_Offset+length;
     Get_B2 (number_of_SubPath_extensions,                       "number_of_SubPath_extensions");
+    auto number_of_SubPath_extensions_Declared=number_of_SubPath_extensions;
     Loop_CheckValue(number_of_SubPath_extensions, 6, "number_of_SubPath_extensions");
-    for (int16u SubPath_extension=0; SubPath_extension<number_of_SubPath_extensions; SubPath_extension++)
+    int16u SubPath_extension=0;
+    for (; SubPath_extension<number_of_SubPath_extensions && Element_Offset<Items_End; SubPath_extension++)
     {
         Element_Begin1("SubPath_extension");
         int32u SubPath_extension_length;
@@ -1551,8 +1680,13 @@ void File_Bdmv::Mpls_ExtensionData_SubPath_entries()
                         int8u number_of_SubPlayItems;
                         Skip_B3(                                "Unknown");
                         Get_B1 (number_of_SubPlayItems,         "number_of_SubPlayItems");
-                        for (int8u Pos=0; Pos<number_of_SubPlayItems; Pos++)
-                            Mpls_PlayList_SubPlayItem(SubPath_type, Pos);
+                        auto number_of_SubPlayItems_Declared=number_of_SubPlayItems;
+                        Loop_CheckValue(number_of_SubPlayItems, 30, "number_of_SubPlayItems");
+                        int8u SubPlayItem_Pos=0;
+                        for (; SubPlayItem_Pos<number_of_SubPlayItems && Element_Offset<Items_End; SubPlayItem_Pos++)
+                            Mpls_PlayList_SubPlayItem(SubPath_type, SubPlayItem_Pos);
+                        if (number_of_SubPlayItems==number_of_SubPlayItems_Declared && Element_Offset<Element_Size)
+                            Loop_CheckValue(number_of_SubPlayItems, SubPlayItem_Pos, 1, "number_of_SubPlayItems"); //Variable size items, lowered to the items starting before the end of the items if they stop before the end of the data
                         }
                         break;
             default   : ;
@@ -1561,6 +1695,8 @@ void File_Bdmv::Mpls_ExtensionData_SubPath_entries()
             Skip_XX(SubPath_extension_End-Element_Offset,       "Padding");
         Element_End0();
     }
+    if (number_of_SubPath_extensions==number_of_SubPath_extensions_Declared && Element_Offset<Element_Size)
+        Loop_CheckValue(number_of_SubPath_extensions, SubPath_extension, 1, "number_of_SubPath_extensions"); //Variable size items, lowered to the items starting before the end of the items if they stop before the end of the data
     if (End-Element_Offset)
         Skip_XX(End-Element_Offset,                             "Padding");
     Element_End0();
@@ -1591,7 +1727,7 @@ void File_Bdmv::StreamCodingInfo_Video()
             Fill(Stream_Video, StreamPos_Last, Video_Standard, Clpi_Video_Standard[Format]);
             if (Clpi_Video_FrameRate[FrameRate])
                 Fill(Stream_Video, StreamPos_Last, Video_FrameRate, Clpi_Video_FrameRate[FrameRate]);
-            if (Clpi_Video_Height[AspectRatio])
+            if (Clpi_Video_AspectRatio[AspectRatio])
                 Fill(Stream_Video, StreamPos_Last, Video_DisplayAspectRatio, Clpi_Video_AspectRatio[AspectRatio], 3, true);
         }
     FILLING_END();

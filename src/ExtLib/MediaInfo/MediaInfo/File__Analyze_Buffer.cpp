@@ -29,6 +29,37 @@ namespace MediaInfoLib
 {
 
 //---------------------------------------------------------------------------
+// "(" + Value + " " + Unit + ")", e.g. "(8 bits)", in Temp (at least 32 bytes, Unit is 8 characters max)
+static const char* Trace_Count_In_Parenthesis(char* Temp, int64u Value, const char* Unit)
+{
+    char Digits[20];
+    size_t Digits_Size=0;
+    do
+    {
+        Digits[Digits_Size++]=(char)('0'+Value%10);
+        Value/=10;
+    }
+    while (Value);
+    char* Pos=Temp;
+    *Pos++='(';
+    while (Digits_Size)
+        *Pos++=Digits[--Digits_Size];
+    *Pos++=' ';
+    while (*Unit)
+        *Pos++=*Unit++;
+    *Pos++=')';
+    *Pos='\0';
+    return Temp;
+}
+
+//---------------------------------------------------------------------------
+void File__Analyze::Param_Info_Bits(int64u Bits)
+{
+    char Temp[32];
+    Param_Info(Trace_Count_In_Parenthesis(Temp, Bits, "bits"));
+}
+
+//---------------------------------------------------------------------------
 extern MediaInfo_Config Config;
 //---------------------------------------------------------------------------
 
@@ -105,6 +136,37 @@ void File__Analyze::BS_Begin()
 }
 
 //---------------------------------------------------------------------------
+void File__Analyze::BS_Begin_EmulationPrevention()
+{
+    if (!Unescapes.empty()) //Parsing a copy without emulation_prevention_three_byte
+    {
+        BS_Begin();
+        return;
+    }
+
+    #if !MEDIAINFO_TRACE
+        size_t BS_Size;
+    #endif
+    if (Element_Offset>=Element_Size)
+        BS_Size=0;
+    else if (Buffer_Offset+Element_Size<=Buffer_Size)
+        BS_Size=(size_t)(Element_Size-Element_Offset);
+    else if (Buffer_Offset+Element_Offset<=Buffer_Size)
+        BS_Size=Buffer_Size-(size_t)(Buffer_Offset+Element_Offset);
+    else
+        BS_Size=0;
+
+    //0x00 bytes of the element right before the position, for an emulation_prevention_three_byte at the first two offsets
+    int8u ZerosBefore=0;
+    if (BS_Size && Element_Offset && !Buffer[Buffer_Offset+(size_t)Element_Offset-1])
+        ZerosBefore=(Element_Offset>=2 && !Buffer[Buffer_Offset+(size_t)Element_Offset-2])?2:1;
+    BS->Attach_EmulationPrevention(Buffer+Buffer_Offset+(size_t)(BS_Size?Element_Offset:0), (size_t)BS_Size, 0, ZerosBefore);
+    #if MEDIAINFO_TRACE
+        BS_Size<<=3; //In bits
+    #endif
+}
+
+//---------------------------------------------------------------------------
 void File__Analyze::BS_Begin_LE()
 {
     #if !MEDIAINFO_TRACE
@@ -126,7 +188,16 @@ void File__Analyze::BS_Begin_LE()
 //---------------------------------------------------------------------------
 void File__Analyze::BS_End()
 {
-    BS->Byte_Align();
+    if (BS->EmulationPrevention_Get())
+    {
+        BS->Sync(); //Emulation prevention bytes a skip went over: a skip beyond the readable bits underruns here
+        BS->Byte_Align();
+        BS->Sync(); //The one at the position
+        if (BS->BufferUnderRun()) //The size checks count the emulation_prevention_three_byte, an underrun is the truncation
+            Trusted_IsNot("Size is wrong");
+    }
+    else
+        BS->Byte_Align();
     Element_Offset+=BS->Offset_Get();
     BS->Attach(NULL, 0);
     #if MEDIAINFO_TRACE
@@ -188,6 +259,16 @@ void File__Analyze::Get_B4(int32u &Info, const char* Name)
 }
 
 //---------------------------------------------------------------------------
+void File__Analyze::Get_B4S(int32s &Info, const char* Name)
+{
+    INTEGRITY_SIZE_ATLEAST_INT(4);
+    Info=BigEndian2int32s(Buffer+Buffer_Offset+(size_t)Element_Offset);
+    if (Trace_Activated)
+        Param(Name, Info);
+    Element_Offset+=4;
+}
+
+//---------------------------------------------------------------------------
 void File__Analyze::Get_B5(int64u &Info, const char* Name)
 {
     INTEGRITY_SIZE_ATLEAST_INT(5);
@@ -219,6 +300,15 @@ void File__Analyze::Get_B8(int64u &Info, const char* Name)
 {
     INTEGRITY_SIZE_ATLEAST_INT(8);
     Info=BigEndian2int64u(Buffer+Buffer_Offset+(size_t)Element_Offset);
+    if (Trace_Activated) Param(Name, Info);
+    Element_Offset+=8;
+}
+
+//---------------------------------------------------------------------------
+void File__Analyze::Get_B8S(int64s &Info, const char* Name)
+{
+    INTEGRITY_SIZE_ATLEAST_INT(8);
+    Info=BigEndian2int64s(Buffer+Buffer_Offset+(size_t)Element_Offset);
     if (Trace_Activated) Param(Name, Info);
     Element_Offset+=8;
 }
@@ -823,8 +913,8 @@ void File__Analyze::Get_D16(int128u &Info, const char* Name)
 {
     INTEGRITY_SIZE_ATLEAST_INT(32);
     //Info=LittleEndian2int128u(Buffer+Buffer_Offset+(size_t)Element_Offset);
-    Info.hi=LittleEndian2int64u(Buffer+Buffer_Offset+(size_t)Element_Offset);
-    Info.lo=LittleEndian2int64u(Buffer+Buffer_Offset+(size_t)Element_Offset+8);
+    Info.lo=LittleEndian2int64u(Buffer+Buffer_Offset+(size_t)Element_Offset);
+    Info.hi=LittleEndian2int64u(Buffer+Buffer_Offset+(size_t)Element_Offset+8);
     if (Trace_Activated) Param(Name, Info);
     Element_Offset+=32;
 }
@@ -850,7 +940,7 @@ void File__Analyze::Get_DF8(float64 &Info, const char* Name)
 //---------------------------------------------------------------------------
 void File__Analyze::Peek_D1(int8u  &Info)
 {
-    INTEGRITY_SIZE_ATLEAST_INT(8);
+    INTEGRITY_SIZE_ATLEAST_INT(2);
     Info=LittleEndian2int8u(Buffer+Buffer_Offset+(size_t)Element_Offset);
 }
 
@@ -948,7 +1038,7 @@ void File__Analyze::Skip_D5(const char* Name)
 {
     INTEGRITY_SIZE_ATLEAST(10);
     if (Trace_Activated) Param(Name, LittleEndian2int40u(Buffer+Buffer_Offset+(size_t)Element_Offset));
-    Element_Offset+=5;
+    Element_Offset+=10;
 }
 
 //---------------------------------------------------------------------------
@@ -1125,7 +1215,6 @@ void File__Analyze::Get_ES(int64s &Info, const char* Name)
         Size++;
         Peek_BS(Size, Size_Mark);
     }
-    size_t Remain=BS->Remain();
     BS_End();
 
     //Integrity
@@ -1214,7 +1303,6 @@ void File__Analyze::Get_VS(int64u &Info, const char* Name)
         Info=128*Info+BS->Get1(7);
     }
     while (more_data && Size<=8 && BS->Remain());
-    size_t Remain=BS->Remain();
     BS_End();
 
     //Integrity
@@ -1272,69 +1360,65 @@ void File__Analyze::Skip_VS(const char* Name)
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+// BitStream_Fast::GetUE()/GetSE() read the whole code at once; on a code with more than
+// 31 leading zero bits or a truncated code they return 0 and set BufferUnderRun().
+// BufferUnderRun() can not be already set here: it implies Remain()==0.
+// Trace size is kept as before: 2*LeadingZeroBits, from the code number (in emulation prevention mode, the Remain()
+// difference also counts the emulation_prevention_three_byte passed).
+static int8u ExpGolomb_TraceSize(int64u CodeNum)
+{
+    int8u Size=0;
+    for (CodeNum++; CodeNum>1; CodeNum>>=1)
+        Size+=2;
+    return Size;
+}
+static int8u ExpGolomb_TraceSize(int32s Info)
+{
+    return ExpGolomb_TraceSize(Info>0?((int64u)Info*2-1):((int64u)-(int64s)Info*2));
+}
+
+//---------------------------------------------------------------------------
 void File__Analyze::Get_SE(int32s &Info, const char* Name)
 {
     INTEGRITY_SIZE_ATLEAST_BUFFER();
-    int8u LeadingZeroBits=0;
-    while(BS->Remain()>0 && !BS->GetB())
-        LeadingZeroBits++;
-    INTEGRITY_INT(LeadingZeroBits<=32, "(Problem)", 0)
-    double InfoD=pow((float)2, (float)LeadingZeroBits)-1+BS->Get4(LeadingZeroBits);
-    INTEGRITY_INT(InfoD<int32u(-1), "(Problem)", 0)
-    Info=(int32s)(pow((double)-1, InfoD+1)*(int32u)ceil(InfoD/2));
+    Info=BS->GetSE();
+    INTEGRITY_INT(!BS->BufferUnderRun(), "(Problem)", 0)
 
     if (Trace_Activated)
-        Param(Name, Info, LeadingZeroBits<<1);
+        Param(Name, Info, ExpGolomb_TraceSize(Info));
 }
 
 //---------------------------------------------------------------------------
 void File__Analyze::Skip_SE(const char* Name)
 {
     INTEGRITY(BS->Remain(), "Size is wrong", 0)
-    int8u LeadingZeroBits=0;
-    while(BS->Remain()>0 && !BS->GetB())
-        LeadingZeroBits++;
+    const int32s Info=BS->GetSE();
+    INTEGRITY(!BS->BufferUnderRun(), "(Problem)", 0)
+
     if (Trace_Activated)
-    {
-        INTEGRITY(LeadingZeroBits<=32, "(Problem)", 0)
-        double InfoD=pow((float)2, (float)LeadingZeroBits)-1+BS->Get4(LeadingZeroBits);
-        INTEGRITY(InfoD<int32u(-1), "(Problem)", 0)
-        Param(Name, (int32s)(pow(-1, InfoD+1)*(int32u)ceil(InfoD/2)), LeadingZeroBits<<1);
-    }
-    else
-        BS->Skip(LeadingZeroBits);
+        Param(Name, Info, ExpGolomb_TraceSize(Info));
 }
 
 //---------------------------------------------------------------------------
 void File__Analyze::Get_UE(int32u &Info, const char* Name)
 {
     INTEGRITY_SIZE_ATLEAST_BUFFER();
-    int8u LeadingZeroBits=0;
-    while(BS->Remain()>0 && !BS->GetB())
-        LeadingZeroBits++;
-    INTEGRITY_INT(LeadingZeroBits<=32, "(Problem)", 0)
-    double InfoD=pow(2, (float)LeadingZeroBits);
-    Info=(int32u)InfoD-1+BS->Get4(LeadingZeroBits);
+    Info=BS->GetUE();
+    INTEGRITY_INT(!BS->BufferUnderRun(), "(Problem)", 0)
 
     if (Trace_Activated)
-        Param(Name, Info, LeadingZeroBits<<1);
+        Param(Name, Info, ExpGolomb_TraceSize((int64u)Info));
 }
 
 //---------------------------------------------------------------------------
 void File__Analyze::Skip_UE(const char* Name)
 {
     INTEGRITY(BS->Remain(), "Size is wrong", 0)
-    int8u LeadingZeroBits=0;
-    while(BS->Remain()>0 && !BS->GetB())
-        LeadingZeroBits++;
+    const int32u Info=BS->GetUE();
+    INTEGRITY(!BS->BufferUnderRun(), "(Problem)", 0)
+
     if (Trace_Activated)
-    {
-        INTEGRITY(LeadingZeroBits<=32, "(Problem)", 0)
-        double InfoD=pow(2, (float)LeadingZeroBits);
-        Param(Name, (int32u)InfoD-1+BS->Get4(LeadingZeroBits), LeadingZeroBits<<1);
-    }
-    else
-        BS->Skip(LeadingZeroBits);
+        Param(Name, Info, ExpGolomb_TraceSize((int64u)Info));
 }
 
 //***************************************************************************
@@ -1345,6 +1429,7 @@ void File__Analyze::Skip_UE(const char* Name)
 void File__Analyze::Get_SI(int32s &Info, const char* Name)
 {
     INTEGRITY_SIZE_ATLEAST_BUFFER();
+    const size_t Remain_Begin=BS->Remain();
 
     Info=1;
     while(BS->Remain()>0 && BS->GetB()==0)
@@ -1365,7 +1450,7 @@ void File__Analyze::Get_SI(int32s &Info, const char* Name)
         Info=-Info;
 
     if (Trace_Activated)
-        Param(Name, Info);
+        Param(Name, Info, (int8u)(Remain_Begin-BS->Remain()));
 }
 
 //---------------------------------------------------------------------------
@@ -1379,6 +1464,7 @@ void File__Analyze::Skip_SI(const char* Name)
 void File__Analyze::Get_UI(int32u &Info, const char* Name)
 {
     INTEGRITY_SIZE_ATLEAST_BUFFER();
+    const size_t Remain_Begin=BS->Remain();
     Info=1;
     while(BS->Remain()>0 && BS->GetB()==0)
     {
@@ -1395,7 +1481,7 @@ void File__Analyze::Get_UI(int32u &Info, const char* Name)
     Info--;
 
     if (Trace_Activated)
-        Param(Name, Info);
+        Param(Name, Info, (int8u)(Remain_Begin-BS->Remain()));
 }
 
 //---------------------------------------------------------------------------
@@ -1773,7 +1859,7 @@ void File__Analyze::Get_ISO_6937_2(int64u Bytes, Ztring &Info, const char* Name)
             case 0xDB :
             case 0xE5 :
                                                  break;
-            default  : NewChar=(Char)(Buffer[Pos]);
+            default  : NewChar=(wchar_t)(Buffer[Pos]);
         }
 
         if (EscapeChar)
@@ -1784,7 +1870,7 @@ void File__Analyze::Get_ISO_6937_2(int64u Bytes, Ztring &Info, const char* Name)
                     Info+=Ztring().From_Unicode(ISO_6937_2_Tables[((Buffer[Pos]-0xC0))*0x40+(Buffer[Pos+1]-0x40)]);
                 else
                 {
-                Info+=(Char)(Buffer[Pos+1]);
+                Info+=Ztring().From_Unicode((wchar_t)Buffer[Pos+1]);
                 Info+=Ztring().From_Unicode(&EscapeChar, 1); //(EscapeChar) after new ZenLib release
                 }
                 EscapeChar=__T('\x0000');
@@ -2054,7 +2140,7 @@ void File__Analyze::Skip_PA(const char* Name)
 {
     INTEGRITY_SIZE_ATLEAST(1);
     int8u Size=Buffer[Buffer_Offset+(size_t)Element_Offset];
-    INTEGRITY_SIZE_ATLEAST(1+Size);
+    INTEGRITY_SIZE_ATLEAST(1+(int64u)Size);
     #ifdef WINDOWS
     if (Trace_Activated && Size) Param(Name, Ztring().From_Local((const char*)(Buffer+Buffer_Offset+(size_t)Element_Offset+1), (size_t)Size));
     #else //WINDOWS
@@ -2074,7 +2160,11 @@ void File__Analyze::Skip_XX(int64u Bytes, const char* Name)
     {
         INTEGRITY_SIZE_ATLEAST(Bytes);
     }
-    if (Trace_Activated && Bytes) Param(Name, Ztring("(")+Ztring::ToZtring(Bytes)+Ztring(" bytes)"));
+    if (Trace_Activated && Bytes)
+    {
+        char Temp[32];
+        Param(Name, Trace_Count_In_Parenthesis(Temp, Bytes, "bytes"));
+    }
     Element_Offset+=Bytes;
 }
 
@@ -2150,7 +2240,7 @@ void File__Analyze::Get_S1(int8u Bits, int8u &Info, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, Info, Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
     #endif //MEDIAINFO_TRACE
 }
@@ -2164,7 +2254,7 @@ void File__Analyze::Get_S2(int8u Bits, int16u &Info, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, Info, Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
     #endif //MEDIAINFO_TRACE
 }
@@ -2178,7 +2268,7 @@ void File__Analyze::Get_S3(int8u Bits, int32u &Info, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, Info, Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
     #endif //MEDIAINFO_TRACE
 }
@@ -2192,7 +2282,7 @@ void File__Analyze::Get_S4(int8u Bits, int32u &Info, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, Info, Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
     #endif //MEDIAINFO_TRACE
 }
@@ -2206,7 +2296,7 @@ void File__Analyze::Get_S5(int8u Bits, int64u &Info, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, Info, Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
     #endif //MEDIAINFO_TRACE
 }
@@ -2220,7 +2310,7 @@ void File__Analyze::Get_S6(int8u Bits, int64u &Info, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, Info, Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
     #endif //MEDIAINFO_TRACE
 }
@@ -2234,7 +2324,7 @@ void File__Analyze::Get_S7(int8u Bits, int64u &Info, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, Info, Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
     #endif //MEDIAINFO_TRACE
 }
@@ -2248,7 +2338,7 @@ void File__Analyze::Get_S8(int8u Bits, int64u &Info, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, Info, Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
     #endif //MEDIAINFO_TRACE
 }
@@ -2333,8 +2423,19 @@ void File__Analyze::Skip_BS(size_t Bits, const char* Name)
     {
         if (Bits<=64) //TODO: in BitStream.h, handle >64 bit gets
         {
-            Param(Name, BS->Get8((int8u)Bits), Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            const BitStream_Fast_Mixed BS_Save(*BS);
+            const int64u Value=BS->Get8((int8u)Bits);
+            if (BS->BufferUnderRun() && !BS_Save.BufferUnderRun()) //Emulation prevention mode: Bits includes 0x03 bytes
+            {
+                *BS=BS_Save;
+                Param(Name, "(Data)");
+                BS->Skip(Bits);
+            }
+            else
+            {
+                Param(Name, Value, Bits);
+                Param_Info_Bits(Bits);
+            }
         }
         else
         {
@@ -2364,7 +2465,7 @@ void File__Analyze::Skip_S1(int8u Bits, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, BS->Get1(Bits), Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
         else
     #endif //MEDIAINFO_TRACE
@@ -2379,7 +2480,7 @@ void File__Analyze::Skip_S2(int8u Bits, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, BS->Get2(Bits), Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
         else
     #endif //MEDIAINFO_TRACE
@@ -2394,7 +2495,7 @@ void File__Analyze::Skip_S3(int8u Bits, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, BS->Get4(Bits), Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
         else
     #endif //MEDIAINFO_TRACE
@@ -2409,7 +2510,7 @@ void File__Analyze::Skip_S4(int8u Bits, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, BS->Get4(Bits), Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
         else
     #endif //MEDIAINFO_TRACE
@@ -2424,7 +2525,7 @@ void File__Analyze::Skip_S5(int8u Bits, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, BS->Get8(Bits), Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
         else
     #endif //MEDIAINFO_TRACE
@@ -2439,7 +2540,7 @@ void File__Analyze::Skip_S6(int8u Bits, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, BS->Get8(Bits), Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
         else
     #endif //MEDIAINFO_TRACE
@@ -2454,7 +2555,7 @@ void File__Analyze::Skip_S7(int8u Bits, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, BS->Get8(Bits), Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
         else
     #endif //MEDIAINFO_TRACE
@@ -2469,7 +2570,7 @@ void File__Analyze::Skip_S8(int8u Bits, const char* Name)
         if (Trace_Activated)
         {
             Param(Name, BS->Get8(Bits), Bits);
-            Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
+            Param_Info_Bits(Bits);
         }
         else
     #endif //MEDIAINFO_TRACE
@@ -2533,7 +2634,7 @@ void File__Analyze::Get_BT(size_t Bits, int32u &Info, const char* Name)
 {
     INTEGRITY_INT(Bits<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     Info=BT->Get(Bits);
-    if (Trace_Activated) Param(Name, Info);
+    if (Trace_Activated) Param(Name, Info, (int8u)Bits);
 }
 
 //---------------------------------------------------------------------------
@@ -2541,7 +2642,7 @@ void File__Analyze::Get_TB(             bool &Info, const char* Name)
 {
     INTEGRITY_INT(1<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     Info=BT->GetB();
-    if (Trace_Activated) Param(Name, Info);
+    if (Trace_Activated) Param(Name, Info, 1);
 }
 
 //---------------------------------------------------------------------------
@@ -2551,8 +2652,8 @@ void File__Analyze::Get_T1(size_t Bits, int8u &Info, const char* Name)
     Info=BT->Get1(Bits);
     if (Trace_Activated)
     {
-        Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
-        Param(Name, Info);
+        Param(Name, Info, (int8u)Bits);
+        Param_Info_Bits(Bits);
     }
 }
 
@@ -2561,7 +2662,11 @@ void File__Analyze::Get_T2(size_t Bits, int16u &Info, const char* Name)
 {
     INTEGRITY_INT(Bits<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     Info=BT->Get2(Bits);
-    if (Trace_Activated) Param(Name, Info);
+    if (Trace_Activated)
+    {
+        Param(Name, Info, (int8u)Bits);
+        Param_Info_Bits(Bits);
+    }
 }
 
 //---------------------------------------------------------------------------
@@ -2569,7 +2674,11 @@ void File__Analyze::Get_T4(size_t Bits, int32u &Info, const char* Name)
 {
     INTEGRITY_INT(Bits<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     Info=BT->Get4(Bits);
-    if (Trace_Activated) Param(Name, Info);
+    if (Trace_Activated)
+    {
+        Param(Name, Info, (int8u)Bits);
+        Param_Info_Bits(Bits);
+    }
 }
 
 //---------------------------------------------------------------------------
@@ -2577,7 +2686,11 @@ void File__Analyze::Get_T8(size_t Bits, int64u &Info, const char* Name)
 {
     INTEGRITY_INT(Bits<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     Info=BT->Get8(Bits);
-    if (Trace_Activated) Param(Name, Info);
+    if (Trace_Activated)
+    {
+        Param(Name, Info, (int8u)Bits);
+        Param_Info_Bits(Bits);
+    }
 }
 
 //---------------------------------------------------------------------------
@@ -2629,7 +2742,7 @@ void File__Analyze::Skip_BT(size_t Bits, const char* Name)
     if (Trace_Activated)
     {
         if (Bits<=32) //TODO: in BitStream.h, handle >32 bit gets
-            Param(Name, BT->Get(Bits));
+            Param(Name, BT->Get(Bits), (int8u)Bits);
         else
         {
             Param(Name, "(Data)");
@@ -2645,7 +2758,7 @@ void File__Analyze::Skip_TB(              const char* Name)
 {
     INTEGRITY(1<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     if (Trace_Activated)
-        Param(Name, BT->GetB());
+        Param(Name, BT->GetB(), 1);
     else
         BT->SkipB();
 }
@@ -2656,8 +2769,8 @@ void File__Analyze::Skip_T1(size_t Bits, const char* Name)
     INTEGRITY(Bits<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     if (Trace_Activated)
     {
-        Param_Info(__T("(")+Ztring::ToZtring(Bits)+__T(" bits)"));
-        Param(Name, BT->Get1(Bits));
+        Param(Name, BT->Get1(Bits), (int8u)Bits);
+        Param_Info_Bits(Bits);
     }
     else
         BT->Skip1(Bits);
@@ -2668,7 +2781,10 @@ void File__Analyze::Skip_T2(size_t Bits, const char* Name)
 {
     INTEGRITY(Bits<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     if (Trace_Activated)
-        Param(Name, BT->Get2(Bits));
+    {
+        Param(Name, BT->Get2(Bits), (int8u)Bits);
+        Param_Info_Bits(Bits);
+    }
     else
         BT->Skip2(Bits);
 }
@@ -2678,7 +2794,10 @@ void File__Analyze::Skip_T4(size_t Bits, const char* Name)
 {
     INTEGRITY(Bits<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     if (Trace_Activated)
-        Param(Name, BT->Get4(Bits));
+    {
+        Param(Name, BT->Get4(Bits), (int8u)Bits);
+        Param_Info_Bits(Bits);
+    }
     else
         BT->Skip4(Bits);
 }
@@ -2688,7 +2807,10 @@ void File__Analyze::Skip_T8(size_t Bits, const char* Name)
 {
     INTEGRITY(Bits<=BT->Remain(), "Size is wrong", BT->Offset_Get())
     if (Trace_Activated)
-        Param(Name, BT->Get8(Bits));
+    {
+        Param(Name, BT->Get8(Bits), (int8u)Bits);
+        Param_Info_Bits(Bits);
+    }
     else
         BT->Skip8(Bits);
 }

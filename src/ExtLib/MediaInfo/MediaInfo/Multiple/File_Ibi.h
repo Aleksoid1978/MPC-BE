@@ -40,7 +40,7 @@ public :
 private :
     #if MEDIAINFO_IBIUSAGE
         //Get information
-        const Ztring &Get (stream_t StreamKind, size_t StreamNumber, const Ztring &Parameter, info_t KindOfInfo=Info_Text, info_t KindOfSearch=Info_Name);
+        Ztring Get (stream_t StreamKind, size_t StreamNumber, const Ztring &Parameter, info_t KindOfInfo=Info_Text, info_t KindOfSearch=Info_Name);
     #endif //MEDIAINFO_IBIUSAGE
 
     //Streams management

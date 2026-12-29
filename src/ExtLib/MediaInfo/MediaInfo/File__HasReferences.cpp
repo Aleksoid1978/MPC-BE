@@ -57,6 +57,9 @@ void File__HasReferences::ReferenceFiles_Accept(File__Analyze* MI, MediaInfo_Con
 //---------------------------------------------------------------------------
 void File__HasReferences::ReferenceFiles_Finish()
 {
+    if (ReferenceFiles==NULL) //e.g. a file of a format without references parsed by this parser
+        return;
+
     ReferenceFiles->ParseReferences();
 }
 
