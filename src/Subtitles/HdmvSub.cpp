@@ -340,7 +340,7 @@ void CHdmvSub::ParsePresentationSegment(CGolombBuffer* pGBuffer, REFERENCE_TIME 
 	}
 
 	if (nObjectNumber > 0) {
-		if (pGBuffer->RemainingSize() < (nObjectNumber * 8)) {
+		if (nObjectNumber > std::size(m_pCurrentWindow->Objects) || pGBuffer->RemainingSize() < (nObjectNumber * 8)) {
 			return;
 		}
 
@@ -364,9 +364,10 @@ void CHdmvSub::EnqueuePresentationSegment()
 	if (m_pCurrentWindow && m_pCurrentWindow->m_nObjectNumber && m_pCurrentWindow->m_compositionNumber != -1) {
 		for (int i = 0; i < m_pCurrentWindow->m_nObjectNumber; i++) {
 			if (m_pCurrentWindow->Objects[i]) {
-				CompositionObject* pObject     = m_pCurrentWindow->Objects[i];
-				CompositionObject& pObjectData = m_ParsedObjects[pObject->m_object_id_ref];
-				if (pObjectData.m_width) {
+				CompositionObject* pObject = m_pCurrentWindow->Objects[i];
+				const bool bValidId = pObject->m_object_id_ref >= 0 && pObject->m_object_id_ref < (SHORT)std::size(m_ParsedObjects);
+				CompositionObject& pObjectData = m_ParsedObjects[bValidId ? pObject->m_object_id_ref : 0];
+				if (bValidId && pObjectData.m_width) {
 					pObject->m_width  = pObjectData.m_width;
 					pObject->m_height = pObjectData.m_height;
 
@@ -444,7 +445,9 @@ void CHdmvSub::ParsePalette(CGolombBuffer* pGBuffer, USHORT nSize)
 		m_conv.Set(ResolveColorSpace(m_VideoDescriptor.nVideoWidth), convertType);
 
 		for (int i = 0; i < m_pCurrentWindow->m_nObjectNumber; i++) {
-			m_pCurrentWindow->Objects[i]->SetPalette(nNbEntry, pPalette, m_conv);
+			if (m_pCurrentWindow->Objects[i]) {
+				m_pCurrentWindow->Objects[i]->SetPalette(nNbEntry, pPalette, m_conv);
+			}
 		}
 	}
 }
@@ -456,7 +459,7 @@ void CHdmvSub::ParseObject(CGolombBuffer* pGBuffer, USHORT nUnitSize)
 	}
 
 	SHORT object_id = pGBuffer->ReadShort();
-	if (object_id > (SHORT)std::size(m_ParsedObjects)) {
+	if (object_id < 0 || object_id >= (SHORT)std::size(m_ParsedObjects)) {
 		TRACE_HDMVSUB(L"CHdmvSub::ParseObject() : FAILED, object_id - %d", object_id);
 		return;
 	}
@@ -467,11 +470,14 @@ void CHdmvSub::ParseObject(CGolombBuffer* pGBuffer, USHORT nUnitSize)
 	BYTE m_sequence_desc     = pGBuffer->ReadByte();
 
 	if (m_sequence_desc & 0x80) {
-		if (nUnitSize <= 8) {
+		if (nUnitSize < 11) {
 			return;
 		}
 
 		DWORD object_data_length = (DWORD)pGBuffer->BitRead(24);
+		if (object_data_length < 4) {
+			return;
+		}
 
 		pObject.m_width  = pGBuffer->ReadShort();
 		pObject.m_height = pGBuffer->ReadShort();

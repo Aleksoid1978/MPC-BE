@@ -32,6 +32,10 @@ CBaseSub::~CBaseSub()
 
 void CBaseSub::InitSpd(SubPicDesc& spd, int nWidth, int nHeight)
 {
+	if (nWidth <= 0 || nHeight <= 0) {
+		return;
+	}
+
 	if (m_spd.w != nWidth || m_spd.h != nHeight || !m_pTempSpdBuff) {
 		m_spd.type    = 0;
 		m_spd.w       = nWidth;
@@ -42,6 +46,10 @@ void CBaseSub::InitSpd(SubPicDesc& spd, int nWidth, int nHeight)
 
 		m_pTempSpdBuff.reset(new(std::nothrow) BYTE[m_spd.pitch * m_spd.h]);
 		m_spd.bits    = m_pTempSpdBuff.get();
+	}
+
+	if (!m_spd.bits) {
+		return;
 	}
 
 	if (!m_bResizedRender && (m_spd.w != spd.w || m_spd.h != spd.h)) {

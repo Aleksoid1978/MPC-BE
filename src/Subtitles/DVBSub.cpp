@@ -637,7 +637,9 @@ HRESULT CDVBSub::ParseObject(CGolombBuffer& gb, WORD wSegLength)
 
 			hr = S_OK;
 		} else {
-			delete pObject;
+			if (bIsNewObject) {
+				delete pObject;
+			}
 			hr = E_NOTIMPL;
 		}
 	}

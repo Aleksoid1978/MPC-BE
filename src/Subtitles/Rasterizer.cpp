@@ -1826,6 +1826,13 @@ void Rasterizer::FillSolidRect(SubPicDesc& spd, int x, int y, int nWidth, int nH
 		return;
 	}
 
+	// positions and run lengths come from the subtitle stream
+	nWidth  = std::min(nWidth, spd.w - x);
+	nHeight = std::min(nHeight, spd.h - y);
+	if (nWidth <= 0 || nHeight <= 0) {
+		return;
+	}
+
 	if (m_bUseAVX2) {
 		FillSolidRectImpl<AVX2>(spd, x, y, nWidth, nHeight, lColor);
 	} else {
