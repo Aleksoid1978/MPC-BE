@@ -41,7 +41,7 @@ Updated Italian translation (by mapi68).
 Updated Portuguese (Brazil) translation (by AstralunaProject).
 
 Updated libraries:
-	dav1d 1.5.5;
+	dav1d 1.6.0-2-g5d638755;
 	ffmpeg n9.2-dev-2877-ge14354e603;
 	MediaInfoLib v26.12-165-gbe1dbcf5e;
 	soxr 0.1.3-28-g88eeb1a;
