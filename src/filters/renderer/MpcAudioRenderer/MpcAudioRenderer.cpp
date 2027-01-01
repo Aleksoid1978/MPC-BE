@@ -1,5 +1,5 @@
 /*
- * (C) 2009-2026 see Authors.txt
+ * (C) 2009-2027 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -3310,8 +3310,6 @@ void CMpcAudioRenderer::StartReleaseTimer()
 
 void CMpcAudioRenderer::EndReleaseTimer()
 {
-	CAutoLock cRenderLock(&m_csRender);
-
 	if (m_hReleaseTimerHandle) {
 		std::ignore = DeleteTimerQueueTimer(nullptr, m_hReleaseTimerHandle, INVALID_HANDLE_VALUE);
 		m_hReleaseTimerHandle = nullptr;
