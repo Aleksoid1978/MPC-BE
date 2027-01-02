@@ -271,10 +271,17 @@ static int eac3_parse_header(GetBitContext *gbc, AC3HeaderInfo *hdr)
                 /* In this 8 bit chunk, the LSB is equal to flag_ec3_extension_type_a
                    which can be used to detect Atmos presence */
                 skip_bits(gbc, 7);
-                hdr->eac3_extension_type_a = get_bits1(gbc);
+                /* the complexity index needs a second addbsi byte */
+                hdr->eac3_extension_type_a = get_bits1(gbc) && addbsil >= 1;
                 if (hdr->eac3_extension_type_a) {
                     hdr->complexity_index_type_a = get_bits(gbc, 8);
                     i++;
+                    /* TS 103 420 allows indices 1 to 16 */
+                    if (!hdr->complexity_index_type_a ||
+                        hdr->complexity_index_type_a > 16) {
+                        hdr->eac3_extension_type_a   = 0;
+                        hdr->complexity_index_type_a = 0;
+                    }
                 }
             } else {
                 skip_bits(gbc, 8); // skip additional bit stream info

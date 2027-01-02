@@ -26,6 +26,7 @@
  * VC-1 and WMV3 block decoding routines
  */
 
+#include "libavutil/imgutils.h"
 #include "avcodec.h"
 #include "mpegutils.h"
 #include "mpegvideo.h"
@@ -135,11 +136,11 @@ static void vc1_put_blocks_clamped(VC1Context *v, int put_signed)
                     if (put_signed)
                         s->idsp.put_signed_pixels_clamped(v->block[v->left_blk_idx][block_map[i]],
                                                           i > 3 ? s->dest[i - 3] - 8 : dest,
-                                                          i > 3 ? s->uvlinesize : s->linesize << fieldtx);
+                                                          i > 3 ? s->uvlinesize : s->linesize * (1 << fieldtx));
                     else
                         s->idsp.put_pixels_clamped(v->block[v->left_blk_idx][block_map[i]],
                                                    i > 3 ? s->dest[i - 3] - 8 : dest,
-                                                   i > 3 ? s->uvlinesize : s->linesize << fieldtx);
+                                                   i > 3 ? s->uvlinesize : s->linesize * (1 << fieldtx));
                 }
             }
         }
@@ -155,11 +156,11 @@ static void vc1_put_blocks_clamped(VC1Context *v, int put_signed)
                     if (put_signed)
                         s->idsp.put_signed_pixels_clamped(v->block[v->cur_blk_idx][block_map[i]],
                                                           i > 3 ? s->dest[i - 3] : dest,
-                                                          i > 3 ? s->uvlinesize : s->linesize << fieldtx);
+                                                          i > 3 ? s->uvlinesize : s->linesize * (1 << fieldtx));
                     else
                         s->idsp.put_pixels_clamped(v->block[v->cur_blk_idx][block_map[i]],
                                                    i > 3 ? s->dest[i - 3] : dest,
-                                                   i > 3 ? s->uvlinesize : s->linesize << fieldtx);
+                                                   i > 3 ? s->uvlinesize : s->linesize * (1 << fieldtx));
                 }
             }
         }
@@ -1657,7 +1658,7 @@ static int vc1_decode_p_mb_intfr(VC1Context *v)
                 if (val) {
                     pat = vc1_decode_p_block(v, v->block[v->cur_blk_idx][block_map[i]], i, mquant, ttmb,
                                              first_block, s->dest[dst_idx] + off,
-                                             (i & 4) ? s->uvlinesize : (s->linesize << fieldtx),
+                                             (i & 4) ? s->uvlinesize : s->linesize * (1 << fieldtx),
                                              CONFIG_GRAY && (i & 4) && (s->avctx->flags & AV_CODEC_FLAG_GRAY), &block_tt);
                     if (pat < 0)
                         return pat;
@@ -2234,7 +2235,7 @@ static int vc1_decode_b_mb_intfr(VC1Context *v)
                 continue;
             v->vc1dsp.vc1_inv_trans_8x8(v->blk);
             if (i < 4) {
-                stride_y = s->linesize << fieldtx;
+                stride_y = s->linesize * (1 << fieldtx);
                 off = (fieldtx) ? ((i & 1) * 8) + ((i & 2) >> 1) * s->linesize : (i & 1) * 8 + 4 * (i & 2) * s->linesize;
             } else {
                 stride_y = s->uvlinesize;
@@ -2431,7 +2432,7 @@ static int vc1_decode_b_mb_intfr(VC1Context *v)
                 if (val) {
                     pat = vc1_decode_p_block(v, v->blk, i, mquant, ttmb,
                                              first_block, s->dest[dst_idx] + off,
-                                             (i & 4) ? s->uvlinesize : (s->linesize << fieldtx),
+                                             (i & 4) ? s->uvlinesize : s->linesize * (1 << fieldtx),
                                              CONFIG_GRAY && (i & 4) && (s->avctx->flags & AV_CODEC_FLAG_GRAY), &block_tt);
                     if (pat < 0)
                         return pat;
@@ -2927,9 +2928,14 @@ static void vc1_decode_skip_blocks(VC1Context *v)
         s->mb_x = 0;
         init_block_index(v);
         update_block_index(s);
-        memcpy(s->dest[0], s->last_pic.data[0] + s->mb_y * 16 * s->linesize,   s->linesize   * 16);
-        memcpy(s->dest[1], s->last_pic.data[1] + s->mb_y *  8 * s->uvlinesize, s->uvlinesize *  8);
-        memcpy(s->dest[2], s->last_pic.data[2] + s->mb_y *  8 * s->uvlinesize, s->uvlinesize *  8);
+        for (int i = 0; i < 3; i++) {
+            const ptrdiff_t stride = i ? s->uvlinesize : s->linesize;
+            const int size = i ? 8 : 16;
+
+            av_image_copy_plane(s->dest[i], stride,
+                                s->last_pic.data[i] + s->mb_y * size * stride, stride,
+                                s->mb_width * size, size);
+        }
         s->first_slice_line = 0;
     }
 }

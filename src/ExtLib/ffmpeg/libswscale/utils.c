@@ -211,8 +211,7 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
     if (ret < 0)
         goto fail;
 
-    // NOTE: the +3 is for the MMX(+1) / SSE(+3) scaler which reads over the end
-    if (!FF_ALLOC_TYPED_ARRAY(*filterPos, dstW + 3))
+    if (!FF_ALLOC_TYPED_ARRAY(*filterPos, dstW + FILTER_PADDING))
         goto nomem;
 
     if (FFABS(xInc - 0x10000) < 10 && srcPos == dstPos) { // unscaled
@@ -611,9 +610,8 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
 
     *outFilterSize = FFMIN(filterSize, FFALIGN(srcW, filterAlign));
 
-    // Note the +1 is for the MMX scaler which reads over the end
     /* align at 16 for AltiVec (needed by hScale_altivec_real) */
-    *outFilter = av_calloc(dstW + 3, *outFilterSize * sizeof(**outFilter));
+    *outFilter = av_calloc(dstW + FILTER_PADDING, *outFilterSize * sizeof(**outFilter));
     if (!*outFilter)
         goto nomem;
 
@@ -643,15 +641,12 @@ static av_cold int initFilter(int16_t **outFilter, int32_t **filterPos,
         }
     }
 
-    (*filterPos)[dstW + 0] =
-    (*filterPos)[dstW + 1] =
-    (*filterPos)[dstW + 2] = (*filterPos)[dstW - 1]; /* the MMX/SSE scaler will
-                                                      * read over the end */
-    for (i = 0; i < *outFilterSize; i++) {
-        int k = (dstW - 1) * (*outFilterSize) + i;
-        (*outFilter)[k + 1 * (*outFilterSize)] =
-        (*outFilter)[k + 2 * (*outFilterSize)] =
-        (*outFilter)[k + 3 * (*outFilterSize)] = (*outFilter)[k];
+    for (i = dstW; i < dstW + FILTER_PADDING; i++) {
+        /* the SIMD scalers may read over the end */
+        (*filterPos)[i] = (*filterPos)[dstW - 1];
+        memcpy(&(*outFilter)[i * (*outFilterSize)],
+               &(*outFilter)[(dstW - 1) * (*outFilterSize)],
+               *outFilterSize * sizeof(**outFilter));
     }
 
     ret = 0;
@@ -1233,7 +1228,7 @@ av_cold int ff_sws_init_single_context(SwsContext *sws, SwsFilter *srcFilter,
     int srcH              = sws->src_h;
     int dstW              = sws->dst_w;
     int dstH              = sws->dst_h;
-    int dst_stride        = FFALIGN(dstW * sizeof(int16_t) + 66, 16);
+    int dst_stride        = FFALIGN(dstW * sizeof(int16_t) + 66, ALIGN_64);
     int flags, cpu_flags;
     enum AVPixelFormat srcFormat, dstFormat;
     const AVPixFmtDescriptor *desc_src;
@@ -1814,7 +1809,8 @@ av_cold int ff_sws_init_single_context(SwsContext *sws, SwsFilter *srcFilter,
                            get_local_pos(c, 0, 0, 0),
                            get_local_pos(c, 0, 0, 0))) < 0)
                 goto fail;
-            ff_sws_hscale_dsp_init(&hscale, src_bits, dst_bits, c->hLumFilterSize, cpu_flags);
+            ff_sws_hscale_dsp_init(&hscale, src_bits, dst_bits, c->hLumFilterPos,
+                                   c->hLumFilterSize, dstW, cpu_flags);
             c->hyScale = hscale.fn;
             if (hscale.shuffle) {
                 ret = hscale.shuffle(c->hLumFilterPos, c->hLumFilterSize, c->hLumFilter, dstW);
@@ -1830,7 +1826,8 @@ av_cold int ff_sws_init_single_context(SwsContext *sws, SwsFilter *srcFilter,
                            get_local_pos(c, c->chrSrcHSubSample, sws->src_h_chr_pos, 0),
                            get_local_pos(c, c->chrDstHSubSample, sws->dst_h_chr_pos, 0))) < 0)
                 goto fail;
-            ff_sws_hscale_dsp_init(&hscale, src_bits, dst_bits, c->hChrFilterSize, cpu_flags);
+            ff_sws_hscale_dsp_init(&hscale, src_bits, dst_bits, c->hChrFilterPos,
+                                   c->hChrFilterSize, c->chrDstW, cpu_flags);
             c->hcScale = hscale.fn;
             if (hscale.shuffle) {
                 ret = hscale.shuffle(c->hChrFilterPos, c->hChrFilterSize, c->hChrFilter, c->chrDstW);
@@ -1884,9 +1881,9 @@ av_cold int ff_sws_init_single_context(SwsContext *sws, SwsFilter *srcFilter,
 
     c->needAlpha = (CONFIG_SWSCALE_ALPHA && isALPHA(sws->src_format) && isALPHA(sws->dst_format)) ? 1 : 0;
 
-    // 64 / c->scalingBpp is the same as 16 / sizeof(scaling_intermediate)
-    c->uv_off   = (dst_stride>>1) + 64 / (c->dstBpc &~ 7);
-    c->uv_offx2 = dst_stride + 16;
+    // 4 * ALIGN_64 / c->scalingBpp is the same as ALIGN_64 / sizeof(scaling_intermediate)
+    c->uv_off   = (dst_stride>>1) + 4 * ALIGN_64 / (c->dstBpc &~ 7);
+    c->uv_offx2 = dst_stride + ALIGN_64;
 
     av_assert0(c->chrDstH <= dstH);
 
@@ -2590,8 +2587,9 @@ int ff_sws_thread_exec(void *priv,
 {
     AVSliceThread *slicethread;
     int ret = avpriv_slicethread_create2(&slicethread, priv, func, NULL, nb_threads);
-    if (ret == AVERROR(ENOSYS)) {
-        /* Fallback for build configurations without threading */
+    if (ret == AVERROR(ENOSYS) || ret == AVERROR(EAGAIN)) {
+        /* Fallback for build configurations without threading, or if worker
+         * threads could not be spawned due to resource limits */
         for (int i = 0; i < nb_jobs; i++) {
             int ret = func(priv, i, 0, nb_jobs, 1);
             if (ret)

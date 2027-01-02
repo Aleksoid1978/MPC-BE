@@ -434,16 +434,10 @@ static void FUNC(lmcs_scale_chroma)(VVCLocalContext *lc, int *coeff,
 {
     const int chroma_scale = FUNC(lmcs_derive_chroma_scale)(lc, x0_cu, y0_cu);
 
-    for (int y = 0; y < height; y++) {
-        for (int x = 0; x < width; x++) {
-            const int c = av_clip_intp2(*coeff, BIT_DEPTH);
+    for (int i = 0; i < width * height; i++) {
+        const int c = av_clip_intp2(coeff[i], BIT_DEPTH);
 
-            if (c > 0)
-                *coeff = (c * chroma_scale + (1 << 10)) >> 11;
-            else
-                *coeff = -((-c * chroma_scale + (1 << 10)) >> 11);
-            coeff++;
-        }
+        coeff[i] = (c * chroma_scale + (1 << 10) - (c < 0)) >> 11;
     }
 }
 
@@ -777,6 +771,7 @@ static av_always_inline void FUNC(mip_reduced_pred)(pixel *src, const ptrdiff_t 
 static av_always_inline void FUNC(mip_upsampling_1d)(pixel *dst, const int dst_step, const int dst_stride, const int dst_height, const int factor,
     const pixel *boundary, const int boundary_step,  const int pred_size)
 {
+    const int log2_factor = av_log2(factor);
 
     for (int i = 0; i < dst_height; i++) {
         const pixel *before = boundary;
@@ -786,7 +781,7 @@ static av_always_inline void FUNC(mip_upsampling_1d)(pixel *dst, const int dst_s
             after += dst_step * factor;
             for (int k = 1; k < factor; k++) {
                 int mid = (factor - k) * (*before) + k * (*after);
-                *d = (mid + factor / 2) / factor;
+                *d = (mid + (factor >> 1)) >> log2_factor;
                 d += dst_step;
             }
             before = after;

@@ -21,11 +21,13 @@
  */
 
 #include "libavutil/frame.h"
+#include "libavutil/intmath.h"
 #include "libavutil/intreadwrite.h"
 
 #include "ctu.h"
 #include "data.h"
 #include "filter.h"
+#include "mvs.h"
 #include "refs.h"
 
 #define LEFT        0
@@ -413,13 +415,10 @@ void ff_vvc_sao_filter(VVCLocalContext *lc, int x0, int y0)
     }
 }
 
-#define TAB_BS(t, x, y)       (t)[((y) >> MIN_TU_LOG2) * (fc->ps.pps->min_tu_width) + ((x) >> MIN_TU_LOG2)]
-#define TAB_MAX_LEN(t, x, y)  (t)[((y) >> MIN_TU_LOG2) * (fc->ps.pps->min_tu_width) + ((x) >> MIN_TU_LOG2)]
-
-//8 samples a time
-#define DEBLOCK_STEP            8
-#define LUMA_GRID               4
-#define CHROMA_GRID             8
+static av_always_inline int same_ref(const VVCRefPic *a, const VVCRefPic *b)
+{
+    return a->poc == b->poc && a->layer_id == b->layer_id;
+}
 
 static int boundary_strength(const VVCLocalContext *lc, const MvField *curr, const MvField *neigh,
     const RefPicList *neigh_rpl)
@@ -433,10 +432,12 @@ static int boundary_strength(const VVCLocalContext *lc, const MvField *curr, con
         return FFABS(neigh->mv[0].x - curr->mv[0].x) >= 8 || FFABS(neigh->mv[0].y - curr->mv[0].y) >= 8;
 
     if (curr->pred_flag == PF_BI &&  neigh->pred_flag == PF_BI) {
-        // same L0 and L1
-        if (rpl[L0].refs[curr->ref_idx[L0]].poc == neigh_rpl[L0].refs[neigh->ref_idx[L0]].poc  &&
-            rpl[L0].refs[curr->ref_idx[L0]].poc == rpl[L1].refs[curr->ref_idx[L1]].poc &&
-            neigh_rpl[L0].refs[neigh->ref_idx[L0]].poc == neigh_rpl[L1].refs[neigh->ref_idx[L1]].poc) {
+        const VVCRefPic *a0 = &rpl[L0].refs[curr->ref_idx[L0]];
+        const VVCRefPic *a1 = &rpl[L1].refs[curr->ref_idx[L1]];
+        const VVCRefPic *b0 = &neigh_rpl[L0].refs[neigh->ref_idx[L0]];
+        const VVCRefPic *b1 = &neigh_rpl[L1].refs[neigh->ref_idx[L1]];
+
+        if (same_ref(a0, b0) && same_ref(a0, a1) && same_ref(b0, b1)) {
             if ((FFABS(neigh->mv[0].x - curr->mv[0].x) >= 8 || FFABS(neigh->mv[0].y - curr->mv[0].y) >= 8 ||
                  FFABS(neigh->mv[1].x - curr->mv[1].x) >= 8 || FFABS(neigh->mv[1].y - curr->mv[1].y) >= 8) &&
                 (FFABS(neigh->mv[1].x - curr->mv[0].x) >= 8 || FFABS(neigh->mv[1].y - curr->mv[0].y) >= 8 ||
@@ -444,15 +445,13 @@ static int boundary_strength(const VVCLocalContext *lc, const MvField *curr, con
                 return 1;
             else
                 return 0;
-        } else if (neigh_rpl[L0].refs[neigh->ref_idx[L0]].poc == rpl[L0].refs[curr->ref_idx[L0]].poc &&
-                   neigh_rpl[L1].refs[neigh->ref_idx[L1]].poc == rpl[L1].refs[curr->ref_idx[L1]].poc) {
+        } else if (same_ref(b0, a0) && same_ref(b1, a1)) {
             if (FFABS(neigh->mv[0].x - curr->mv[0].x) >= 8 || FFABS(neigh->mv[0].y - curr->mv[0].y) >= 8 ||
                 FFABS(neigh->mv[1].x - curr->mv[1].x) >= 8 || FFABS(neigh->mv[1].y - curr->mv[1].y) >= 8)
                 return 1;
             else
                 return 0;
-        } else if (neigh_rpl[L1].refs[neigh->ref_idx[L1]].poc == rpl[L0].refs[curr->ref_idx[L0]].poc &&
-                   neigh_rpl[L0].refs[neigh->ref_idx[L0]].poc == rpl[L1].refs[curr->ref_idx[L1]].poc) {
+        } else if (same_ref(b1, a0) && same_ref(b0, a1)) {
             if (FFABS(neigh->mv[1].x - curr->mv[0].x) >= 8 || FFABS(neigh->mv[1].y - curr->mv[0].y) >= 8 ||
                 FFABS(neigh->mv[0].x - curr->mv[1].x) >= 8 || FFABS(neigh->mv[0].y - curr->mv[1].y) >= 8)
                 return 1;
@@ -463,25 +462,25 @@ static int boundary_strength(const VVCLocalContext *lc, const MvField *curr, con
         }
     } else if ((curr->pred_flag != PF_BI) && (neigh->pred_flag != PF_BI)){ // 1 MV
         Mv A, B;
-        int ref_A, ref_B;
+        const VVCRefPic *ref_A, *ref_B;
 
         if (curr->pred_flag & 1) {
             A     = curr->mv[0];
-            ref_A = rpl[L0].refs[curr->ref_idx[L0]].poc;
+            ref_A = &rpl[L0].refs[curr->ref_idx[L0]];
         } else {
             A     = curr->mv[1];
-            ref_A = rpl[L1].refs[curr->ref_idx[L1]].poc;
+            ref_A = &rpl[L1].refs[curr->ref_idx[L1]];
         }
 
         if (neigh->pred_flag & 1) {
             B     = neigh->mv[0];
-            ref_B = neigh_rpl[L0].refs[neigh->ref_idx[L0]].poc;
+            ref_B = &neigh_rpl[L0].refs[neigh->ref_idx[L0]];
         } else {
             B     = neigh->mv[1];
-            ref_B = neigh_rpl[L1].refs[neigh->ref_idx[L1]].poc;
+            ref_B = &neigh_rpl[L1].refs[neigh->ref_idx[L1]];
         }
 
-        if (ref_A == ref_B) {
+        if (same_ref(ref_A, ref_B)) {
             if (FFABS(A.x - B.x) >= 8 || FFABS(A.y - B.y) >= 8)
                 return 1;
             else
@@ -493,41 +492,53 @@ static int boundary_strength(const VVCLocalContext *lc, const MvField *curr, con
     return 1;
 }
 
+static inline int get_tu_filter_flags(const VVCFrameContext *fc, int x, int y, int chroma)
+{
+    const int off = (y >> MIN_TU_LOG2) * fc->ps.pps->min_tu_width + (x >> MIN_TU_LOG2);
+    return fc->tab.tu_filter_flags[chroma * fc->tab.sz.pic_size_in_min_tu + off];
+}
+
 //part of 8.8.3.3 Derivation process of transform block boundary
 static void derive_max_filter_length_luma(const VVCFrameContext *fc, const int qx, const int qy,
     const int size_q, const int has_subblock, const int vertical, uint8_t *max_len_p, uint8_t *max_len_q)
 {
     const int px =  vertical ? qx - 1 : qx;
     const int py = !vertical ? qy - 1 : qy;
-    const uint8_t *tb_size = vertical ? fc->tab.tb_width[LUMA] : fc->tab.tb_height[LUMA];
-    const int size_p = tb_size[(py >> MIN_TU_LOG2) * fc->ps.pps->min_tu_width + (px >> MIN_TU_LOG2)];
+    const int flags = get_tu_filter_flags(fc, px, py, LUMA);
     const int min_cb_log2 = fc->ps.sps->min_cb_log2_size_y;
     const int off_p = (py >> min_cb_log2) * fc->ps.pps->min_cb_width + (px >> min_cb_log2);
 
-    if (size_p <= 4 || size_q <= 4) {
+    if (!(flags & (vertical ? VVC_TU_WIDTH_8 : VVC_TU_HEIGHT_8)) || size_q <= 4) {
         *max_len_p = *max_len_q = 1;
     } else {
         *max_len_p = *max_len_q = 3;
-        if (size_p >= 32)
+        if (flags & (vertical ? VVC_TU_WIDTH_32 : VVC_TU_HEIGHT_32))
             *max_len_p = 7;
         if (size_q >= 32)
             *max_len_q = 7;
     }
     if (has_subblock)
         *max_len_q = FFMIN(5, *max_len_q);
-    if (fc->tab.msf[off_p] || fc->tab.iaf[off_p])
+    if (fc->tab.cu_flags[off_p].subblock)
         *max_len_p = FFMIN(5, *max_len_p);
 }
 
+static av_always_inline uint8_t luma_deblock_params(int bs, int len_p, int len_q)
+{
+    return bs | (len_p << 2) | (len_q << 5);
+}
+
 static void vvc_deblock_subblock_bs(const VVCLocalContext *lc,
-    const int cb, int x0, int y0, int width, int height, const int vertical)
+    const int cb, int x0, int y0, int width, int height, int vertical,
+    uint8_t *bs_map, VVCDeblockGroup *groups)
 {
     const VVCFrameContext  *fc = lc->fc;
-    const MvField *tab_mvf     = fc->tab.mvf;
     const RefPicList *rpl      = lc->sc->rpl;
+    const MvField *fields      = ff_vvc_ctu_mvf(fc, x0, y0);
     int stridea                = fc->ps.pps->min_pu_width;
     int strideb                = 1;
     const int log2_min_pu_size = MIN_PU_LOG2;
+    const int ctu_mask         = fc->ps.sps->ctb_size_y - 1;
 
     if (!vertical) {
         FFSWAP(int, x0, y0);
@@ -537,46 +548,38 @@ static void vvc_deblock_subblock_bs(const VVCLocalContext *lc,
 
     // bs for TU internal vertical PU boundaries
     for (int i = 8 - ((x0 - cb) % 8); i < width; i += 8) {
-        const int is_vb = is_virtual_boundary(fc, x0 + i, vertical);
-        const int xp_pu = (x0 + i - 1) >> log2_min_pu_size;
-        const int xq_pu = (x0 + i)     >> log2_min_pu_size;
+        const int is_vb      = is_virtual_boundary(fc, x0 + i, vertical);
+        const int xp_pu      = (x0 + i - 1) >> log2_min_pu_size;
+        const int xq_pu      = (x0 + i)     >> log2_min_pu_size;
+        const int edge       = ((x0 + i) & ctu_mask) >> MIN_TU_LOG2;
+        uint8_t *dst         = bs_map + edge * (fc->ps.sps->ctb_size_y >> MIN_TU_LOG2);
+        const int len        = i == 4 || i == width - 4 ? 1 :
+                               i == 8 || i == width - 8 ? 2 : 3;
 
         for (int j = 0; j < height; j += 4) {
             const int y_pu       = (y0 + j) >> log2_min_pu_size;
-            const MvField *mvf_p = &tab_mvf[y_pu * stridea + xp_pu * strideb];
-            const MvField *mvf_q = &tab_mvf[y_pu * stridea + xq_pu * strideb];
+            const MvField *mvf_p = fields + fc->tab.mvf_idx[y_pu * stridea + xp_pu * strideb];
+            const MvField *mvf_q = fields + fc->tab.mvf_idx[y_pu * stridea + xq_pu * strideb];
             const int bs         = is_vb ? 0 : boundary_strength(lc, mvf_q, mvf_p, rpl);
-            int x                = x0 + i;
-            int y                = y0 + j;
-            uint8_t max_len_p = 0, max_len_q = 0;
+            const int along      = (y0 + j) & ctu_mask;
 
-            if (!vertical)
-                FFSWAP(int, x, y);
-
-            TAB_BS(fc->tab.bs[vertical][LUMA], x, y) = bs;
-
-            if (i == 4 || i == width - 4)
-                max_len_p = max_len_q = 1;
-            else if (i == 8 || i == width - 8)
-                max_len_p = max_len_q = 2;
-            else
-                max_len_p = max_len_q = 3;
-
-            TAB_MAX_LEN(fc->tab.max_len_p[vertical], x, y) = max_len_p;
-            TAB_MAX_LEN(fc->tab.max_len_q[vertical], x, y) = max_len_q;
+            dst[along >> MIN_TU_LOG2] = bs ? luma_deblock_params(bs, len, len) : 0;
+            if (bs)
+                groups[along >> VVC_DEBLOCK_STEP_LOG2].mask[vertical][LUMA] |= 1U << edge;
         }
     }
 }
 
 static av_always_inline int deblock_bs_common(const VVCFrameContext *fc,
-    const CodingUnit *cu, const MvField *mvf_p, const MvField *mvf_q,
-    int ch_type, int cb_p, int pred_mode_p)
+    const CodingUnit *cu, int ch_type, int cb_p, int pred_mode_p, int ciip_q)
 {
-    if (fc->tab.pcmf[ch_type][cb_p] && cu->bdpcm_flag[ch_type])
+    const VVCCUFlags flags_p = fc->tab.cu_flags[cb_p];
+
+    if (cu->bdpcm_flag[ch_type] && (ch_type ? flags_p.bdpcm_chroma : flags_p.bdpcm_luma))
         return 0;
 
     if (pred_mode_p == MODE_INTRA || cu->pred_mode == MODE_INTRA ||
-        mvf_p->ciip_flag || mvf_q->ciip_flag)
+        ciip_q || flags_p.ciip)
         return 2;
 
     return -1;
@@ -589,20 +592,14 @@ static av_always_inline int deblock_bs_luma(const VVCLocalContext *lc,
     const VVCFrameContext *fc  = lc->fc;
     const VVCPPS *pps          = fc->ps.pps;
     const int log2_cb          = fc->ps.sps->min_cb_log2_size_y;
-    const int pu_p             = (y_p >> MIN_PU_LOG2) * pps->min_pu_width + (x_p >> MIN_PU_LOG2);
-    const int pu_q             = (y_q >> MIN_PU_LOG2) * pps->min_pu_width + (x_q >> MIN_PU_LOG2);
-    const MvField *mvf_p       = &fc->tab.mvf[pu_p];
-    const MvField *mvf_q       = &fc->tab.mvf[pu_q];
-    const int tu_p             = (y_p >> MIN_TU_LOG2) * pps->min_tu_width + (x_p >> MIN_TU_LOG2);
     const int cb_p             = (y_p >> log2_cb) * pps->min_cb_width + (x_p >> log2_cb);
     const int pred_mode_p      = fc->tab.cpm[LUMA][cb_p];
-    const int bs               = deblock_bs_common(fc, cu, mvf_p, mvf_q,
-                                                   LUMA, cb_p, pred_mode_p);
+    const int bs               = deblock_bs_common(fc, cu, LUMA, cb_p, pred_mode_p, cu->ciip_flag);
 
     if (bs >= 0)
         return bs;
 
-    if (fc->tab.tu_coded_flag[LUMA][tu_p] || tu->coded_flag[LUMA])
+    if ((get_tu_filter_flags(fc, x_p, y_p, LUMA) & VVC_TU_Y_CODED) || tu->coded_flag[LUMA])
         return 1;
 
     if ((off_to_cb && ((off_to_cb % 8) || !has_sub_block)))
@@ -611,7 +608,8 @@ static av_always_inline int deblock_bs_luma(const VVCLocalContext *lc,
     if (pred_mode_p != cu->pred_mode)
         return 1;
 
-    return boundary_strength(lc, mvf_q, mvf_p, rpl_p);
+    return boundary_strength(lc, ff_vvc_get_mvf(fc, x_q, y_q),
+                             ff_vvc_get_mvf(fc, x_p, y_p), rpl_p);
 }
 
 static int deblock_is_boundary(const VVCLocalContext *lc, const int boundary,
@@ -646,13 +644,14 @@ static int deblock_is_boundary(const VVCLocalContext *lc, const int boundary,
 }
 
 static void vvc_deblock_bs_luma(const VVCLocalContext *lc,
-    const int x0, const int y0, const int width, const int height,
-    const CodingUnit *cu, const TransformUnit *tu,  int rs, const int vertical)
+    const CodingUnit *cu, const TransformUnit *tu, int rs, int vertical,
+    uint8_t *bs_map, VVCDeblockGroup *groups)
 {
     const VVCFrameContext *fc = lc->fc;
     const PredictionUnit *pu  = &cu->pu;
-    const int mask            = LUMA_GRID - 1;
-    const int pos             = vertical ? x0 : y0;
+    const int mask            = MIN_TU_SIZE - 1;
+    const int ctu_mask        = fc->ps.sps->ctb_size_y - 1;
+    const int pos             = vertical ? tu->x0 : tu->y0;
     const int cb              = vertical ? cu->x0 : cu->y0;
     const int is_intra        = cu->pred_mode == MODE_INTRA;
     const int cb_size         = vertical ? cu->cb_width : cu->cb_height;
@@ -660,31 +659,37 @@ static void vvc_deblock_bs_luma(const VVCLocalContext *lc,
 
     if (deblock_is_boundary(lc, pos > 0 && !(pos & mask), pos, rs, vertical)) {
         const int is_vb         = is_virtual_boundary(fc, pos, vertical);
-        const int size          = vertical ? height : width;
-        const int size_q        = vertical ? width  : height;
+        const int size          = vertical ? tu->height : tu->width;
+        const int size_q        = vertical ? tu->width  : tu->height;
         const int off           = cb - pos;
+        const int edge          = (pos & ctu_mask) >> MIN_TU_LOG2;
+        uint8_t *dst            = bs_map + edge * (fc->ps.sps->ctb_size_y >> MIN_TU_LOG2);
         const int flag          = vertical ? BOUNDARY_LEFT_SLICE : BOUNDARY_UPPER_SLICE;
         const RefPicList *rpl_p =
-            (lc->boundary_flags & flag) ? ff_vvc_get_ref_list(fc, fc->ref, x0 - vertical, y0 - !vertical) : lc->sc->rpl;
+            (lc->boundary_flags & flag) ? ff_vvc_get_ref_list(fc, fc->ref, tu->x0 - vertical,
+                                                               tu->y0 - !vertical) : lc->sc->rpl;
 
         for (int i = 0; i < size; i += 4) {
-            const int x = x0 + i * !vertical;
-            const int y = y0 + i * vertical;
-            uint8_t max_len_p, max_len_q;
-            const int bs = is_vb ? 0 :
+            const int x     = tu->x0 + i * !vertical;
+            const int y     = tu->y0 + i * vertical;
+            const int along = (vertical ? y : x) & ctu_mask;
+            int bs          = is_vb ? 0 :
                 deblock_bs_luma(lc, x - vertical, y - !vertical, x, y,
                                 cu, tu, rpl_p, off, has_sb);
 
-            TAB_BS(fc->tab.bs[vertical][LUMA], x, y) = bs;
-
-            derive_max_filter_length_luma(fc, x, y, size_q, has_sb, vertical, &max_len_p, &max_len_q);
-            TAB_MAX_LEN(fc->tab.max_len_p[vertical], x, y) = max_len_p;
-            TAB_MAX_LEN(fc->tab.max_len_q[vertical], x, y) = max_len_q;
+            if (bs) {
+                uint8_t max_len_p, max_len_q;
+                derive_max_filter_length_luma(fc, x, y, size_q, has_sb, vertical, &max_len_p, &max_len_q);
+                bs = luma_deblock_params(bs, max_len_p, max_len_q);
+                groups[along >> VVC_DEBLOCK_STEP_LOG2].mask[vertical][LUMA] |= 1U << edge;
+            }
+            dst[along >> MIN_TU_LOG2] = bs;
         }
     }
 
     if (has_sb)
-        vvc_deblock_subblock_bs(lc, cb, x0, y0, width, height, vertical);
+        vvc_deblock_subblock_bs(lc, cb, tu->x0, tu->y0, tu->width, tu->height,
+                                 vertical, bs_map, groups);
 }
 
 static av_always_inline void deblock_bs_chroma(const VVCFrameContext *fc,
@@ -698,56 +703,59 @@ static av_always_inline void deblock_bs_chroma(const VVCFrameContext *fc,
 
     const int cb_p = (py >> sps->min_cb_log2_size_y) * pps->min_cb_width +
                      (px >> sps->min_cb_log2_size_y);
-    const int pu_p = (py >> MIN_PU_LOG2) * pps->min_pu_width +
-                     (px >> MIN_PU_LOG2);
-    const int pu_q = (y  >> MIN_PU_LOG2) * pps->min_pu_width +
-                     (x  >> MIN_PU_LOG2);
+    const int cb_q = (y  >> sps->min_cb_log2_size_y) * pps->min_cb_width +
+                     (x  >> sps->min_cb_log2_size_y);
 
     const int bs = is_vb ? 0 :
-        deblock_bs_common(fc, cu, &fc->tab.mvf[pu_p], &fc->tab.mvf[pu_q],
-                          CHROMA, cb_p, fc->tab.cpm[CHROMA][cb_p]);
+        deblock_bs_common(fc, cu, CHROMA, cb_p, fc->tab.cpm[CHROMA][cb_p], fc->tab.cu_flags[cb_q].ciip);
 
     if (bs >= 0) {
         *bs_cb = bs;
         *bs_cr = bs;
     } else {
-        const int tu_p  = (py >> MIN_TU_LOG2) * pps->min_tu_width +
-                          (px >> MIN_TU_LOG2);
-        const int joint = fc->tab.tu_joint_cbcr_residual_flag[tu_p] |
-                          tu->joint_cbcr_residual_flag;
+        const int flags = get_tu_filter_flags(fc, px, py, CHROMA);
+        const int joint = (flags & VVC_TU_JOINT) | tu->joint_cbcr_residual_flag;
 
-        *bs_cb = !!(fc->tab.tu_coded_flag[CB][tu_p] | tu->coded_flag[CB] | joint);
-        *bs_cr = !!(fc->tab.tu_coded_flag[CR][tu_p] | tu->coded_flag[CR] | joint);
+        *bs_cb = !!((flags & VVC_TU_CB_CODED) | tu->coded_flag[CB] | joint);
+        *bs_cr = !!((flags & VVC_TU_CR_CODED) | tu->coded_flag[CR] | joint);
     }
 }
 
 static void vvc_deblock_bs_chroma(const VVCLocalContext *lc,
-    const int x0, const int y0, const int width, const int height,
-    const CodingUnit *cu, const TransformUnit *tu, const int rs, const int vertical)
+    const CodingUnit *cu, const TransformUnit *tu, int rs, int vertical,
+    uint8_t *map_cb, uint8_t *map_cr, VVCDeblockGroup *groups)
 {
     const VVCFrameContext *fc = lc->fc;
-    const int shift           = (vertical ? fc->ps.sps->hshift : fc->ps.sps->vshift)[CHROMA];
-    const int mask            = (CHROMA_GRID << shift) - 1;
+    const int isp             = cu->isp_split_type != ISP_NO_SPLIT && cu->tree_type == SINGLE_TREE;
+    const int x0              = isp ? cu->x0 : tu->x0;
+    const int y0              = isp ? cu->y0 : tu->y0;
+    const int width           = isp ? cu->cb_width  : tu->width;
+    const int height          = isp ? cu->cb_height : tu->height;
+    const int log2_grid       = ff_vvc_deblock_grid_log2(fc->ps.sps, CHROMA, vertical);
+    const int mask            = (1 << log2_grid) - 1;
     const int pos             = vertical ? x0 : y0;
+    const int along_shift     = (vertical ? fc->ps.sps->vshift : fc->ps.sps->hshift)[CHROMA];
+    const int ctu_mask        = fc->ps.sps->ctb_size_y - 1;
 
     if (deblock_is_boundary(lc, pos > 0 && !(pos & mask), pos, rs, vertical)) {
         const int is_vb = is_virtual_boundary(fc, pos, vertical);
         const int size  = vertical ? height : width;
-        const int start = -(vertical ? y0 : x0) & 3;
+        const int start = -(vertical ? y0 : x0) & (MIN_TU_SIZE - 1);
+        const int edge  = (pos & ctu_mask) >> log2_grid;
+        const int off   = edge * (fc->ps.sps->ctb_size_y >> MIN_TU_LOG2);
 
         for (int i = start; i < size; i += 4) {
-            const int x    = x0 + i * !vertical;
-            const int y    = y0 + i * vertical;
-            uint8_t *bs_cb = &TAB_BS(fc->tab.bs[vertical][CB], x, y);
-            uint8_t *bs_cr = &TAB_BS(fc->tab.bs[vertical][CR], x, y);
+            const int x     = x0 + i * !vertical;
+            const int y     = y0 + i * vertical;
+            const int along = (vertical ? y : x) & ctu_mask;
+            const int idx   = off + (along >> MIN_TU_LOG2);
 
-            deblock_bs_chroma(fc, cu, tu, x, y, vertical, is_vb, bs_cb, bs_cr);
+            deblock_bs_chroma(fc, cu, tu, x, y, vertical, is_vb, map_cb + idx, map_cr + idx);
+            if (map_cb[idx] || map_cr[idx])
+                groups[along >> (VVC_DEBLOCK_STEP_LOG2 + along_shift)].mask[vertical][CHROMA] |= 1U << edge;
         }
     }
 }
-
-typedef void (*deblock_bs_fn)(const VVCLocalContext *lc, const int x0, const int y0,
-    const int width, const int height, const int rs, const int vertical);
 
 void ff_vvc_deblock_bs(VVCLocalContext *lc, const int rx, const int ry, const int rs)
 {
@@ -755,30 +763,26 @@ void ff_vvc_deblock_bs(VVCLocalContext *lc, const int rx, const int ry, const in
     const VVCSPS *sps          = fc->ps.sps;
     const int x0               = rx << sps->ctb_log2_size_y;
     const int y0               = ry << sps->ctb_log2_size_y;
+    const int nb_groups        = sps->ctb_size_y / VVC_DEBLOCK_STEP;
+    VVCDeblockGroup *groups    = fc->tab.db_groups + rs * nb_groups;
+    uint8_t *bs                = fc->tab.bs + rs * fc->tab.bs_size;
+
+    memset(groups, 0, nb_groups * sizeof(*groups));
+    memset(bs, 0, fc->tab.bs_size);
 
     ff_vvc_decode_neighbour(lc, x0, y0, rx, ry, rs);
     for (const CodingUnit *cu = fc->tab.units[rs].head; cu; cu = cu->next) {
         for (const TransformUnit *tu = cu->tus.head; tu; tu = tu->next) {
-            for (int vertical = 0; vertical <= 1; vertical++) {
+            for (int vertical = 0; vertical < 2; vertical++) {
+                const int *off = fc->tab.bs_offset[vertical];
+
                 if (tu->avail[LUMA])
-                    vvc_deblock_bs_luma(lc, tu->x0, tu->y0, tu->width, tu->height, cu, tu, rs, vertical);
-                if (tu->avail[CHROMA]) {
-                    if (cu->isp_split_type != ISP_NO_SPLIT && cu->tree_type == SINGLE_TREE)
-                        vvc_deblock_bs_chroma(lc, cu->x0, cu->y0, cu->cb_width, cu->cb_height, cu, tu, rs, vertical);
-                    else
-                        vvc_deblock_bs_chroma(lc, tu->x0, tu->y0, tu->width, tu->height, cu, tu, rs, vertical);
-                }
+                    vvc_deblock_bs_luma(lc, cu, tu, rs, vertical, bs + off[LUMA], groups);
+                if (tu->avail[CHROMA])
+                    vvc_deblock_bs_chroma(lc, cu, tu, rs, vertical, bs + off[CB], bs + off[CR], groups);
             }
         }
     }
-}
-
-//part of 8.8.3.3 Derivation process of transform block boundary
-static void max_filter_length_luma(const VVCFrameContext *fc, const int qx, const int qy,
-                                   const int vertical, uint8_t *max_len_p, uint8_t *max_len_q)
-{
-    *max_len_p = TAB_MAX_LEN(fc->tab.max_len_p[vertical], qx, qy);
-    *max_len_q = TAB_MAX_LEN(fc->tab.max_len_q[vertical], qx, qy);
 }
 
 //part of 8.8.3.3 Derivation process of transform block boundary
@@ -787,11 +791,10 @@ static void max_filter_length_chroma(const VVCFrameContext *fc, const int qx, co
 {
     const int px =  vertical ? qx - 1 : qx;
     const int py = !vertical ? qy - 1 : qy;
-    const uint8_t *tb_size = vertical ? fc->tab.tb_width[CHROMA] : fc->tab.tb_height[CHROMA];
+    const int p  = get_tu_filter_flags(fc, px, py, CHROMA);
+    const int q  = get_tu_filter_flags(fc, qx, qy, CHROMA);
 
-    const int size_p = tb_size[(py >> MIN_TU_LOG2) * fc->ps.pps->min_tu_width + (px >> MIN_TU_LOG2)];
-    const int size_q = tb_size[(qy >> MIN_TU_LOG2) * fc->ps.pps->min_tu_width + (qx >> MIN_TU_LOG2)];
-    if (size_p >= 8 && size_q >= 8) {
+    if (p & q & (vertical ? VVC_TU_WIDTH_8 : VVC_TU_HEIGHT_8)) {
         *max_len_p = *max_len_q = 3;
         if (horizontal_ctu_edge)
             *max_len_p = 1;
@@ -799,15 +802,6 @@ static void max_filter_length_chroma(const VVCFrameContext *fc, const int qx, co
         //part of 8.8.3.6.4 Decision process for chroma block edges
         *max_len_p = *max_len_q = (bs == 2);
     }
-}
-
-static void max_filter_length(const VVCFrameContext *fc, const int qx, const int qy,
-    const int c_idx, const int vertical, const int horizontal_ctu_edge, const int bs, uint8_t *max_len_p, uint8_t *max_len_q)
-{
-    if (!c_idx)
-        max_filter_length_luma(fc, qx, qy, vertical, max_len_p, max_len_q);
-    else
-        max_filter_length_chroma(fc, qx, qy, vertical, horizontal_ctu_edge, bs, max_len_p, max_len_q);
 }
 
 #define TC_CALC(qp, bs)                                                 \
@@ -854,32 +848,20 @@ static int get_qp(const VVCFrameContext *fc,
     return get_qp_c(fc, x, y, c_idx, vertical);
 }
 
-static av_always_inline int deblock_has_nonzero_bs(const uint8_t *bs,
-    int stride, int count)
-{
-    if (count == 4)
-        return stride == 1 ? AV_RN32(bs) != 0 :
-               (bs[0] | bs[stride] | bs[2 * stride] | bs[3 * stride]) != 0;
-    if (count == 2)
-        return stride == 1 ? AV_RN16(bs) != 0 : (bs[0] | bs[stride]) != 0;
-    if (count == 3)
-        return (bs[0] | bs[stride] | bs[2 * stride]) != 0;
-    return bs[0] != 0;
-}
-
 static void vvc_deblock(const VVCLocalContext *lc, int x0, int y0, const int rs, const int vertical)
 {
     VVCFrameContext *fc        = lc->fc;
     const VVCSPS *sps          = fc->ps.sps;
     const int c_end            = sps->r->sps_chroma_format_idc ? VVC_MAX_SAMPLE_ARRAYS : 1;
-    const int ctb_size         = fc->ps.sps->ctb_size_y;
+    const int ctb_size         = sps->ctb_size_y;
     const DBParams *params     = fc->tab.deblock + rs;
     int x_end                  = FFMIN(x0 + ctb_size, fc->ps.pps->width);
     int y_end                  = FFMIN(y0 + ctb_size, fc->ps.pps->height);
-    const int log2_min_cb_size = fc->ps.sps->min_cb_log2_size_y;
+    const int log2_min_cb_size = sps->min_cb_log2_size_y;
     const int min_cb_width     = fc->ps.pps->min_cb_width;
-    const int bs_stride        = fc->ps.pps->min_tu_width;
-    const int bs_segment_step  = vertical ? bs_stride : 1;
+    const int bs_stride        = ctb_size >> MIN_TU_LOG2;
+    const uint8_t *ctu_bs      = fc->tab.bs + rs * fc->tab.bs_size;
+    const VVCDeblockGroup *groups = fc->tab.db_groups + rs * (ctb_size / VVC_DEBLOCK_STEP);
 
     if (!vertical) {
         FFSWAP(int, x_end, y_end);
@@ -887,41 +869,41 @@ static void vvc_deblock(const VVCLocalContext *lc, int x0, int y0, const int rs,
     }
 
     for (int c_idx = 0; c_idx < c_end; c_idx++) {
-        const int hs          = (vertical ? sps->hshift : sps->vshift)[c_idx];
         const int vs          = (vertical ? sps->vshift : sps->hshift)[c_idx];
-        const int grid        = c_idx ? (CHROMA_GRID << hs) : LUMA_GRID;
+        const int log2_grid   = ff_vvc_deblock_grid_log2(sps, c_idx, vertical);
+        const int nb_edges    = AV_CEIL_RSHIFT(x_end - x0, log2_grid);
         const int tc_offset   = params->tc_offset[c_idx];
         const int beta_offset = params->beta_offset[c_idx];
         const int src_stride  = fc->frame->linesize[c_idx];
-        const int x_start     = x0 ? x0 : grid;
-        const int bs_step     = (grid >> MIN_TU_LOG2) * (vertical ? 1 : bs_stride);
-        const uint8_t *bs_map = fc->tab.bs[vertical][c_idx];
+        const uint8_t *bs_map = ctu_bs + fc->tab.bs_offset[vertical][c_idx];
+        const uint32_t valid  = UINT32_MAX >> (32 - nb_edges);
 
-        if (x_start >= x_end)
-            continue;
+        for (int y = y0, group = 0; y < y_end; y += (VVC_DEBLOCK_STEP << vs), group++) {
+            const int nb_bs    = AV_CEIL_RSHIFT(FFMIN(VVC_DEBLOCK_STEP << vs, y_end - y), MIN_TU_LOG2);
+            const uint8_t *row = bs_map + ((y - y0) >> MIN_TU_LOG2);
+            uint32_t active    = groups[group].mask[vertical][!!c_idx] & valid;
 
-        for (int y = y0; y < y_end; y += (DEBLOCK_STEP << vs)) {
-            const int nb_bs = FFMIN(DEBLOCK_STEP >> (2 - vs),
-                                    (y_end - y + MIN_TU_SIZE - 1) >> MIN_TU_LOG2);
-            ptrdiff_t bs_off = vertical ? (y >> MIN_TU_LOG2) * bs_stride + (x_start >> MIN_TU_LOG2) :
-                                         (x_start >> MIN_TU_LOG2) * bs_stride + (y >> MIN_TU_LOG2);
+            while (active) {
+                const int bit         = ff_ctz(active);
+                const int x           = x0 + (bit << log2_grid);
+                const uint8_t *bs_ptr = row + bit * bs_stride;
 
-            for (int x = x_start; x < x_end; x += grid, bs_off += bs_step) {
-                const uint8_t *bs_ptr = bs_map + bs_off;
+                active &= active - 1;
 
-                if (!deblock_has_nonzero_bs(bs_ptr, bs_segment_step, nb_bs))
+                if (!(vs ? AV_RN32(bs_ptr) : AV_RN16(bs_ptr)))
                     continue;
 
-                const uint8_t horizontal_ctu_edge = !vertical && !(x % ctb_size);
+                const uint8_t horizontal_ctu_edge = !vertical && !bit;
                 int32_t beta[4], tc[4] = { 0 };
                 uint8_t max_len_p[4], max_len_q[4];
                 uint8_t no_p[4] = { 0 };
                 uint8_t no_q[4] = { 0 };
 
                 for (int i = 0; i < nb_bs; i++) {
-                    int tx       = x;
-                    int ty       = y + (i << 2);
-                    const int bs = bs_ptr[i * bs_segment_step];
+                    int tx           = x;
+                    int ty           = y + (i << 2);
+                    const int params = bs_ptr[i];
+                    const int bs     = params & 3;
 
                     if (!vertical)
                         FFSWAP(int, tx, ty);
@@ -930,7 +912,13 @@ static void vvc_deblock(const VVCLocalContext *lc, int x0, int y0, const int rs,
                         const int qp = get_qp(fc, tx, ty, c_idx, vertical);
                         beta[i] = betatable[av_clip(qp + beta_offset, 0, MAX_QP)];
                         tc[i] = TC_CALC(qp, bs);
-                        max_filter_length(fc, tx, ty, c_idx, vertical, horizontal_ctu_edge, bs, &max_len_p[i], &max_len_q[i]);
+                        if (c_idx) {
+                            max_filter_length_chroma(fc, tx, ty, vertical, horizontal_ctu_edge, bs,
+                                                     &max_len_p[i], &max_len_q[i]);
+                        } else {
+                            max_len_p[i] = (params >> 2) & 7;
+                            max_len_q[i] = params >> 5;
+                        }
 
                         if (sps->r->sps_palette_enabled_flag) {
                             const int cu_q = (ty             >> log2_min_cb_size) * min_cb_width + (tx            >> log2_min_cb_size);
@@ -1114,7 +1102,7 @@ static void alf_get_coeff_and_clip(VVCLocalContext *lc, int16_t *coeff, int16_t 
 {
     const VVCFrameContext *fc     = lc->fc;
     const H266RawSliceHeader *rsh = lc->sc->sh.r;
-    uint8_t fixed_clip_set[ALF_NUM_FILTERS_LUMA][ALF_NUM_COEFF_LUMA] = { 0 };
+    static const uint8_t fixed_clip_set[ALF_NUM_FILTERS_LUMA][ALF_NUM_COEFF_LUMA] = { 0 };
     const int16_t *coeff_set;
     const uint8_t *clip_idx_set;
     const uint8_t *class_to_filt;

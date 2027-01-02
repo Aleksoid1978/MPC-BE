@@ -71,6 +71,8 @@
 #define MAX_CONTROL_POINTS      3
 
 #define AFFINE_MIN_BLOCK_SIZE   4
+#define AFFINE_MIN_CU_SIZE      8
+#define AFFINE_CUS_PER_CTU      (MAX_CTU_SIZE / AFFINE_MIN_CU_SIZE)
 
 #define MRG_MAX_NUM_CANDS       6
 #define MAX_NUM_HMVP_CANDS      5
@@ -180,6 +182,17 @@ typedef enum VVCTreeType {
     DUAL_TREE_CHROMA,
 } VVCTreeType;
 
+enum {
+    VVC_TU_Y_CODED   = 1 << 0,
+    VVC_TU_CB_CODED  = 1 << 0,
+    VVC_TU_CR_CODED  = 1 << 1,
+    VVC_TU_JOINT     = 1 << 2,
+    VVC_TU_WIDTH_8   = 1 << 3,
+    VVC_TU_HEIGHT_8  = 1 << 4,
+    VVC_TU_WIDTH_32  = 1 << 5,
+    VVC_TU_HEIGHT_32 = 1 << 6,
+};
+
 typedef struct TransformUnit {
     int x0;
     int y0;
@@ -216,6 +229,7 @@ typedef struct MvField {
     uint8_t bcw_idx;                ///< bcwIdx
     uint8_t pred_flag;
     uint8_t ciip_flag;              ///< ciip_flag
+    uint8_t affine_x, affine_y;     ///< affine CU origin within the CTU
 } MvField;
 
 typedef struct DMVRInfo {
@@ -251,6 +265,10 @@ typedef enum IntraPredMode {
     INTRA_T_CCLM
 } IntraPredMode;
 
+typedef struct VVCAffineCP {
+    Mv mv[2][MAX_CONTROL_POINTS];
+} VVCAffineCP;
+
 typedef struct MotionInfo {
     MotionModelIdc motion_model_idc; ///< MotionModelIdc
     int8_t   ref_idx[2];             ///< refIdxL0, refIdxL1
@@ -268,6 +286,8 @@ typedef struct PredictionUnit {
     uint8_t mmvd_merge_flag;
     //InterPredIdc inter_pred_idc;
     uint8_t inter_affine_flag;
+    uint8_t affine_mv_step;
+    uint8_t affine_mv_stride;
 
     //subblock predict
     uint8_t merge_subblock_flag;
@@ -354,7 +374,7 @@ typedef struct CodingUnit {
 
 typedef struct VVCUnitPage {
     struct VVCUnitPage *next;                    ///< RefStruct reference
-    unsigned used;
+    int used;
 } VVCUnitPage;
 
 typedef struct VVCCodingUnitPage {
@@ -367,16 +387,33 @@ typedef struct VVCTransformUnitPage {
     TransformUnit entries[VVC_CTU_PAGE_ENTRIES];
 } VVCTransformUnitPage;
 
+#define VVC_MVF_PAGE_CTUS 4
+
+typedef struct VVCMvPage {
+    struct VVCMvPage *next;
+    int capacity, used;
+    MvField entries[];
+} VVCMvPage;
+
 typedef struct VVCCTUUnits {
     CodingUnit *head;
     VVCUnitPage *cu_pages;
     VVCUnitPage *tu_pages;
 } VVCCTUUnits;
 
+#define VVC_DEBLOCK_STEP_LOG2 3
+#define VVC_DEBLOCK_STEP      (1 << VVC_DEBLOCK_STEP_LOG2)
+
+typedef struct VVCDeblockGroup {
+    uint32_t mask[2][2];
+} VVCDeblockGroup;
+
 typedef struct CTU {
     int max_y[2][VVC_MAX_REF_ENTRIES];
     int max_y_idx[2];
     int has_dmvr;
+    int nb_mvf;
+    MvField *mvf;
 } CTU;
 
 typedef struct ReconstructedArea {
@@ -401,6 +438,7 @@ typedef struct EntryPoint {
 
     int ctu_start;
     int ctu_end;
+    VVCMvPage *mv_pages;
 
     int stat_coeff[VVC_MAX_SAMPLE_ARRAYS];          ///< StatCoeff
 
@@ -441,6 +479,7 @@ typedef struct VVCLocalContext {
         int mts_dc_only;                        ///< MtsDcOnly
         int mts_zero_out_sig_coeff_flag;        ///< MtsZeroOutSigCoeffFlag;
         VVCCTUUnits *units;
+        CTU *ctu;
     } parse;
 
     struct {
@@ -473,6 +512,7 @@ typedef struct VVCLocalContext {
     NeighbourAvailable na;
 
     union {
+        VVCAffineCP affine_cp[AFFINE_CUS_PER_CTU * AFFINE_CUS_PER_CTU];
         struct {
             /* *2 for high bit depths */
             DECLARE_ALIGNED(32, uint8_t, edge_emu_buffer)[EDGE_EMU_BUFFER_STRIDE * EDGE_EMU_BUFFER_STRIDE * 2];
@@ -551,6 +591,7 @@ int ff_vvc_coding_tree_unit(VVCLocalContext *lc, int ctu_idx, int rs, int rx, in
 void ff_vvc_set_neighbour_available(VVCLocalContext *lc, int x0, int y0, int w, int h);
 void ff_vvc_decode_neighbour(VVCLocalContext *lc, int x_ctb, int y_ctb, int rx, int ry, int rs);
 void ff_vvc_ctu_free_units(VVCCTUUnits *units);
+void ff_vvc_mv_pages_free(VVCFrameContext *fc);
 int ff_vvc_get_qPy(const VVCFrameContext *fc, int xc, int yc);
 void ff_vvc_ep_init_stat_coeff(EntryPoint *ep, int bit_depth, int persistent_rice_adaptation_enabled_flag);
 void ff_vvc_channel_range(int *start, int *end, VVCTreeType tree_type, uint8_t chroma_format_idc);

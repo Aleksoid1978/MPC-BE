@@ -232,10 +232,13 @@ static int merge_channel_layouts_internal(AVFilterChannelLayouts *a,
         if (a_all == 1 && !b_all) {
             /* keep only known layouts in b; works also for b_all = 1 */
             for (i = j = 0; i < b->nb_channel_layouts; i++)
-                if (KNOWN(&b->channel_layouts[i]) && i != j++) {
-                    if (check)
-                        return 1;
-                    av_channel_layout_copy(&b->channel_layouts[j], &b->channel_layouts[i]);
+                if (KNOWN(&b->channel_layouts[i])) {
+                    if (i != j) {
+                        if (check)
+                            return 1;
+                        FFSWAP(AVChannelLayout, b->channel_layouts[j], b->channel_layouts[i]);
+                    }
+                    j++;
                 }
             /* Not optimal: the unknown layouts of b may become known after
                another merge. */

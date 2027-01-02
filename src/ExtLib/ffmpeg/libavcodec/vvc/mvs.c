@@ -183,18 +183,13 @@ static int derive_temporal_colocated_mvs(const VVCLocalContext *lc, MvField temp
     return 0;
 }
 
-#define TAB_MVF(x, y)                                                   \
-    tab_mvf[((y) >> MIN_PU_LOG2) * min_pu_width + ((x) >> MIN_PU_LOG2)]
+#define TAB_MVF(x, y) (*ff_vvc_get_mvf(fc, x, y))
 
 #define TAB_COL_MVF(x, y) \
     tab_mvf[((y) >> COL_MVF_LOG2) * col_stride + ((x) >> COL_MVF_LOG2)]
 
 #define TAB_MVF_PU(v)                                                   \
     TAB_MVF(x ## v, y ## v)
-
-#define TAB_CP_MV(lx, x, y)                                              \
-    fc->tab.cp_mv[lx][((((y) >> min_cb_log2_size) * min_cb_width + ((x) >> min_cb_log2_size)) ) * MAX_CONTROL_POINTS]
-
 
 #define DERIVE_TEMPORAL_COLOCATED_MVS(sb_flag)                          \
     derive_temporal_colocated_mvs(lc, temp_col,                          \
@@ -258,24 +253,27 @@ static int temporal_luma_motion_vector(const VVCLocalContext *lc,
 
 void ff_vvc_set_mvf(const VVCLocalContext *lc, const int x0, const int y0, const int w, const int h, const MvField *mvf)
 {
-    const VVCFrameContext *fc   = lc->fc;
-    MvField *tab_mvf            = fc->tab.mvf;
-    const int min_pu_width      = fc->ps.pps->min_pu_width;
-    const int min_pu_size       = 1 << MIN_PU_LOG2;
-    for (int dy = 0; dy < h; dy += min_pu_size) {
-        for (int dx = 0; dx < w; dx += min_pu_size) {
-            const int x = x0 + dx;
-            const int y = y0 + dy;
-            TAB_MVF(x, y) = *mvf;
-        }
-    }
+    const VVCFrameContext *fc = lc->fc;
+    const int stride          = fc->ps.pps->min_pu_width;
+    const int x               = x0 >> MIN_PU_LOG2;
+    const int y               = y0 >> MIN_PU_LOG2;
+    const int width           = AV_CEIL_RSHIFT(w, MIN_PU_LOG2);
+    const int height          = AV_CEIL_RSHIFT(h, MIN_PU_LOG2);
+    CTU *ctu                  = lc->parse.ctu;
+    const int slot            = ctu->nb_mvf++;
+    uint16_t *row             = fc->tab.mvf_idx + y * stride + x;
+
+    av_assert2(slot < MAX_PARTS_IN_CTU);
+    ctu->mvf[slot] = *mvf;
+    for (int j = 0; j < height; j++)
+        for (int i = 0; i < width; i++)
+            row[j * stride + i] = slot;
 }
 
 void ff_vvc_set_intra_mvf(const VVCLocalContext *lc, const bool dmvr, const PredFlag pf, const bool ciip_flag)
 {
     const VVCFrameContext *fc   = lc->fc;
     const CodingUnit *cu        = lc->cu;
-    MvField *tab_mvf            = fc->tab.mvf;
 
     if (dmvr) {
         const int stride = AV_CEIL_RSHIFT(fc->ps.pps->width, COL_MVF_LOG2);
@@ -292,38 +290,8 @@ void ff_vvc_set_intra_mvf(const VVCLocalContext *lc, const bool dmvr, const Pred
         return;
     }
 
-    const int min_pu_width      = fc->ps.pps->min_pu_width;
-    const int min_pu_size       = 1 << MIN_PU_LOG2;
-    for (int dy = 0; dy < cu->cb_height; dy += min_pu_size) {
-        for (int dx = 0; dx < cu->cb_width; dx += min_pu_size) {
-            const int x = cu->x0 + dx;
-            const int y = cu->y0 + dy;
-            MvField *mv = &TAB_MVF(x, y);
-
-            mv->pred_flag = pf;
-            mv->ciip_flag = ciip_flag;
-        }
-    }
-}
-
-//cbProfFlagLX from 8.5.5.9 Derivation process for motion vector arrays from affine control point motion vectors
-static int derive_cb_prof_flag_lx(const VVCLocalContext *lc, const PredictionUnit* pu, int lx, int is_fallback)
-{
-    const MotionInfo* mi    = &pu->mi;
-    const Mv* cp_mv         = &mi->mv[lx][0];
-    if (lc->fc->ps.ph.r->ph_prof_disabled_flag || is_fallback)
-        return 0;
-    if (mi->motion_model_idc == MOTION_4_PARAMS_AFFINE) {
-        if (IS_SAME_MV(cp_mv, cp_mv + 1))
-            return 0;
-    }
-    if (mi->motion_model_idc == MOTION_6_PARAMS_AFFINE) {
-        if (IS_SAME_MV(cp_mv, cp_mv + 1) && IS_SAME_MV(cp_mv, cp_mv + 2))
-            return 0;
-    }
-    if (lc->sc->rpl[lx].refs[mi->ref_idx[lx]].is_scaled)
-        return 0;
-    return 1;
+    const MvField mv = { .pred_flag = pf, .ciip_flag = ciip_flag };
+    ff_vvc_set_mvf(lc, cu->x0, cu->y0, cu->cb_width, cu->cb_height, &mv);
 }
 
 typedef struct SubblockParams {
@@ -333,10 +301,7 @@ typedef struct SubblockParams {
     int d_ver_y;
     int mv_scale_hor;
     int mv_scale_ver;
-    int is_fallback;
-
-    int cb_width;
-    int cb_height;
+    bool varying;
 } SubblockParams;
 
 static int is_fallback_mode(const SubblockParams *sp, const PredFlag pred_flag)
@@ -364,12 +329,12 @@ static int is_fallback_mode(const SubblockParams *sp, const PredFlag pred_flag)
     return 1;
 }
 
-static void init_subblock_params(SubblockParams *sp, const MotionInfo* mi,
-    const int cb_width, const int cb_height, const int lx)
+static void init_subblock_params(SubblockParams *sp, const MotionInfo *mi,
+                                 const int cb_width, const int cb_height, const int lx)
 {
     const int log2_cbw  = av_log2(cb_width);
     const int log2_cbh  = av_log2(cb_height);
-    const Mv* cp_mv     = mi->mv[lx];
+    const Mv *cp_mv     = mi->mv[lx];
     const int num_cp_mv = mi->motion_model_idc + 1;
     sp->d_hor_x = (cp_mv[1].x - cp_mv[0].x) * (1 << (MAX_CU_DEPTH - log2_cbw));
     sp->d_ver_x = (cp_mv[1].y - cp_mv[0].y) * (1 << (MAX_CU_DEPTH - log2_cbw));
@@ -382,93 +347,131 @@ static void init_subblock_params(SubblockParams *sp, const MotionInfo* mi,
     }
     sp->mv_scale_hor = (cp_mv[0].x) * (1 << MAX_CU_DEPTH);
     sp->mv_scale_ver = (cp_mv[0].y) * (1 << MAX_CU_DEPTH);
-    sp->cb_width  = cb_width;
-    sp->cb_height = cb_height;
-    sp->is_fallback = is_fallback_mode(sp, mi->pred_flag);
+    sp->varying      = (sp->d_hor_x | sp->d_ver_x | sp->d_hor_y | sp->d_ver_y) &&
+                       !is_fallback_mode(sp, mi->pred_flag);
 }
 
-static void derive_subblock_diff_mvs(const VVCLocalContext *lc, PredictionUnit* pu, const SubblockParams* sp, const int lx)
+static inline Mv derive_subblock_mv(const SubblockParams *sp, int x, int y)
 {
-    pu->cb_prof_flag[lx] = derive_cb_prof_flag_lx(lc, pu, lx, sp->is_fallback);
-    if (pu->cb_prof_flag[lx]) {
-        const int dmv_limit = 1 << 5;
-        const int pos_offset_x = 6 * (sp->d_hor_x + sp->d_hor_y);
-        const int pos_offset_y = 6 * (sp->d_ver_x + sp->d_ver_y);
+    Mv mv;
+    mv.x = sp->mv_scale_hor + sp->d_hor_x * x + sp->d_hor_y * y;
+    mv.y = sp->mv_scale_ver + sp->d_ver_x * x + sp->d_ver_y * y;
+    ff_vvc_round_mv(&mv, 0, MAX_CU_DEPTH);
+    ff_vvc_clip_mv(&mv);
+    return mv;
+}
+
+static void derive_subblock_diff_mvs(PredictionUnit *pu, const SubblockParams *sp, int lx)
+{
+    const int dmv_limit = (1 << 5) - 1;
+
+    for (int y = 0; y < AFFINE_MIN_BLOCK_SIZE; y++) {
         for (int x = 0; x < AFFINE_MIN_BLOCK_SIZE; x++) {
-            for (int y = 0; y < AFFINE_MIN_BLOCK_SIZE; y++) {
-                LOCAL_ALIGNED_8(Mv, diff, [1]);
-                diff->x = x * (sp->d_hor_x * (1 << 2)) + y * (sp->d_hor_y * (1 << 2)) - pos_offset_x;
-                diff->y = x * (sp->d_ver_x * (1 << 2)) + y * (sp->d_ver_y * (1 << 2)) - pos_offset_y;
-                ff_vvc_round_mv(diff, 0, 8);
-                pu->diff_mv_x[lx][AFFINE_MIN_BLOCK_SIZE * y + x] = av_clip(diff->x, -dmv_limit + 1, dmv_limit - 1);
-                pu->diff_mv_y[lx][AFFINE_MIN_BLOCK_SIZE * y + x] = av_clip(diff->y, -dmv_limit + 1, dmv_limit - 1);
-            }
+            const int idx = y * AFFINE_MIN_BLOCK_SIZE + x;
+            Mv diff;
+
+            diff.x = (4 * x - 6) * sp->d_hor_x + (4 * y - 6) * sp->d_hor_y;
+            diff.y = (4 * x - 6) * sp->d_ver_x + (4 * y - 6) * sp->d_ver_y;
+            ff_vvc_round_mv(&diff, 0, 8);
+            pu->diff_mv_x[lx][idx] = av_clip(diff.x, -dmv_limit, dmv_limit);
+            pu->diff_mv_y[lx][idx] = av_clip(diff.y, -dmv_limit, dmv_limit);
         }
     }
 }
 
-static void store_cp_mv(const VVCLocalContext *lc, const MotionInfo *mi, const int lx)
+static inline int affine_cu_idx(int x, int y)
 {
-    VVCFrameContext *fc = lc->fc;
-    const CodingUnit *cu = lc->cu;
-    const int log2_min_cb_size = fc->ps.sps->min_cb_log2_size_y;
-    const int min_cb_size = fc->ps.sps->min_cb_size_y;
-    const int min_cb_width = fc->ps.pps->min_cb_width;
-    const int num_cp_mv = mi->motion_model_idc + 1;
+    const int col = (x & (MAX_CTU_SIZE - 1)) / AFFINE_MIN_CU_SIZE;
+    const int row = (y & (MAX_CTU_SIZE - 1)) / AFFINE_MIN_CU_SIZE;
+    return row * AFFINE_CUS_PER_CTU + col;
+}
 
-    for (int dy = 0; dy < cu->cb_height; dy += min_cb_size) {
-        for (int dx = 0; dx < cu->cb_width; dx += min_cb_size) {
-            const int x_cb = (cu->x0 + dx) >> log2_min_cb_size;
-            const int y_cb = (cu->y0 + dy) >> log2_min_cb_size;
-            const int offset = (y_cb * min_cb_width + x_cb) * MAX_CONTROL_POINTS;
+static VVCAffineCP *affine_edge_cp(const VVCFrameContext *fc, int x, int y, int w)
+{
+    const VVCSPS *sps = fc->ps.sps;
+    const int stride  = fc->ps.pps->ctb_width;
 
-            memcpy(&fc->tab.cp_mv[lx][offset], mi->mv[lx], sizeof(Mv) * num_cp_mv);
-        }
-    }
+    if ((x + w) & (sps->ctb_size_y - 1))
+        return NULL;
+
+    return fc->tab.cp_mv + (y / AFFINE_MIN_CU_SIZE) * stride + (x >> sps->ctb_log2_size_y);
 }
 
 //8.5.5.9 Derivation process for motion vector arrays from affine control point motion vectors
-void ff_vvc_store_sb_mvs(const VVCLocalContext *lc, PredictionUnit *pu)
+void ff_vvc_store_sb_mvs(VVCLocalContext *lc, PredictionUnit *pu)
 {
-    const CodingUnit *cu = lc->cu;
-    const MotionInfo *mi = &pu->mi;
-    const int sbw = cu->cb_width / mi->num_sb_x;
-    const int sbh = cu->cb_height / mi->num_sb_y;
-    SubblockParams params[2];
-    MvField mvf = {0};
+    const VVCFrameContext *fc = lc->fc;
+    const CodingUnit *cu      = lc->cu;
+    const MotionInfo *mi      = &pu->mi;
+    const int stride          = fc->ps.pps->min_pu_width;
+    const int first           = (cu->y0 >> MIN_PU_LOG2) * stride + (cu->x0 >> MIN_PU_LOG2);
+    CTU *ctu                  = lc->parse.ctu;
+    const int start           = ctu->nb_mvf;
+    const int ctu_mask        = fc->ps.sps->ctb_size_y - 1;
+    const int step            = AFFINE_MIN_BLOCK_SIZE;
+    VVCAffineCP *cp           = affine_edge_cp(fc, cu->x0, cu->y0, cu->cb_width);
+    SubblockParams params[2]  = { 0 };
+    MvField mvf               = { 0 };
+    uint16_t *idx             = fc->tab.mvf_idx + first;
+    int dx = 0, dy = 0;
 
-    mvf.pred_flag = mi->pred_flag;
-    mvf.bcw_idx = mi->bcw_idx;
+    if (!cp)
+        cp = &lc->affine_cp[affine_cu_idx(cu->x0, cu->y0)];
+    memcpy(cp->mv, mi->mv, sizeof(cp->mv));
+
+    mvf.affine_x    = cu->x0 & ctu_mask;
+    mvf.affine_y    = cu->y0 & ctu_mask;
+    mvf.pred_flag   = mi->pred_flag;
+    mvf.bcw_idx     = mi->bcw_idx;
     mvf.hpel_if_idx = mi->hpel_if_idx;
     for (int i = 0; i < 2; i++) {
-        const PredFlag mask = i + 1;
-        if (mi->pred_flag & mask) {
-            store_cp_mv(lc, mi, i);
-            init_subblock_params(params + i, mi, cu->cb_width, cu->cb_height, i);
-            derive_subblock_diff_mvs(lc, pu, params + i, i);
-            mvf.ref_idx[i] = mi->ref_idx[i];
+        if (mi->pred_flag & (1 << i)) {
+            SubblockParams *sp = &params[i];
+
+            init_subblock_params(sp, mi, cu->cb_width, cu->cb_height, i);
+            mvf.ref_idx[i]      = mi->ref_idx[i];
+            pu->cb_prof_flag[i] = sp->varying && !fc->ps.ph.r->ph_prof_disabled_flag &&
+                                  !lc->sc->rpl[i].refs[mi->ref_idx[i]].is_scaled;
+            if (pu->cb_prof_flag[i])
+                derive_subblock_diff_mvs(pu, sp, i);
+            if (sp->varying) {
+                dx |= sp->d_hor_x | sp->d_ver_x;
+                dy |= sp->d_hor_y | sp->d_ver_y;
+            } else {
+                mvf.mv[i] = derive_subblock_mv(sp, cu->cb_width / 2, cu->cb_height / 2);
+            }
         }
     }
 
-    for (int sby = 0; sby < mi->num_sb_y; sby++) {
-        for (int sbx = 0; sbx < mi->num_sb_x; sbx++) {
-            const int x0 = cu->x0 + sbx * sbw;
-            const int y0 = cu->y0 + sby * sbh;
-            for (int i = 0; i < 2; i++) {
-                const PredFlag mask = i + 1;
-                if (mi->pred_flag & mask) {
-                    const SubblockParams* sp = params + i;
-                    const int x_pos_cb = sp->is_fallback ? (cu->cb_width >> 1) : (2 + (sbx << MIN_CU_LOG2));
-                    const int y_pos_cb = sp->is_fallback ? (cu->cb_height >> 1) : (2 + (sby << MIN_CU_LOG2));
-                    Mv *mv = mvf.mv + i;
+    const int width  = dx ? mi->num_sb_x : 1;
+    const int height = dy ? mi->num_sb_y : 1;
 
-                    mv->x = sp->mv_scale_hor + sp->d_hor_x * x_pos_cb + sp->d_hor_y * y_pos_cb;
-                    mv->y = sp->mv_scale_ver + sp->d_ver_x * x_pos_cb + sp->d_ver_y * y_pos_cb;
-                    ff_vvc_round_mv(mv, 0, MAX_CU_DEPTH);
-                    ff_vvc_clip_mv(mv);
-                }
+    pu->affine_mv_step   = !!dx;
+    pu->affine_mv_stride = dy ? width : 0;
+
+    ctu->nb_mvf += width * height;
+    av_assert2(ctu->nb_mvf <= MAX_PARTS_IN_CTU);
+
+    ctu->mvf[start] = mvf;
+    for (int i = start + 1; i < ctu->nb_mvf; i++)
+        ctu->mvf[i] = ctu->mvf[start];
+
+    for (int y = 0; y < mi->num_sb_y; y++) {
+        uint16_t *row  = idx + y * stride;
+        const int slot = start + y * pu->affine_mv_stride;
+
+        for (int x = 0; x < mi->num_sb_x; x++)
+            row[x] = slot + x * pu->affine_mv_step;
+    }
+
+    for (int i = 0; i < 2; i++) {
+        if (params[i].varying) {
+            MvField *dst = ctu->mvf + start;
+
+            for (int y = step / 2; y < height * step; y += step) {
+                for (int x = step / 2; x < width * step; x += step, dst++)
+                    dst->mv[i] = derive_subblock_mv(&params[i], x, y);
             }
-            ff_vvc_set_mvf(lc, x0, y0, sbw, sbh, &mvf);
         }
     }
 }
@@ -480,10 +483,16 @@ void ff_vvc_store_gpm_mvf(const VVCLocalContext *lc, const PredictionUnit *pu)
     const int distance_idx   = ff_vvc_gpm_distance_idx[pu->gpm_partition_idx];
     const int displacement_x = ff_vvc_gpm_distance_lut[angle_idx];
     const int displacement_y = ff_vvc_gpm_distance_lut[(angle_idx + 8) % 32];
-    const int is_flip        = angle_idx >= 13 &&angle_idx <= 27;
+    const int is_flip        = angle_idx >= 13 && angle_idx <= 27;
     const int shift_hor      = (angle_idx % 16 == 8 || (angle_idx % 16 && cu->cb_height >= cu->cb_width)) ? 0 : 1;
     const int sign           = angle_idx < 16 ? 1 : -1;
-    const int block_size     = 4;
+    const int block_size     = 1 << MIN_PU_LOG2;
+    const int stride         = lc->fc->ps.pps->min_pu_width;
+    const int first          = (cu->y0 >> MIN_PU_LOG2) * stride + (cu->x0 >> MIN_PU_LOG2);
+    const int is_bi          = pu->gpm_mv[0].pred_flag != pu->gpm_mv[1].pred_flag;
+    CTU *ctu                 = lc->parse.ctu;
+    const int start          = ctu->nb_mvf;
+    MvField *mvf             = ctu->mvf + start;
     int offset_x = (-cu->cb_width) >> 1;
     int offset_y = (-cu->cb_height) >> 1;
 
@@ -492,28 +501,23 @@ void ff_vvc_store_gpm_mvf(const VVCLocalContext *lc, const PredictionUnit *pu)
     else
         offset_x += sign * ((distance_idx * cu->cb_width) >> 3);
 
-    for (int y = 0; y < cu->cb_height; y += block_size) {
+    ctu->nb_mvf += 2 + is_bi;
+    av_assert2(ctu->nb_mvf <= MAX_PARTS_IN_CTU);
+    memcpy(mvf, pu->gpm_mv, sizeof(pu->gpm_mv));
+    if (is_bi) {
+        const int lx = mvf[1].pred_flag - PF_L0;
+        mvf[2]             = mvf[0];
+        mvf[2].pred_flag   = PF_BI;
+        mvf[2].ref_idx[lx] = mvf[1].ref_idx[lx];
+        mvf[2].mv[lx]      = mvf[1].mv[lx];
+    }
+
+    for (int y = 0, row = first; y < cu->cb_height; y += block_size, row += stride) {
         for (int x = 0; x < cu->cb_width; x += block_size) {
             const int motion_idx = (((x + offset_x) * (1 << 1)) + 5) * displacement_x +
-                (((y + offset_y) * (1 << 1)) + 5) * displacement_y;
-            const int s_type = FFABS(motion_idx) < 32 ? 2 : (motion_idx <= 0 ? (1 - is_flip) : is_flip);
-            const int pred_flag = pu->gpm_mv[0].pred_flag | pu->gpm_mv[1].pred_flag;
-            const int x0 = cu->x0 + x;
-            const int y0 = cu->y0 + y;
-
-            if (!s_type)
-                ff_vvc_set_mvf(lc, x0, y0, block_size, block_size, pu->gpm_mv + 0);
-            else if (s_type == 1 || (s_type == 2 && pred_flag != PF_BI))
-                ff_vvc_set_mvf(lc, x0, y0, block_size, block_size, pu->gpm_mv + 1);
-            else {
-                MvField mvf  = pu->gpm_mv[0];
-                const MvField *mv1 = &pu->gpm_mv[1];
-                const int lx =  mv1->pred_flag - PF_L0;
-                mvf.pred_flag = PF_BI;
-                mvf.ref_idx[lx] = mv1->ref_idx[lx];
-                mvf.mv[lx] = mv1->mv[lx];
-                ff_vvc_set_mvf(lc, x0, y0, block_size, block_size, &mvf);
-            }
+                                   (((y + offset_y) * (1 << 1)) + 5) * displacement_y;
+            const int s_type = FFABS(motion_idx) < 32 ? 1 + is_bi : (motion_idx <= 0 ? 1 - is_flip : is_flip);
+            lc->fc->tab.mvf_idx[row + (x >> MIN_PU_LOG2)] = start + s_type;
         }
     }
 }
@@ -643,8 +647,6 @@ static int check_available(Neighbour *n, const VVCLocalContext *lc, const int ch
     const VVCFrameContext *fc   = lc->fc;
     const VVCSPS *sps           = fc->ps.sps;
     const CodingUnit *cu        = lc->cu;
-    const MvField *tab_mvf      = fc->tab.mvf;
-    const int min_pu_width      = fc->ps.pps->min_pu_width;
 
     if (!n->checked) {
         n->checked = 1;
@@ -659,8 +661,6 @@ static int check_available(Neighbour *n, const VVCLocalContext *lc, const int ch
 static const MvField *mv_merge_candidate(const VVCLocalContext *lc, const int x_cand, const int y_cand)
 {
     const VVCFrameContext *fc   = lc->fc;
-    const int min_pu_width      = fc->ps.pps->min_pu_width;
-    const MvField* tab_mvf      = fc->tab.mvf;
     const MvField *mvf          = &TAB_MVF(x_cand, y_cand);
 
     return mvf;
@@ -894,7 +894,6 @@ static void affine_cps_from_nb(const VVCLocalContext *lc,
     const int y0                = cu->y0;
     const int cb_width          = cu->cb_width;
     const int cb_height         = cu->cb_height;
-    const MvField* tab_mvf      = fc->tab.mvf;
     const int min_cb_log2_size  = fc->ps.sps->min_cb_log2_size_y;
     const int min_cb_width      = fc->ps.pps->min_cb_width;
 
@@ -904,23 +903,26 @@ static void affine_cps_from_nb(const VVCLocalContext *lc,
     const Mv *l, *r;
     int mv_scale_hor, mv_scale_ver, d_hor_x, d_ver_x, d_hor_y, d_ver_y, motion_model_idc_nb;
     if (is_ctb_boundary) {
-        const int min_pu_width = fc->ps.pps->min_pu_width;
         l = &TAB_MVF(x_nb, y_nb + nbh - 1).mv[lx];
         r = &TAB_MVF(x_nb + nbw - 1, y_nb + nbh - 1).mv[lx];
     } else {
-        const int x = x_nb >> min_cb_log2_size;
-        const int y = y_nb >> min_cb_log2_size;
-        motion_model_idc_nb  = SAMPLE_CTB(fc->tab.mmi, x, y);
+        const VVCAffineCP *cp = affine_edge_cp(fc, x_nb, y_nb, nbw);
+        const int x           = x_nb >> min_cb_log2_size;
+        const int y           = y_nb >> min_cb_log2_size;
 
-        l = &TAB_CP_MV(lx, x_nb, y_nb);
-        r = &TAB_CP_MV(lx, x_nb + nbw - 1, y_nb) + 1;
+        motion_model_idc_nb = SAMPLE_CTB(fc->tab.cu_flags, x, y).motion_model_idc;
+
+        if (!cp)
+            cp = &lc->affine_cp[affine_cu_idx(x_nb, y_nb)];
+        l = cp->mv[lx];
+        r = l + 1;
     }
     mv_scale_hor = l->x * (1 << 7);
     mv_scale_ver = l->y * (1 << 7);
     d_hor_x = (r->x - l->x) * (1 << (7 - log2_nbw));
     d_ver_x = (r->y - l->y) * (1 << (7 - log2_nbw));
     if (!is_ctb_boundary && motion_model_idc_nb == MOTION_6_PARAMS_AFFINE) {
-        const Mv* lb = &TAB_CP_MV(lx, x_nb, y_nb + nbh - 1) + 2;
+        const Mv *lb = l + 2;
         d_hor_y = (lb->x - l->x) * (1 << (7 - log2_nbh));
         d_ver_y = (lb->y - l->y) * (1 << (7 - log2_nbh));
     } else {
@@ -952,10 +954,13 @@ static int affine_neighbour_cb(const VVCFrameContext *fc, const int x_nb, const 
     const int min_cb_width      = fc->ps.pps->min_cb_width;
     const int x                 = x_nb >> log2_min_cb_size;
     const int y                 = y_nb >> log2_min_cb_size;
-    const int motion_model_idc  = SAMPLE_CTB(fc->tab.mmi, x, y);
+    const int motion_model_idc  = SAMPLE_CTB(fc->tab.cu_flags, x, y).motion_model_idc;
     if (motion_model_idc) {
-        *x_cb = SAMPLE_CTB(fc->tab.cb_pos_x[0],  x, y);
-        *y_cb = SAMPLE_CTB(fc->tab.cb_pos_y[0],  x, y);
+        const MvField *mvf = &TAB_MVF(x_nb, y_nb);
+        const int mask     = fc->ps.sps->ctb_size_y - 1;
+
+        *x_cb = (x_nb & ~mask) + mvf->affine_x;
+        *y_cb = (y_nb & ~mask) + mvf->affine_y;
         *cbw  = SAMPLE_CTB(fc->tab.cb_width[0],  x, y);
         *cbh  = SAMPLE_CTB(fc->tab.cb_height[0], x, y);
     }
@@ -970,9 +975,7 @@ static int affine_merge_candidate(const VVCLocalContext *lc, const int x_cand, c
 
     motion_model_idc = affine_neighbour_cb(fc, x_cand, y_cand, &x, &y, &w, &h);
     if (motion_model_idc) {
-        const int min_pu_width = fc->ps.pps->min_pu_width;
-        const MvField* tab_mvf = fc->tab.mvf;
-        const MvField *mvf = &TAB_MVF(x, y);
+        const MvField *mvf = &TAB_MVF(x_cand, y_cand);
 
         mi->bcw_idx   = mvf->bcw_idx;
         mi->pred_flag = mvf->pred_flag;
@@ -1004,8 +1007,6 @@ static int affine_merge_from_nbs(NeighbourContext *ctx, const NeighbourIdx *nbs,
 static const MvField* derive_corner_mvf(NeighbourContext *ctx, const NeighbourIdx *neighbour, const int num_neighbour)
 {
     const VVCFrameContext *fc   = ctx->lc->fc;
-    const MvField *tab_mvf      = fc->tab.mvf;
-    const int min_pu_width      = fc->ps.pps->min_pu_width;
     for (int i = 0; i < num_neighbour; i++) {
         Neighbour *n = &ctx->neighbours[neighbour[i]];
         if (check_available(n, ctx->lc, 1)) {
@@ -1112,7 +1113,8 @@ static int sb_temporal_luma_motion_data(const VVCLocalContext *lc, const MvField
 
 
 //8.5.5.3 Derivation process for subblock-based temporal merging candidates
-static int sb_temporal_merge_candidate(const VVCLocalContext* lc, NeighbourContext *nctx, PredictionUnit *pu)
+static int sb_temporal_merge_candidate(const VVCLocalContext *lc,
+    NeighbourContext *nctx, PredictionUnit *pu, const int merge_subblock_idx)
 {
     const VVCFrameContext *fc   = lc->fc;
     const CodingUnit *cu        = lc->cu;
@@ -1143,6 +1145,10 @@ static int sb_temporal_merge_candidate(const VVCLocalContext* lc, NeighbourConte
         const int sbw = cu->cb_width / mi->num_sb_x;
         const int sbh = cu->cb_height / mi->num_sb_y;
         MvField mvf = {0};
+
+        if (merge_subblock_idx)
+            return 1;
+
         for (int sby = 0; sby < mi->num_sb_y; sby++) {
             for (int sbx = 0; sbx < mi->num_sb_x; sbx++) {
                 int x = x0 + sbx * sbw;
@@ -1404,7 +1410,7 @@ static int sb_mv_merge_mode(const VVCLocalContext *lc, const int merge_subblock_
     init_neighbour_context(&nctx, lc);
 
     //SbCol
-    if (sb_temporal_merge_candidate(lc, &nctx, pu)) {
+    if (sb_temporal_merge_candidate(lc, &nctx, pu, merge_subblock_idx)) {
         if (merge_subblock_idx == num_cands)
             return 1;
         num_cands++;
@@ -1454,8 +1460,6 @@ static int mvp_candidate(const VVCLocalContext *lc, const int x_cand, const int 
 {
     const VVCFrameContext *fc       = lc->fc;
     const RefPicList *rpl           = lc->sc->rpl;
-    const int min_pu_width          = fc->ps.pps->min_pu_width;
-    const MvField* tab_mvf          = fc->tab.mvf;
     const MvField *mvf              = &TAB_MVF(x_cand, y_cand);
     const PredFlag maskx = lx + 1;
     const int poc = rpl[lx].refs[ref_idx[lx]].poc;
@@ -1485,9 +1489,7 @@ static int affine_mvp_candidate(const VVCLocalContext *lc,
 
     motion_model_idc = affine_neighbour_cb(fc, x_cand, y_cand, &x_nb, &y_nb, &nbw, &nbh);
     if (motion_model_idc) {
-        const int min_pu_width = fc->ps.pps->min_pu_width;
-        const MvField* tab_mvf = fc->tab.mvf;
-        const MvField *mvf = &TAB_MVF(x_nb, y_nb);
+        const MvField *mvf = &TAB_MVF(x_cand, y_cand);
         RefPicList* rpl = lc->sc->rpl;
         const PredFlag maskx = lx + 1;
         const int poc = rpl[lx].refs[ref_idx[lx]].poc;
@@ -1599,7 +1601,8 @@ static int mvp_history_candidates(const VVCLocalContext *lc,
         for (int j = 0; j < 2; j++) {
             const int ly = (j ? !lx : lx);
             PredFlag mask = PF_L0 + ly;
-            if ((h->pred_flag & mask) && poc == rpl[ly].refs[h->ref_idx[ly]].poc) {
+            if ((h->pred_flag & mask) && poc == rpl[ly].refs[h->ref_idx[ly]].poc &&
+                rpl[lx].refs[ref_idx].layer_id == rpl[ly].refs[h->ref_idx[ly]].layer_id) {
                 if (mvp_lx_flag == num_cands) {
                     *mv = h->mv[ly];
                     ff_vvc_round_mv(mv, amvr_shift, amvr_shift);
@@ -1647,8 +1650,6 @@ static int ibc_spatial_candidates(const VVCLocalContext *lc, const int merge_idx
 {
     const CodingUnit *cu      = lc->cu;
     const VVCFrameContext *fc = lc->fc;
-    const int min_pu_width    = fc->ps.pps->min_pu_width;
-    const MvField *tab_mvf    = fc->tab.mvf;
     const int is_gt4by4       = (cu->cb_width * cu->cb_height) > 16;
     int num_cands             = 0;
 
@@ -1770,8 +1771,6 @@ static int affine_mvp_constructed_cp(NeighbourContext *ctx,
 {
     const VVCLocalContext *lc       = ctx->lc;
     const VVCFrameContext *fc       = lc->fc;
-    const MvField *tab_mvf          = fc->tab.mvf;
-    const int min_pu_width          = fc->ps.pps->min_pu_width;
     const RefPicList* rpl           = lc->sc->rpl;
     int available                   = 0;
 
@@ -1901,30 +1900,8 @@ void ff_vvc_affine_mvp(VVCLocalContext *lc, const int *mvp_lx_flag, const int am
         affine_mvp(lc, mvp_lx_flag[L1], L1, mi->ref_idx, amvr_shift, mi->motion_model_idc, &mi->mv[L1][0]);
 }
 
-//8.5.2.14 Rounding process for motion vectors
-void ff_vvc_round_mv(Mv *mv, const int lshift, const int rshift)
-{
-    if (rshift) {
-        const int offset = 1 << (rshift - 1);
-        mv->x = ((mv->x + offset - (mv->x >= 0)) >> rshift) * (1 << lshift);
-        mv->y = ((mv->y + offset - (mv->y >= 0)) >> rshift) * (1 << lshift);
-    } else {
-        mv->x = mv->x * (1 << lshift);
-        mv->y = mv->y * (1 << lshift);
-    }
-}
-
-#define MV_BITS 18
-#define MV_MIN  (-(1 << (MV_BITS - 1)))
-#define MV_MAX  ((1 << (MV_BITS - 1)) - 1)
-
-void ff_vvc_clip_mv(Mv *mv)
-{
-    mv->x = av_clip(mv->x, MV_MIN, MV_MAX);
-    mv->y = av_clip(mv->y, MV_MIN, MV_MAX);
-}
-
-#define MV_WRAP(v) ((((v) & ((1 << MV_BITS) - 1)) ^ (1 << (MV_BITS - 1))) + MV_MIN)
+#define MV_MIN     (-(1 << (VVC_MV_BITS - 1)))
+#define MV_WRAP(v) ((((v) & ((1 << VVC_MV_BITS) - 1)) ^ (1 << (VVC_MV_BITS - 1))) + MV_MIN)
 
 void ff_vvc_wrap_mv(Mv *mv)
 {
@@ -1971,8 +1948,6 @@ void ff_vvc_update_hmvp(VVCLocalContext *lc, const MotionInfo *mi)
 {
     const VVCFrameContext *fc   = lc->fc;
     const CodingUnit *cu        = lc->cu;
-    const int min_pu_width      = fc->ps.pps->min_pu_width;
-    const MvField *tab_mvf      = fc->tab.mvf;
     EntryPoint *ep              = lc->ep;
 
     if (cu->pred_mode == MODE_IBC) {
@@ -1984,12 +1959,4 @@ void ff_vvc_update_hmvp(VVCLocalContext *lc, const MotionInfo *mi)
             return;
         update_hmvp(ep->hmvp, &ep->num_hmvp, &TAB_MVF(cu->x0, cu->y0), compare_mv_ref_idx);
     }
-}
-
-MvField* ff_vvc_get_mvf(const VVCFrameContext *fc, const int x0, const int y0)
-{
-    const int min_pu_width  = fc->ps.pps->min_pu_width;
-    MvField* tab_mvf        = fc->tab.mvf;
-
-    return &TAB_MVF(x0, y0);
 }

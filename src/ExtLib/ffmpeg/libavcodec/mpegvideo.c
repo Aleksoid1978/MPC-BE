@@ -121,8 +121,9 @@ static av_cold void free_duplicate_context(MpegEncContext *s)
     if (!s)
         return;
 
-    av_freep(&s->sc.edge_emu_buffer);
+    av_freep(&s->sc.edge_emu_buffer_base);
     av_freep(&s->sc.scratchpad_buf);
+    s->sc.edge_emu_buffer = NULL;
     s->sc.obmc_scratchpad = NULL;
     s->sc.linesize = 0;
 }
@@ -153,7 +154,7 @@ int ff_update_duplicate_context(MpegEncContext *dst, const MpegEncContext *src)
 #define RESTORE(T, member) dst->member = member;
     COPY(RESTORE)
 
-    ret = ff_mpv_framesize_alloc(dst->avctx, &dst->sc, dst->linesize);
+    ret = ff_mpv_framesize_alloc(dst->avctx, &dst->sc, dst->linesize, dst->uvlinesize);
     if (ret < 0) {
         av_log(dst->avctx, AV_LOG_ERROR, "failed to allocate context "
                "scratch buffers.\n");
@@ -470,10 +471,11 @@ void ff_clean_intra_table_entries(MpegEncContext *s)
 }
 
 void ff_init_block_index(MpegEncContext *s){ //FIXME maybe rename
-    const int linesize   = s->cur_pic.linesize[0]; //not s->linesize as this would be wrong for field pics
-    const int uvlinesize = s->cur_pic.linesize[1];
+    const ptrdiff_t linesize   = s->cur_pic.linesize[0]; //not s->linesize as this would be wrong for field pics
+    const ptrdiff_t uvlinesize = s->cur_pic.linesize[1];
     const int width_of_mb = (4 + (s->avctx->bits_per_raw_sample > 8)) - s->avctx->lowres;
     const int height_of_mb = 4 - s->avctx->lowres;
+    int mb_y = s->mb_y;
 
     s->block_index[0]= s->b8_stride*(s->mb_y*2    ) - 2 + s->mb_x*2;
     s->block_index[1]= s->b8_stride*(s->mb_y*2    ) - 1 + s->mb_x*2;
@@ -487,16 +489,13 @@ void ff_init_block_index(MpegEncContext *s){ //FIXME maybe rename
     s->dest[1] = s->cur_pic.data[1] + (int)((s->mb_x - 1U) << (width_of_mb - s->chroma_x_shift));
     s->dest[2] = s->cur_pic.data[2] + (int)((s->mb_x - 1U) << (width_of_mb - s->chroma_x_shift));
 
-    if (s->picture_structure == PICT_FRAME) {
-        s->dest[0] += s->mb_y *   linesize << height_of_mb;
-        s->dest[1] += s->mb_y * uvlinesize << (height_of_mb - s->chroma_y_shift);
-        s->dest[2] += s->mb_y * uvlinesize << (height_of_mb - s->chroma_y_shift);
-    } else {
-        s->dest[0] += (s->mb_y>>1) *   linesize << height_of_mb;
-        s->dest[1] += (s->mb_y>>1) * uvlinesize << (height_of_mb - s->chroma_y_shift);
-        s->dest[2] += (s->mb_y>>1) * uvlinesize << (height_of_mb - s->chroma_y_shift);
-        av_assert1((s->mb_y&1) == (s->picture_structure == PICT_BOTTOM_FIELD));
+    if (s->picture_structure != PICT_FRAME) {
+        av_assert1((mb_y & 1) == (s->picture_structure == PICT_BOTTOM_FIELD));
+        mb_y >>= 1;
     }
+    s->dest[0] += (mb_y <<  height_of_mb)                      * linesize;
+    s->dest[1] += (mb_y << (height_of_mb - s->chroma_y_shift)) * uvlinesize;
+    s->dest[2] += (mb_y << (height_of_mb - s->chroma_y_shift)) * uvlinesize;
 }
 
 /**

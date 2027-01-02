@@ -30,7 +30,7 @@ TARGET_LIB         = $(TARGET_LIB_DIR)/ffmpeg.lib
 ARSCRIPT           = $(OBJ_DIR)script.ar
 
 # Compiler and NASM flags
-CFLAGS = -I. -Icompat/atomics/win32 -Icompat/windows \
+CFLAGS = -I. -Icompat/atomics/win32 -Icompat/stdbit -Icompat/windows \
 	   -DHAVE_AV_CONFIG_H -D_ISOC99_SOURCE -D_XOPEN_SOURCE=600 \
 	   -D_LARGEFILE_SOURCE -D_FILE_OFFSET_BITS=64 -DOPJ_STATIC \
 	   -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 -DWIN32_LEAN_AND_MEAN \

@@ -1643,7 +1643,7 @@ typedef struct AVCodecContext {
 
     /**
      * profile
-     * - encoding: Set by user.
+     * - encoding: Set by user. Some encoders select a profile when unspecified.
      * - decoding: Set by libavcodec.
      * See the AV_PROFILE_* defines in defs.h.
      */
@@ -1652,8 +1652,8 @@ typedef struct AVCodecContext {
     /**
      * Encoding level descriptor.
      * - encoding: Set by user, corresponds to a specific level defined by the
-     *   codec, usually corresponding to the profile level, if not specified it
-     *   is set to AV_LEVEL_UNKNOWN.
+     *   codec, usually corresponding to the profile level. Some encoders
+     *   select a level when this is set to AV_LEVEL_UNKNOWN.
      * - decoding: Set by libavcodec.
      * See AV_LEVEL_* in defs.h.
      */
@@ -2964,6 +2964,12 @@ int avcodec_fill_audio_frame(AVFrame *frame, int nb_channels,
  *
  * @note for decoders, this function just releases any references the decoder
  * might keep internally, but the caller's references remain valid.
+ *
+ * @note for audio decoders that have decoded audio since they were opened,
+ * this also drops the samples still to be skipped from the initial delay
+ * (AVCodecContext.delay) or from a start skip (AV_PKT_DATA_SKIP_SAMPLES).
+ * To decode from the start of a stream after that, supply its start skip on
+ * the first packet using AV_PKT_DATA_SKIP_SAMPLES, or open a new decoder.
  *
  * @note for encoders, this function will only do something if the encoder
  * declares support for AV_CODEC_CAP_ENCODER_FLUSH. When called, the encoder

@@ -206,7 +206,7 @@ static void await_references(const H264Context *h, H264SliceContext *sl)
 static av_always_inline void mc_dir_part(const H264Context *h, H264SliceContext *sl,
                                          H264Ref *pic,
                                          int n, int square, int height,
-                                         int delta, int list,
+                                         ptrdiff_t delta, int list,
                                          uint8_t *dest_y, uint8_t *dest_cb,
                                          uint8_t *dest_cr,
                                          int src_x_offset, int src_y_offset,
@@ -255,33 +255,28 @@ static av_always_inline void mc_dir_part(const H264Context *h, H264SliceContext 
         return;
 
     if (chroma_idc == 3 /* yuv444 */) {
-        src_cb = pic->data[1] + offset;
-        if (emu) {
-            h->vdsp.emulated_edge_mc(sl->edge_emu_buffer,
-                                     src_cb - (2 << pixel_shift) - 2 * sl->mb_linesize,
-                                     sl->mb_linesize, sl->mb_linesize,
-                                     16 + 5, 16 + 5 /*FIXME*/,
-                                     full_mx - 2, full_my - 2,
-                                     pic_width, pic_height);
-            src_cb = sl->edge_emu_buffer + (2 << pixel_shift) + 2 * sl->mb_linesize;
-        }
-        qpix_op[luma_xy](dest_cb, src_cb, sl->mb_linesize); // FIXME try variable height perhaps?
-        if (!square)
-            qpix_op[luma_xy](dest_cb + delta, src_cb + delta, sl->mb_linesize);
+        const ptrdiff_t stride = sl->mb_uvlinesize;
 
-        src_cr = pic->data[2] + offset;
-        if (emu) {
-            h->vdsp.emulated_edge_mc(sl->edge_emu_buffer,
-                                     src_cr - (2 << pixel_shift) - 2 * sl->mb_linesize,
-                                     sl->mb_linesize, sl->mb_linesize,
-                                     16 + 5, 16 + 5 /*FIXME*/,
-                                     full_mx - 2, full_my - 2,
-                                     pic_width, pic_height);
-            src_cr = sl->edge_emu_buffer + (2 << pixel_shift) + 2 * sl->mb_linesize;
+        offset = full_mx * (1 << pixel_shift) + full_my * stride;
+        // The second block is either right of the first one or below it.
+        if (delta == height / 2 * sl->mb_linesize)
+            delta = height / 2 * stride;
+
+        for (int i = 1; i <= 2; i++) {
+            uint8_t *dst = i == 1 ? dest_cb : dest_cr;
+            uint8_t *src = pic->data[i] + offset;
+
+            if (emu) {
+                h->vdsp.emulated_edge_mc(sl->edge_emu_buffer,
+                                         src - (2 << pixel_shift) - 2 * stride,
+                                         stride, stride, 16 + 5, 16 + 5 /*FIXME*/,
+                                         full_mx - 2, full_my - 2, pic_width, pic_height);
+                src = sl->edge_emu_buffer + (2 << pixel_shift) + 2 * stride;
+            }
+            qpix_op[luma_xy](dst, src, stride); // FIXME try variable height perhaps?
+            if (!square)
+                qpix_op[luma_xy](dst + delta, src + delta, stride);
         }
-        qpix_op[luma_xy](dest_cr, src_cr, sl->mb_linesize); // FIXME try variable height perhaps?
-        if (!square)
-            qpix_op[luma_xy](dest_cr + delta, src_cr + delta, sl->mb_linesize);
         return;
     }
 
@@ -321,7 +316,7 @@ static av_always_inline void mc_dir_part(const H264Context *h, H264SliceContext 
 
 static av_always_inline void mc_part_std(const H264Context *h, H264SliceContext *sl,
                                          int n, int square,
-                                         int height, int delta,
+                                         int height, ptrdiff_t delta,
                                          uint8_t *dest_y, uint8_t *dest_cb,
                                          uint8_t *dest_cr,
                                          int x_offset, int y_offset,
@@ -337,8 +332,8 @@ static av_always_inline void mc_part_std(const H264Context *h, H264SliceContext 
 
     dest_y += (2 * x_offset << pixel_shift) + 2 * y_offset * sl->mb_linesize;
     if (chroma_idc == 3 /* yuv444 */) {
-        dest_cb += (2 * x_offset << pixel_shift) + 2 * y_offset * sl->mb_linesize;
-        dest_cr += (2 * x_offset << pixel_shift) + 2 * y_offset * sl->mb_linesize;
+        dest_cb += (2 * x_offset << pixel_shift) + 2 * y_offset * sl->mb_uvlinesize;
+        dest_cr += (2 * x_offset << pixel_shift) + 2 * y_offset * sl->mb_uvlinesize;
     } else if (chroma_idc == 2 /* yuv422 */) {
         dest_cb += (x_offset << pixel_shift) + 2 * y_offset * sl->mb_uvlinesize;
         dest_cr += (x_offset << pixel_shift) + 2 * y_offset * sl->mb_uvlinesize;
@@ -369,7 +364,7 @@ static av_always_inline void mc_part_std(const H264Context *h, H264SliceContext 
 
 static av_always_inline void mc_part_weighted(const H264Context *h, H264SliceContext *sl,
                                               int n, int square,
-                                              int height, int delta,
+                                              int height, ptrdiff_t delta,
                                               uint8_t *dest_y, uint8_t *dest_cb,
                                               uint8_t *dest_cr,
                                               int x_offset, int y_offset,
@@ -389,8 +384,8 @@ static av_always_inline void mc_part_weighted(const H264Context *h, H264SliceCon
         chroma_height     = height;
         chroma_weight_avg = luma_weight_avg;
         chroma_weight_op  = luma_weight_op;
-        dest_cb += (2 * x_offset << pixel_shift) + 2 * y_offset * sl->mb_linesize;
-        dest_cr += (2 * x_offset << pixel_shift) + 2 * y_offset * sl->mb_linesize;
+        dest_cb += (2 * x_offset << pixel_shift) + 2 * y_offset * sl->mb_uvlinesize;
+        dest_cr += (2 * x_offset << pixel_shift) + 2 * y_offset * sl->mb_uvlinesize;
     } else if (chroma_idc == 2 /* yuv422 */) {
         chroma_height = height;
         dest_cb      += (x_offset << pixel_shift) + 2 * y_offset * sl->mb_uvlinesize;
@@ -492,13 +487,14 @@ static av_always_inline void prefetch_motion(const H264Context *h, H264SliceCont
         const int mx  = (sl->mv_cache[list][scan8[0]][0] >> 2) + 16 * sl->mb_x + 8;
         const int my  = (sl->mv_cache[list][scan8[0]][1] >> 2) + 16 * sl->mb_y;
         uint8_t **src = sl->ref_list[list][refn].data;
-        int off       =  mx * (1<< pixel_shift) +
+        ptrdiff_t off =  mx * (1<< pixel_shift) +
                         (my + (sl->mb_x & 3) * 4) * sl->mb_linesize +
                         (64 << pixel_shift);
         h->vdsp.prefetch(src[0] + off, sl->linesize, 4);
         if (chroma_idc == 3 /* yuv444 */) {
-            h->vdsp.prefetch(src[1] + off, sl->linesize, 4);
-            h->vdsp.prefetch(src[2] + off, sl->linesize, 4);
+            off += (my + (sl->mb_x & 3) * 4) * (sl->mb_uvlinesize - sl->mb_linesize);
+            h->vdsp.prefetch(src[1] + off, sl->uvlinesize, 4);
+            h->vdsp.prefetch(src[2] + off, sl->uvlinesize, 4);
         } else {
             off= ((mx>>1)+64) * (1<<pixel_shift) + ((my>>1) + (sl->mb_x&7))*sl->uvlinesize;
             h->vdsp.prefetch(src[1] + off, src[2] - src[1], 2);
@@ -509,7 +505,7 @@ static av_always_inline void prefetch_motion(const H264Context *h, H264SliceCont
 static av_always_inline void xchg_mb_border(const H264Context *h, H264SliceContext *sl,
                                             uint8_t *src_y,
                                             uint8_t *src_cb, uint8_t *src_cr,
-                                            int linesize, int uvlinesize,
+                                            ptrdiff_t linesize, ptrdiff_t uvlinesize,
                                             int xchg, int chroma444,
                                             int simple, int pixel_shift)
 {
@@ -617,7 +613,7 @@ static av_always_inline void hl_decode_mb_predict_luma(const H264Context *h,
                                                        int transform_bypass,
                                                        int pixel_shift,
                                                        const int *block_offset,
-                                                       int linesize,
+                                                       ptrdiff_t linesize,
                                                        uint8_t *dest_y, int p)
 {
     void (*idct_add)(uint8_t *dst, int16_t *block, ptrdiff_t stride);
@@ -676,7 +672,7 @@ static av_always_inline void hl_decode_mb_predict_luma(const H264Context *h,
                     uint64_t tr_high;
                     if (dir == DIAG_DOWN_LEFT_PRED || dir == VERT_LEFT_PRED) {
                         const int topright_avail = (sl->topright_samples_available << i) & 0x8000;
-                        av_assert2(sl->mb_y || linesize <= block_offset[i]);
+                        av_assert2(sl->mb_y || FFABS(linesize) <= FFABS(block_offset[i]));
                         if (!topright_avail) {
                             if (pixel_shift) {
                                 tr_high  = ((uint16_t *)ptr)[3 - linesize / 2] * 0x0001000100010001ULL;
@@ -730,7 +726,7 @@ static av_always_inline void hl_decode_mb_idct_luma(const H264Context *h, H264Sl
                                                     int transform_bypass,
                                                     int pixel_shift,
                                                     const int *block_offset,
-                                                    int linesize,
+                                                    ptrdiff_t linesize,
                                                     uint8_t *dest_y, int p)
 {
     void (*idct_add)(uint8_t *dst, int16_t *block, ptrdiff_t stride);

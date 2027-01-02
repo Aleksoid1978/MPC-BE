@@ -1311,9 +1311,14 @@ static int filter_frame(AVFilterLink *inlink, AVFrame *buf, int eof)
         av_frame_free(&buf);
         return ret;
     }
-    if (strcmp(s->ch_layout_str, "all"))
-        av_channel_layout_from_string(&s->ch_layout,
-                                      s->ch_layout_str);
+    if (strcmp(s->ch_layout_str, "all")) {
+        ret = av_channel_layout_from_string(&s->ch_layout,
+                                            s->ch_layout_str);
+        if (ret < 0) {
+            av_frame_free(&buf);
+            return ret;
+        }
+    }
 
     if (av_frame_is_writable(buf) && s->block_samples == 0) {
         out_buf = buf;
@@ -1414,6 +1419,15 @@ static int process_command(AVFilterContext *ctx, const char *cmd, const char *ar
 {
     AVFilterLink *outlink = ctx->outputs[0];
     int ret;
+
+    if ((!strcmp(cmd, "channels") || !strcmp(cmd, "c")) && strcmp(args, "all")) {
+        AVChannelLayout layout = { 0 };
+
+        ret = av_channel_layout_from_string(&layout, args);
+        if (ret < 0)
+            return ret;
+        av_channel_layout_uninit(&layout);
+    }
 
     ret = ff_filter_process_command(ctx, cmd, args, res, res_len, flags);
     if (ret < 0)

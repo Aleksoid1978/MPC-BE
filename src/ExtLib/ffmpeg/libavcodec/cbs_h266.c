@@ -249,6 +249,98 @@ static int FUNC_H266(name) args
 
 
 
+// 8.3.1 Decoding process for picture order count
+int ff_vvc_compute_poc(const H266RawPictureHeader *ph, const H266RawSPS *sps,
+                       int poc_tid0, int is_clvss)
+{
+    const int max_poc_lsb       = 1 << (sps->sps_log2_max_pic_order_cnt_lsb_minus4 + 4);
+    const int prev_poc_lsb      = (unsigned)poc_tid0 & (max_poc_lsb - 1);
+    const int prev_poc_msb      = poc_tid0 - prev_poc_lsb;
+    const int poc_lsb           = ph->ph_pic_order_cnt_lsb;
+    unsigned poc_msb;
+
+    if (ph->ph_poc_msb_cycle_present_flag) {
+        poc_msb = ph->ph_poc_msb_cycle_val * max_poc_lsb;
+    } else if (is_clvss) {
+        poc_msb = 0;
+    } else {
+        if (poc_lsb < prev_poc_lsb && prev_poc_lsb - poc_lsb >= max_poc_lsb / 2)
+            poc_msb = prev_poc_msb + (unsigned)max_poc_lsb;
+        else if (poc_lsb > prev_poc_lsb && poc_lsb - prev_poc_lsb > max_poc_lsb / 2)
+            poc_msb = prev_poc_msb - (unsigned)max_poc_lsb;
+        else
+            poc_msb = prev_poc_msb;
+    }
+
+    return poc_msb + poc_lsb;
+}
+
+// 7.4.2.4.3 Order of PUs and their association to AUs
+int ff_vvc_is_au_start(H266AUContext *au, const H266RawSlice *slice,
+                       int nut, int aud, int is_clvss)
+{
+    const H266RawNALUnitHeader *nal = &slice->header.nal_unit_header;
+    const int layer_id              = nal->nuh_layer_id;
+    const uint64_t mask             = UINT64_C(1) << layer_id;
+    const int lsb                   = slice->ph->ph_pic_order_cnt_lsb;
+    int start = aud || !au->layers || layer_id <= au->last_layer || lsb != au->poc_lsb;
+    int poc;
+
+    // 8.3.1: a picture inherits the POC of a reference layer in the AU.
+    if (!start && slice->vps && (slice->vps->ref_layers[layer_id] & au->layers))
+        poc = au->poc;
+    else
+        poc = ff_vvc_compute_poc(slice->ph, slice->sps, au->poc_tid0[layer_id],
+                                 is_clvss || !(au->poc_tid0_valid & mask));
+
+    if (poc != au->poc)
+        start = 1;
+    if (start)
+        au->layers = 0;
+
+    au->last_layer = layer_id;
+    au->poc_lsb    = lsb;
+    au->poc        = poc;
+    au->layers    |= mask;
+
+    if (nal->nuh_temporal_id_plus1 == 1 && !slice->ph->ph_non_ref_pic_flag &&
+        nut != VVC_RADL_NUT && nut != VVC_RASL_NUT) {
+        au->poc_tid0[layer_id] = poc;
+        au->poc_tid0_valid    |= mask;
+    }
+
+    return start;
+}
+
+// H.266 (V4) 3.118: a RASL picture has at least one RASL slice and
+// otherwise only RASL or RADL slices. Use TRAIL_NUT for other mixtures
+// signalled by the PPS (7.4.3.5).
+enum VVCNALUnitType ff_vvc_get_picture_nal_unit_type(const CodedBitstreamContext *cbc,
+                                                     const H266RawSlice *slice,
+                                                     int start, int end)
+{
+    const H266RawNALUnitHeader *header    = &slice->header.nal_unit_header;
+    const CodedBitstreamH266Context *h266 = cbc->priv_data;
+    int has_rasl = 0;
+
+    if (!slice->pps->pps_mixed_nalu_types_in_pic_flag)
+        return header->nal_unit_type;
+
+    for (int i = start; i < end; i++) {
+        const H2645NAL *nal = &h266->common.read_packet.nals[i];
+        const int nut      = nal->type;
+        const int is_slice = nut <= VVC_RASL_NUT || (nut >= VVC_IDR_W_RADL && nut <= VVC_GDR_NUT);
+
+        if (!is_slice || nal->nuh_layer_id != header->nuh_layer_id)
+            continue;
+        if (nut != VVC_RASL_NUT && nut != VVC_RADL_NUT)
+            return VVC_TRAIL_NUT;
+        has_rasl |= nut == VVC_RASL_NUT;
+    }
+
+    return has_rasl ? VVC_RASL_NUT : VVC_TRAIL_NUT;
+}
+
 static int cbs_h266_split_fragment(CodedBitstreamContext *ctx,
                                    CodedBitstreamFragment *frag,
                                    int header)
@@ -372,6 +464,40 @@ static int cbs_h266_replace_ ## ps_var(CodedBitstreamContext *ctx, \
 cbs_h266_replace_ps(VPS, vps, vps_video_parameter_set_id)
 cbs_h266_replace_ps(PPS, pps, pps_pic_parameter_set_id)
 
+static int cbs_h266_cache_vps(CodedBitstreamContext *ctx, CodedBitstreamUnit *unit, int read)
+{
+    CodedBitstreamH266Context *h266 = ctx->priv_data;
+    const H266RawVPS *vps = unit->content;
+    const unsigned id    = vps->vps_video_parameter_set_id;
+    AVBufferRef *rbsp    = NULL;
+    int err;
+
+    if (read) {
+        const AVBufferRef *cached = h266->vps_rbsp[id];
+        const uint8_t *data       = unit->data + 2;
+        const size_t size         = unit->data_size - 2;
+
+        if (cached && cached->size == size && !memcmp(cached->data, data, size))
+            return 0;
+
+        rbsp = av_buffer_alloc(size);
+        if (!rbsp)
+            return AVERROR(ENOMEM);
+        memcpy(rbsp->data, data, size);
+    }
+
+    err = cbs_h266_replace_vps(ctx, unit);
+    if (err < 0) {
+        av_buffer_unref(&rbsp);
+        return err;
+    }
+
+    av_buffer_unref(&h266->vps_rbsp[id]);
+    h266->vps_rbsp[id] = rbsp;
+
+    return 0;
+}
+
 static int cbs_h266_replace_sps(CodedBitstreamContext *ctx,
                                 CodedBitstreamUnit *unit)
 {
@@ -448,7 +574,7 @@ static int cbs_h266_read_nal_unit(CodedBitstreamContext *ctx,
             if (err < 0)
                 return err;
 
-            err = cbs_h266_replace_vps(ctx, unit);
+            err = cbs_h266_cache_vps(ctx, unit, 1);
             if (err < 0)
                 return err;
         }
@@ -536,6 +662,12 @@ static int cbs_h266_read_nal_unit(CodedBitstreamContext *ctx,
             slice->ph     = h266->ph;
             slice->pps    = av_refstruct_ref(h266->pps[slice->ph->ph_pic_parameter_set_id]);
             slice->sps    = av_refstruct_ref(h266->sps[slice->pps->pps_seq_parameter_set_id]);
+            if (slice->sps->sps_video_parameter_set_id) {
+                H266RawVPS *vps = h266->vps[slice->sps->sps_video_parameter_set_id];
+
+                if (vps)
+                    slice->vps = av_refstruct_ref(vps);
+            }
 
             slice->header_size = pos / 8;
             slice->data_size = len - pos / 8;
@@ -605,7 +737,7 @@ static int cbs_h266_write_nal_unit(CodedBitstreamContext *ctx,
             if (err < 0)
                 return err;
 
-            err = cbs_h266_replace_vps(ctx, unit);
+            err = cbs_h266_cache_vps(ctx, unit, 0);
             if (err < 0)
                 return err;
         }
@@ -725,8 +857,10 @@ static av_cold void cbs_h266_flush(CodedBitstreamContext *ctx)
 {
     CodedBitstreamH266Context *h266 = ctx->priv_data;
 
-    for (int i = 0; i < FF_ARRAY_ELEMS(h266->vps); i++)
+    for (int i = 0; i < FF_ARRAY_ELEMS(h266->vps); i++) {
         av_refstruct_unref(&h266->vps[i]);
+        av_buffer_unref(&h266->vps_rbsp[i]);
+    }
     for (int i = 0; i < FF_ARRAY_ELEMS(h266->sps); i++)
         av_refstruct_unref(&h266->sps[i]);
     for (int i = 0; i < FF_ARRAY_ELEMS(h266->pps); i++)
@@ -747,6 +881,7 @@ static void cbs_h266_free_slice(AVRefStructOpaque unused, void *content)
 {
     H266RawSlice *slice = content;
     av_buffer_unref(&slice->data_ref);
+    av_refstruct_unref(&slice->vps);
     av_refstruct_unref(&slice->sps);
     av_refstruct_unref(&slice->pps);
     av_refstruct_unref(&slice->ph_ref);
@@ -768,8 +903,9 @@ static CodedBitstreamUnitTypeDescriptor cbs_h266_unit_types[] = {
         .content_type      = CBS_CONTENT_TYPE_INTERNAL_REFS,
         .content_size      = sizeof(H266RawVPS),
         .type.ref          = {
-            .nb_offsets = 2,
+            .nb_offsets = 3,
             .offsets    = { offsetof(H266RawVPS, vps_profile_tier_level),
+                            offsetof(H266RawVPS, vps_ols_timing_hrd_parameters),
                             offsetof(H266RawVPS, extension_data.data) }
         },
     },

@@ -154,7 +154,7 @@ typedef struct H266RawExtensionData {
 typedef struct H266DpbParameters {
     uint8_t dpb_max_dec_pic_buffering_minus1[VVC_MAX_SUBLAYERS];
     uint8_t dpb_max_num_reorder_pics[VVC_MAX_SUBLAYERS];
-    uint8_t dpb_max_latency_increase_plus1[VVC_MAX_SUBLAYERS];
+    uint32_t dpb_max_latency_increase_plus1[VVC_MAX_SUBLAYERS];
 } H266DpbParameters;
 
 typedef struct H266RefPicListStruct {
@@ -299,11 +299,20 @@ typedef struct H266RawVPS {
     uint8_t  vps_sublayer_cpb_params_present_flag;
     uint16_t vps_num_ols_timing_hrd_params_minus1;
     uint8_t  vps_hrd_max_tid[VVC_MAX_TOTAL_NUM_OLSS];
-    H266RawOlsTimingHrdParameters vps_ols_timing_hrd_parameters;
+    H266RawOlsTimingHrdParameters *vps_ols_timing_hrd_parameters;
+    AVBufferRef                   *vps_ols_timing_hrd_parameters_ref;
     uint8_t  vps_ols_timing_hrd_idx[VVC_MAX_TOTAL_NUM_OLSS];
 
     uint8_t  vps_extension_flag;
     H266RawExtensionData extension_data;
+
+    uint64_t ref_layers[VVC_MAX_LAYERS];                    ///< reference layers, indexed and masked by nuh_layer_id
+
+    // derived values, bit j of the masks refers to the layer with GeneralLayerIdx j
+    uint16_t total_num_olss;                                ///< TotalNumOlss
+    uint16_t multi_layer_ols_idx[VVC_MAX_TOTAL_NUM_OLSS];   ///< MultiLayerOlsIdx[], UINT16_MAX if single-layer
+    uint64_t ols_layers[VVC_MAX_TOTAL_NUM_OLSS];            ///< layers included in each OLS
+    uint64_t ols_output_layers[VVC_MAX_TOTAL_NUM_OLSS];     ///< output layers of each OLS
 } H266RawVPS;
 
 typedef struct H266RawSPS {
@@ -850,6 +859,7 @@ typedef struct H266RawSlice {
     size_t       data_size;
     int          data_bit_start;
 
+    H266RawVPS           *vps;     ///< RefStruct reference to referred-to VPS
     H266RawSPS           *sps;     ///< RefStruct reference to referred-to SPS
     H266RawPPS           *pps;     ///< RefStruct reference to referred-to PPS
     H266RawPictureHeader *ph;
@@ -868,10 +878,31 @@ typedef struct CodedBitstreamH266Context {
     // All currently available parameter sets.  These are updated when
     // any parameter set NAL unit is read/written with this context.
     H266RawVPS  *vps[VVC_MAX_VPS_COUNT]; ///< RefStruct references
+    AVBufferRef *vps_rbsp[VVC_MAX_VPS_COUNT];
     H266RawSPS  *sps[VVC_MAX_SPS_COUNT]; ///< RefStruct references
     H266RawPPS  *pps[VVC_MAX_PPS_COUNT]; ///< RefStruct references
     H266RawPictureHeader *ph;
     void *ph_ref; ///< RefStruct reference backing ph above
 } CodedBitstreamH266Context;
+
+typedef struct H266AUContext {
+    uint64_t layers;                      ///< layers seen in the current AU, by nuh_layer_id
+    uint64_t poc_tid0_valid;              ///< layers with a known poc_tid0[]
+    int poc_tid0[VVC_MAX_LAYERS];         ///< POC of prevTid0Pic, by nuh_layer_id
+    int last_layer;
+    int poc_lsb;
+    int poc;
+} H266AUContext;
+
+int ff_vvc_compute_poc(const H266RawPictureHeader *ph, const H266RawSPS *sps,
+                       int poc_tid0, int is_clvss);
+
+/** Update the AU state and return whether this picture starts a new AU. */
+int ff_vvc_is_au_start(H266AUContext *au, const H266RawSlice *slice,
+                       int nut, int aud, int is_clvss);
+
+enum VVCNALUnitType ff_vvc_get_picture_nal_unit_type(const CodedBitstreamContext *cbc,
+                                                     const H266RawSlice *slice,
+                                                     int start, int end);
 
 #endif /* AVCODEC_CBS_H266_H */

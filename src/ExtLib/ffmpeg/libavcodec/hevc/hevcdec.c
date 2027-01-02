@@ -3735,8 +3735,13 @@ static int hls_slice_data_wpp(HEVCContext *s, const H2645NAL *nal)
     if (pps->entropy_coding_sync_enabled_flag)
         s->avctx->execute2(s->avctx, hls_decode_entry_wpp, s->local_ctx, ret, s->sh.num_entry_point_offsets + 1);
 
-    for (int i = 0; i <= s->sh.num_entry_point_offsets; i++)
+    for (int i = 0; i <= s->sh.num_entry_point_offsets; i++) {
+        if (ret[i] < 0) {
+            res = ret[i];
+            break;
+        }
         res += ret[i];
+    }
 
     av_free(ret);
     return res;
@@ -4025,11 +4030,14 @@ static int set_side_data(HEVCContext *s)
     }
 
     if (s->sei.common.itut_t35.hdr_smpte2094_app5) {
+        /* Like HDR10+, keep App5 in the context until a new App5 SEI
+         * replaces it. */
         AVBufferRef *info_ref = av_buffer_ref(s->sei.common.itut_t35.hdr_smpte2094_app5);
         if (!info_ref)
             return AVERROR(ENOMEM);
-
-        ret = ff_frame_new_side_data_from_buf(s->avctx, out, AV_FRAME_DATA_DYNAMIC_HDR_SMPTE_2094_APP5, &info_ref);
+        ret = ff_frame_new_side_data_from_buf(s->avctx, out,
+                                              AV_FRAME_DATA_DYNAMIC_HDR_SMPTE_2094_APP5,
+                                              &info_ref);
         if (ret < 0)
             return ret;
     }
@@ -5129,6 +5137,11 @@ static int hevc_update_thread_context(AVCodecContext *dst,
 
     ret = av_buffer_replace(&s->sei.common.itut_t35.hdr_plus,
                             s0->sei.common.itut_t35.hdr_plus);
+    if (ret < 0)
+        return ret;
+
+    ret = av_buffer_replace(&s->sei.common.itut_t35.hdr_smpte2094_app5,
+                            s0->sei.common.itut_t35.hdr_smpte2094_app5);
     if (ret < 0)
         return ret;
 

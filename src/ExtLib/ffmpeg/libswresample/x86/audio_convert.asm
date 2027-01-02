@@ -46,6 +46,7 @@ cglobal pack_2ch_%2_to_%1_%3, 3, 4, 6, dst, src, len, src2
 %else
 pack_2ch_%2_to_%1_u_int %+ SUFFIX:
 %endif
+    movsxdifnidn lenq, lend
     lea     srcq , [srcq  + (1<<%5)*lenq]
     lea     src2q, [src2q + (1<<%5)*lenq]
     lea     dstq , [dstq  + (2<<%4)*lenq]
@@ -103,6 +104,7 @@ cglobal unpack_2ch_%2_to_%1_%3, 3, 4, 7, dst, src, len, dst2
 %else
 unpack_2ch_%2_to_%1_u_int %+ SUFFIX:
 %endif
+    movsxdifnidn lenq, lend
     lea     srcq , [srcq  + (2<<%5)*lenq]
     lea     dstq , [dstq  + (1<<%4)*lenq]
     lea     dst2q, [dst2q + (1<<%4)*lenq]
@@ -172,6 +174,7 @@ cglobal %2_to_%1_%3, 3, 3, 6, dst, src, len
 %else
 %2_to_%1_u_int %+ SUFFIX:
 %endif
+    movsxdifnidn lenq, lend
     lea     srcq , [srcq  + (1<<%5)*lenq]
     lea     dstq , [dstq  + (1<<%4)*lenq]
     neg     lenq

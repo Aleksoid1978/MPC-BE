@@ -85,10 +85,18 @@ typedef struct DecodeContext {
      */
     int draining_started;
 
+    /**
+     * An audio frame has been decoded since the decoder was opened, so
+     * AVCodecInternal.skip_samples may no longer be the initial delay.
+     */
+    int audio_decoded;
+
     int64_t pts_correction_num_faulty_pts; /// Number of incorrect PTS values so far
     int64_t pts_correction_num_faulty_dts; /// Number of incorrect DTS values so far
     int64_t pts_correction_last_pts;       /// PTS of the last frame
     int64_t pts_correction_last_dts;       /// DTS of the last frame
+
+    int64_t pkt_samples;                  /// Samples decoded from the current packet
 
     /**
      * Bitmask indicating for which side data types we prefer user-supplied
@@ -337,6 +345,8 @@ static int discard_samples(AVCodecContext *avctx, AVFrame *frame, int64_t *disca
     if (avci->frame_decoder)
         avctx = avci->frame_decoder;
 
+    decode_ctx(avci)->audio_decoded = 1;
+
     side = av_frame_get_side_data(frame, AV_FRAME_DATA_SKIP_SAMPLES);
     if (side && side->size >= 10) {
         int skip_samples = AV_RL32(side->data);
@@ -395,6 +405,8 @@ static int discard_samples(AVCodecContext *avctx, AVFrame *frame, int64_t *disca
                         frame->pkt_dts = av_sat_add64(frame->pkt_dts, diff_ts);
                     if (frame->duration >= diff_ts)
                         frame->duration = av_sat_sub64(frame->duration, diff_ts);
+                    else
+                        frame->duration = 0;
                 } else {
                     frame->pts = AV_NOPTS_VALUE;
                     frame->pkt_dts = AV_NOPTS_VALUE;
@@ -448,6 +460,8 @@ static inline int decode_simple_internal(AVCodecContext *avctx, AVFrame *frame, 
     DecodeContext     *dc = decode_ctx(avci);
     AVPacket     *const pkt = avci->in_pkt;
     const FFCodec *const codec = ffcodec(avctx->codec);
+    int64_t next_pts = AV_NOPTS_VALUE;
+    int partial_pkt = !!pkt->data;
     int got_frame, consumed;
     int ret;
 
@@ -456,6 +470,7 @@ static inline int decode_simple_internal(AVCodecContext *avctx, AVFrame *frame, 
         ret = ff_decode_get_packet(avctx, pkt);
         if (ret < 0 && ret != AVERROR_EOF)
             return ret;
+        dc->pkt_samples = 0;
     }
 
     // Some codecs (at least wma lossless) will crash when feeding drain packets
@@ -493,8 +508,35 @@ static inline int decode_simple_internal(AVCodecContext *avctx, AVFrame *frame, 
             if (skip && size >= 10)
                 AV_WL32(skip, 0);
             /* A delayed frame may belong to an earlier packet. */
-            if (!(codec->p.capabilities & AV_CODEC_CAP_DELAY))
+            if (!(codec->p.capabilities & AV_CODEC_CAP_DELAY)) {
+                uint32_t discard = AV_RL32(sd->data + 4);
+                /* The samples of the packet after this frame, if the codec
+                 * has a duration for a number of bytes. */
+                int left = av_get_audio_frame_duration(avctx, pkt->size - consumed);
+
                 AV_WL32(sd->data + 4, 0);
+                /* This frame loses the end discard that the next ones cannot hold. */
+                if (skip && size >= 10 && left > 0 && discard > left &&
+                    discard - left <= frame->nb_samples &&
+                    frame->sample_rate == avctx->sample_rate &&
+                    av_get_audio_frame_duration(avctx, pkt->size) == left + frame->nb_samples) {
+                    AV_WL32(sd->data + 4, discard - left);
+                    AV_WL32(skip + 4, left);
+                }
+            }
+        }
+        /* Round packet-relative boundaries to avoid accumulating error. */
+        if (got_frame && (partial_pkt || consumed < pkt->size) &&
+            !(codec->p.capabilities & AV_CODEC_CAP_DELAY) &&
+            avctx->pkt_timebase.num && frame->sample_rate > 0) {
+            AVRational tb = { 1, frame->sample_rate };
+            int64_t start = av_rescale_q(dc->pkt_samples, tb, avctx->pkt_timebase);
+
+            dc->pkt_samples += frame->nb_samples;
+            frame->duration = av_sat_sub64(av_rescale_q(dc->pkt_samples, tb,
+                                                        avctx->pkt_timebase), start);
+            if (frame->pts != AV_NOPTS_VALUE && frame->duration != AV_NOPTS_VALUE)
+                next_pts = av_sat_add64(frame->pts, frame->duration);
         }
         ret =  !got_frame ? AVERROR(EAGAIN)
                           : discard_samples(avctx, frame, discarded_samples);
@@ -551,7 +593,7 @@ static inline int decode_simple_internal(AVCodecContext *avctx, AVFrame *frame, 
         pkt->pts                  = AV_NOPTS_VALUE;
         pkt->dts                  = AV_NOPTS_VALUE;
         if (!(codec->caps_internal & FF_CODEC_CAP_SETS_FRAME_PROPS)) {
-            avci->last_pkt_props->pts = AV_NOPTS_VALUE;
+            avci->last_pkt_props->pts = next_pts;
             avci->last_pkt_props->dts = AV_NOPTS_VALUE;
         }
     }
@@ -2467,6 +2509,11 @@ av_cold void ff_decode_flush_buffers(AVCodecContext *avctx)
 
     dc->nb_draining_errors = 0;
     dc->draining_started   = 0;
+
+    /* Preserve the pending skip before the first frame so a startup flush
+     * keeps the initial delay. */
+    if (dc->audio_decoded)
+        avci->skip_samples = 0;
 
 #if CONFIG_LIBLCEVC_DEC
     if (!avci->is_frame_mt)

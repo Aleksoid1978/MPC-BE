@@ -1612,7 +1612,7 @@ static int vp9_decode_frame(AVCodecContext *avctx, AVFrame *frame,
     const uint8_t *data = pkt->data;
     int size = pkt->size;
     VP9Context *s = avctx->priv_data;
-    int ret, i, j, ref;
+    int ret, i, j, ref, skip;
     CodedBitstreamUnit *unit;
     VP9RawFrame *rf;
 
@@ -1632,6 +1632,14 @@ static int vp9_decode_frame(AVCodecContext *avctx, AVFrame *frame,
 
     unit = &s->current_frag.units[0];
     rf = unit->content;
+
+    skip = avctx->skip_frame >= AVDISCARD_ALL ||
+           (avctx->skip_frame >= AVDISCARD_NONKEY &&
+            (rf->header.show_existing_frame ||
+             rf->header.frame_type != VP9_KEY_FRAME));
+    if (skip && (rf->header.show_existing_frame ||
+                 rf->header.frame_type != VP9_KEY_FRAME))
+        goto skip_frame;
 
     av_refstruct_replace(&s->header_ref, unit->content_ref);
     s->frame_header = &rf->header;
@@ -1664,6 +1672,9 @@ static int vp9_decode_frame(AVCodecContext *avctx, AVFrame *frame,
     }
     data += ret;
     size -= ret;
+
+    if (skip)
+        goto skip_frame;
 
     src = !s->s.h.keyframe && !s->s.h.intraonly && !s->s.h.errorres ?
               &s->s.frames[CUR_FRAME] : &s->s.frames[BLANK_FRAME];
@@ -1864,6 +1875,12 @@ finish:
         *got_frame = 1;
     }
 
+    return pkt->size;
+skip_frame:
+    for (i = 0; i < 8; i++)
+        ff_progress_frame_replace(&s->next_refs[i], &s->s.refs[i]);
+    ff_thread_finish_setup(avctx);
+    ff_cbs_fragment_reset(&s->current_frag);
     return pkt->size;
 fail:
     ff_cbs_fragment_reset(&s->current_frag);

@@ -128,27 +128,34 @@ static void release_unused_pictures(H264Context *h, int remove_current)
     }
 }
 
-static int alloc_scratch_buffers(H264SliceContext *sl, int linesize)
+static int alloc_scratch_buffers(H264SliceContext *sl)
 {
+    enum { BIPRED_HEIGHT = 16 * 6, EMU_EDGE_HEIGHT = 2 * 21 };
     const H264Context *h = sl->h264;
-    int alloc_size = FFALIGN(FFABS(linesize) + 32, 32);
+    // Chroma rows are stepped by uvlinesize, which may exceed linesize.
+    size_t alloc_size = FFALIGN(FFMAX(FFABS(sl->linesize), FFABS(sl->uvlinesize)) + 32, 32);
 
-    av_fast_malloc(&sl->bipred_scratchpad, &sl->bipred_scratchpad_allocated, 16 * 6 * alloc_size);
+    av_fast_malloc(&sl->bipred_scratchpad_base, &sl->bipred_scratchpad_allocated,
+                   alloc_size * BIPRED_HEIGHT);
     // edge emu needs blocksize + filter length - 1
     // (= 21x21 for  H.264)
-    av_fast_malloc(&sl->edge_emu_buffer, &sl->edge_emu_buffer_allocated, alloc_size * 2 * 21);
+    av_fast_malloc(&sl->edge_emu_buffer_base, &sl->edge_emu_buffer_allocated,
+                   alloc_size * EMU_EDGE_HEIGHT);
 
     av_fast_mallocz(&sl->top_borders[0], &sl->top_borders_allocated[0],
                    h->mb_width * 16 * 3 * sizeof(uint8_t) * 2);
     av_fast_mallocz(&sl->top_borders[1], &sl->top_borders_allocated[1],
                    h->mb_width * 16 * 3 * sizeof(uint8_t) * 2);
 
-    if (!sl->bipred_scratchpad || !sl->edge_emu_buffer ||
+    if (!sl->bipred_scratchpad_base || !sl->edge_emu_buffer_base ||
         !sl->top_borders[0]    || !sl->top_borders[1]) {
-        av_freep(&sl->bipred_scratchpad);
-        av_freep(&sl->edge_emu_buffer);
+        av_freep(&sl->bipred_scratchpad_base);
+        av_freep(&sl->edge_emu_buffer_base);
         av_freep(&sl->top_borders[0]);
         av_freep(&sl->top_borders[1]);
+
+        sl->bipred_scratchpad = NULL;
+        sl->edge_emu_buffer   = NULL;
 
         sl->bipred_scratchpad_allocated = 0;
         sl->edge_emu_buffer_allocated   = 0;
@@ -156,6 +163,11 @@ static int alloc_scratch_buffers(H264SliceContext *sl, int linesize)
         sl->top_borders_allocated[1]    = 0;
         return AVERROR(ENOMEM);
     }
+
+    // Users step rows by the signed stride, start at the last row if negative.
+    const size_t step = sl->linesize < 0 ? alloc_size : 0;
+    sl->bipred_scratchpad = sl->bipred_scratchpad_base + step * (BIPRED_HEIGHT - 1);
+    sl->edge_emu_buffer   = sl->edge_emu_buffer_base   + step * (EMU_EDGE_HEIGHT - 1);
 
     return 0;
 }
@@ -228,6 +240,13 @@ static int alloc_picture(H264Context *h, H264Picture *pic, const H264Picture *pr
                                        pic->reference ? AV_GET_BUFFER_FLAG_REF : 0);
         if (ret < 0)
             goto fail;
+
+        // Luma and chroma share the origin of the scratch buffers.
+        if ((int64_t)pic->f->linesize[0] * pic->f->linesize[1] < 0) {
+            av_log(h->avctx, AV_LOG_ERROR, "Mixed stride signs unsupported\n");
+            ret = AVERROR_PATCHWELCOME;
+            goto fail;
+        }
 
         if (pic->needs_fg) {
             pic->f_grain->format = pic->f->format;
@@ -495,7 +514,7 @@ int ff_h264_update_thread_context(AVCodecContext *dst,
     h->poc.prev_frame_num        = h->poc.frame_num;
 
     h->recovery_frame        = h1->recovery_frame;
-    h->non_gray              = h1->non_gray;
+    h->intra_seen            = h1->intra_seen;
 
     return err;
 }
@@ -622,7 +641,7 @@ static int h264_frame_start(H264Context *h, const H264Picture *prev)
 static av_always_inline void backup_mb_border(const H264Context *h, H264SliceContext *sl,
                                               const uint8_t *src_y,
                                               const uint8_t *src_cb, const uint8_t *src_cr,
-                                              int linesize, int uvlinesize,
+                                              ptrdiff_t linesize, ptrdiff_t uvlinesize,
                                               int simple)
 {
     uint8_t *top_border;
@@ -688,13 +707,13 @@ static av_always_inline void backup_mb_border(const H264Context *h, H264SliceCon
     if (simple || !CONFIG_GRAY || !(h->flags & AV_CODEC_FLAG_GRAY)) {
         if (chroma444) {
             if (pixel_shift) {
-                AV_COPY128(top_border + 32, src_cb + 16 * linesize);
-                AV_COPY128(top_border + 48, src_cb + 16 * linesize + 16);
-                AV_COPY128(top_border + 64, src_cr + 16 * linesize);
-                AV_COPY128(top_border + 80, src_cr + 16 * linesize + 16);
+                AV_COPY128(top_border + 32, src_cb + 16 * uvlinesize);
+                AV_COPY128(top_border + 48, src_cb + 16 * uvlinesize + 16);
+                AV_COPY128(top_border + 64, src_cr + 16 * uvlinesize);
+                AV_COPY128(top_border + 80, src_cr + 16 * uvlinesize + 16);
             } else {
-                AV_COPY128(top_border + 16, src_cb + 16 * linesize);
-                AV_COPY128(top_border + 32, src_cr + 16 * linesize);
+                AV_COPY128(top_border + 16, src_cb + 16 * uvlinesize);
+                AV_COPY128(top_border + 32, src_cr + 16 * uvlinesize);
             }
         } else if (chroma422) {
             if (pixel_shift) {
@@ -1512,6 +1531,7 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
     const SPS *sps;
 
     int last_pic_structure, last_pic_droppable, ret;
+    int had_prev_frame_num;
 
     ret = h264_init_ps(h, sl, first_slice);
     if (ret < 0)
@@ -1540,6 +1560,10 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
     else if (h->picture_intra_only)
         h->poc_offset = 0;
 
+    /* prev_frame_num is -1 when no picture was decoded since init or a
+     * flush; there is no previous FrameNumOffset to carry then. */
+    had_prev_frame_num = h->poc.prev_frame_num >= 0;
+
     /* Shorten frame num gaps so we don't have to allocate reference
      * frames just to throw them away */
     if (h->poc.frame_num != h->poc.prev_frame_num) {
@@ -1550,6 +1574,11 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
             unwrap_prev_frame_num -= max_frame_num;
 
         if ((h->poc.frame_num - unwrap_prev_frame_num) > sps->ref_frame_count) {
+            /* Carry the wrap here if frame_num 0 lies in the skipped prefix;
+             * otherwise the inference loop or ff_h264_init_poc() handles it. */
+            if (had_prev_frame_num && unwrap_prev_frame_num < 0 &&
+                h->poc.frame_num - sps->ref_frame_count - 1 >= 0)
+                h->poc.prev_frame_num_offset += max_frame_num;
             unwrap_prev_frame_num = (h->poc.frame_num - sps->ref_frame_count) - 1;
             if (unwrap_prev_frame_num < 0)
                 unwrap_prev_frame_num += max_frame_num;
@@ -1648,6 +1677,10 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
 
         h->poc.prev_frame_num++;
         h->poc.prev_frame_num        %= 1 << sps->log2_max_frame_num;
+        /* A missing frame with frame_num 0 starts a new FrameNumOffset for the
+         * pictures after it, as a received one would (8.2.1). */
+        if (had_prev_frame_num && !h->poc.prev_frame_num)
+            h->poc.prev_frame_num_offset += 1 << sps->log2_max_frame_num;
         h->cur_pic_ptr->frame_num = h->poc.prev_frame_num;
         h->cur_pic_ptr->invalid_gap = !sps->gaps_in_frame_num_allowed_flag;
         ff_thread_report_progress(&h->cur_pic_ptr->tf, INT_MAX, 0);
@@ -1680,7 +1713,7 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
                 h->short_ref[0]->field_poc[0] = h->short_ref[0]->poc;
                 h->short_ref[0]->field_poc[1] = h->short_ref[0]->poc;
                 h->short_ref[0]->gray = prev->gray;
-            } else if (!h->frame_recovered) {
+            } else {
                 if (!h->avctx->hwaccel && !ff_decode_skip_all_pixels(h->avctx))
                     color_frame(h->short_ref[0]->f, c);
                 h->short_ref[0]->gray = 1;
@@ -1755,6 +1788,7 @@ static int h264_field_start(H264Context *h, const H264SliceContext *sl,
         memset(h->slice_table, -1,
             (h->mb_height * h->mb_stride - 1) * sizeof(*h->slice_table));
     }
+    h->disable_row_progress = 0;
 
     ret = ff_h264_init_poc(h->cur_pic_ptr->field_poc, &h->cur_pic_ptr->poc,
                      h->ps.sps, &h->poc, h->picture_structure, nal->ref_idc);
@@ -2154,17 +2188,19 @@ static int h264_slice_init(H264Context *h, H264SliceContext *sl,
                              (sl->ref_list[j][i].reference & 3);
     }
 
-    if (sl->slice_type_nos == AV_PICTURE_TYPE_I) {
-        h->cur_pic_ptr->gray = 0;
-        h->non_gray = 1;
-    } else {
-        int gray = 0;
-        for (j = 0; j < sl->list_count; j++) {
-            for (i = 0; i < sl->ref_count[j]; i++) {
-                gray |= sl->ref_list[j][i].parent->gray;
+    if (!h->setup_finished) {
+        if (sl->slice_type_nos == AV_PICTURE_TYPE_I) {
+            h->cur_pic_ptr->gray = 0;
+            h->intra_seen = 1;
+        } else {
+            int gray = 0;
+            for (j = 0; j < sl->list_count; j++) {
+                for (i = 0; i < sl->ref_count[j]; i++) {
+                    gray |= sl->ref_list[j][i].parent->gray;
+                }
             }
+            h->cur_pic_ptr->gray = gray;
         }
-        h->cur_pic_ptr->gray = gray;
     }
 
     if (h->avctx->debug & FF_DEBUG_PICT_INFO) {
@@ -2643,7 +2679,8 @@ static int fill_filter_caches(const H264Context *h, H264SliceContext *sl, int mb
 static void loop_filter(const H264Context *h, H264SliceContext *sl, int start_x, int end_x)
 {
     uint8_t *dest_y, *dest_cb, *dest_cr;
-    int linesize, uvlinesize, mb_x, mb_y;
+    ptrdiff_t linesize, uvlinesize;
+    int mb_x, mb_y;
     const int end_mb_y       = sl->mb_y + FRAME_MBAFF(h);
     const int old_slice_type = sl->slice_type;
     const int pixel_shift    = h->pixel_shift;
@@ -2747,7 +2784,7 @@ static void decode_finish_row(const H264Context *h, H264SliceContext *sl)
 
     ff_h264_draw_horiz_band(h, sl, top, height);
 
-    if (h->droppable || h->er.error_occurred)
+    if (h->droppable || h->er.error_occurred || h->disable_row_progress)
         return;
 
     ff_thread_report_progress(&h->cur_pic_ptr->tf, top + height - 1,
@@ -2797,7 +2834,7 @@ static int decode_slice(struct AVCodecContext *avctx, void *arg)
     sl->linesize   = h->cur_pic_ptr->f->linesize[0];
     sl->uvlinesize = h->cur_pic_ptr->f->linesize[1];
 
-    ret = alloc_scratch_buffers(sl, sl->linesize);
+    ret = alloc_scratch_buffers(sl);
     if (ret < 0)
         return ret;
 
@@ -3051,12 +3088,28 @@ int ff_h264_execute_decode_slices(H264Context *h)
     av_assert0(context_count && h->slice_ctx[context_count - 1].mb_y < h->mb_height);
 
     if (context_count == 1) {
+        sl = &h->slice_ctx[0];
 
-        h->slice_ctx[0].next_slice_idx = h->mb_width * h->mb_height;
+        /* Do not report intermediate row progress once a slice starts after
+         * undecoded macroblocks, so frame threads cannot read rows that later
+         * out-of-order slices still write. */
+        if ((avctx->active_thread_type & FF_THREAD_FRAME) &&
+            sl->first_mb_addr && !h->disable_row_progress) {
+            const int prev_x = sl->resync_mb_x ? sl->resync_mb_x - 1 : h->mb_width - 1;
+            const int prev_y = sl->resync_mb_x ? sl->resync_mb_y
+                                               : sl->resync_mb_y - (1 + FIELD_OR_MBAFF_PICTURE(h));
+            const int prev_xy = prev_x + prev_y * h->mb_stride;
+
+            if (h->slice_table[prev_xy] == 0xFFFF ||
+                (FRAME_MBAFF(h) && h->slice_table[prev_xy + h->mb_stride] == 0xFFFF))
+                h->disable_row_progress = 1;
+        }
+
+        sl->next_slice_idx = h->mb_width * h->mb_height;
         h->postpone_filter = 0;
 
-        ret = decode_slice(avctx, &h->slice_ctx[0]);
-        h->mb_y = FFMAX(h->mb_y, h->slice_ctx[0].mb_y);
+        ret = decode_slice(avctx, sl);
+        h->mb_y = FFMAX(h->mb_y, sl->mb_y);
     } else {
         av_assert0(context_count > 0);
         for (i = 0; i < context_count; i++) {

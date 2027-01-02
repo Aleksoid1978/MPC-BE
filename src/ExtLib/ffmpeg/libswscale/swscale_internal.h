@@ -55,6 +55,10 @@
 
 #define MAX_FILTER_SIZE SWS_MAX_FILTER_SIZE
 
+/* Number of padding entries of the scaler filters and filter positions, for
+ * SIMD scalers which read over the end */
+#define FILTER_PADDING 15
+
 #define SWS_MAX_THREADS 8192 /* sanity clamp */
 
 #if HAVE_BIGENDIAN
@@ -1168,11 +1172,12 @@ static inline int ff_sws_hscale_dst_bits(int dst_bpc)
 }
 
 /**
- * Get the horizontal scaler for the given bit depth, filter size and CPU flags.
+ * Get the horizontal scaler for the given bit depth, filter and CPU flags.
  */
 #define SWS_HSCALE_DSP_INIT(NAME)                           \
 void NAME(SwsHScaleDSP *dsp, int src_bits, int dst_bits,    \
-          int filter_size, int cpu_flags)
+          const int32_t *filter_pos, int filter_size,       \
+          int dst_w, int cpu_flags)
 
 #define SWS_HSCALE_ASSIGN(DSP, ...)             \
     do {                                        \

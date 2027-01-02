@@ -64,7 +64,7 @@ int ff_itut_t35_parse_buffer(FFITUTT35 *const itut_t35, const uint8_t *buf,
             provider_oriented_code = bytestream2_get_be32u(&gb);
             switch (provider_oriented_code) {
             case MKBETAG('D', 'T', 'G', '1'): // afd_data
-                if (bytestream2_get_bytes_left(&gb) < 2)
+                if (bytestream2_get_bytes_left(&gb) < 1)
                     return AVERROR_INVALIDDATA;
                 if (!(bytestream2_get_byteu(&gb) & 0x40)) // active_format_flag
                     return 0; //ignore
@@ -250,6 +250,10 @@ int ff_itut_t35_parse_payload_to_struct(FFITUTT35 *const itut_t35, FFITUTT35Aux 
 
             ret = av_dynamic_hdr_smpte2094_app5_from_t35(hdr_smpte2094_app5, itut_t35->payload,
                                                          itut_t35->payload_size);
+            if (ret == AVERROR(ENOSYS)) {
+                av_free(hdr_smpte2094_app5);
+                break;
+            }
             if (ret < 0) {
                 av_free(hdr_smpte2094_app5);
                 return ret;

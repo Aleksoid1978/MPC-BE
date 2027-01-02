@@ -49,8 +49,9 @@ static void pic_as_field(H264Ref *pic, const int parity)
 
 static void ref_from_h264pic(H264Ref *dst, const H264Picture *src)
 {
-    memcpy(dst->data,     src->f->data,     sizeof(dst->data));
-    memcpy(dst->linesize, src->f->linesize, sizeof(dst->linesize));
+    memcpy(dst->data, src->f->data, sizeof(dst->data));
+    for (int i = 0; i < FF_ARRAY_ELEMS(dst->linesize); i++)
+        dst->linesize[i] = src->f->linesize[i];
     dst->reference = src->reference;
     dst->poc       = src->poc;
     dst->pic_id    = src->pic_id;
@@ -275,7 +276,7 @@ static void h264_fill_mbaff_ref_list(H264SliceContext *sl)
             field[0] = *frame;
 
             for (int j = 0; j < 3; j++)
-                field[0].linesize[j] <<= 1;
+                field[0].linesize[j] *= 2;
             field[0].reference = PICT_TOP_FIELD;
             field[0].poc       = field[0].parent->field_poc[0];
 
@@ -407,7 +408,7 @@ int ff_h264_build_ref_list(H264Context *h, H264SliceContext *sl)
                 else
                     return -1;
             }
-            if (h->noref_gray>0 && sl->ref_list[list][index].parent->gray && h->non_gray) {
+            if (h->noref_gray>0 && sl->ref_list[list][index].parent->gray && h->intra_seen) {
                 for (int j=0; j<sl->list_count; j++) {
                     int list2 = (list+j)&1;
                     if (h->default_ref[list2].parent && !h->default_ref[list2].parent->gray
