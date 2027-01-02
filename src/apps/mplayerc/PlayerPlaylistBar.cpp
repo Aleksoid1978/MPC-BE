@@ -97,6 +97,22 @@ static void GetLabelFromURL(CStringW url, CStringW& outputLabel)
 	}
 }
 
+// Returns the position of the comma before the title in the "#EXTINF:" line.
+// Attribute values can have commas too: http-user-agent="Mozilla/5.0 (KHTML, like Gecko)"
+static int FindExtInfComma(const CStringW& str)
+{
+	bool bQuoted = false;
+	for (int i = 0; i < str.GetLength(); i++) {
+		if (str[i] == L'"') {
+			bQuoted = !bQuoted;
+		} else if (str[i] == L',' && !bQuoted) {
+			return i;
+		}
+	}
+
+	return str.Find(L','); // there is an unpaired quote
+}
+
 struct CUETrack {
 	REFERENCE_TIME m_rt = _I64_MIN;
 	UINT m_trackNum = 0;
@@ -1755,7 +1771,7 @@ bool CPlayerPlaylistBar::ParseM3UPlayList(CString fn)
 			if (StartsWith(str, L"#EXTINF:")) {
 				DeleteLeft(8, str);
 
-				int pos = str.Find(L',');
+				int pos = FindExtInfComma(str);
 				if (pos > 0) {
 					const auto tmp = str.Left(pos);
 					int dur = 0;
