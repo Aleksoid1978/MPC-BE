@@ -2509,7 +2509,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "Mode d'affichage (Hz)"
     IDS_PPAGE_FS_DEFAULT    "Par défaut"
     IDS_PPAGE_FS_OTHER      "Autre"
-    IDS_PPAGE_OUTPUT_SYS_DEF "Par défaut"
     IDS_GRAPH_INTERFACES_ERROR  "Échec de l'interrogation des interfaces nécessaires à la lecture"
     IDS_GRAPH_TARGET_WND_ERROR  "Impossible de définir la fenêtre cible pour la notification graphique"
     IDS_DVD_NAV_ALL_PINS_ERROR  "Échec du rendu de toutes les broches du filtre du Navigateur DVD"
@@ -3052,6 +3051,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "recommandé"
     IDS_AG_NOTRECOMMENDED   "non recommandé"
     IDS_AG_ADVANCED         "Avancé"
+    IDS_AG_DEF_AUDIO_DEVICE "Par défaut"
 END
 
 STRINGTABLE

@@ -2509,7 +2509,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "Modo exibição (Hz)"
     IDS_PPAGE_FS_DEFAULT    "Padrão"
     IDS_PPAGE_FS_OTHER      "Outros"
-    IDS_PPAGE_OUTPUT_SYS_DEF "Sistema padrão"
     IDS_GRAPH_INTERFACES_ERROR  "Falhou ao consultar interfaces necessárias para reprodução"
     IDS_GRAPH_TARGET_WND_ERROR  "Não pode definir a janela destino para notificação do gráfico"
     IDS_DVD_NAV_ALL_PINS_ERROR  "Falhou ao renderizar todos os pinos do filtro do nevegador de DVD"
@@ -3052,6 +3051,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "recomendado"
     IDS_AG_NOTRECOMMENDED   "não recomendado"
     IDS_AG_ADVANCED         "Avançado"
+    IDS_AG_DEF_AUDIO_DEVICE "Sistema padrão"
 END
 
 STRINGTABLE

@@ -29,6 +29,7 @@
 #define IDS_ARS_TIP_ALT_CHECK_FORMAT    7632
 #define IDS_ARS_TIP_PAUSE_KEEP_ACTIVE   7633
 #define IDS_AG_DEFAULT                  33000
+#define IDS_AG_DEF_AUDIO_DEVICE         33006
 
 // Next default values for new objects
 //

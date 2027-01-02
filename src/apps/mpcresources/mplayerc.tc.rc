@@ -2507,7 +2507,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "顯示模式 (Hz)"
     IDS_PPAGE_FS_DEFAULT    "預設"
     IDS_PPAGE_FS_OTHER      "其他"
-    IDS_PPAGE_OUTPUT_SYS_DEF "系統預設"
     IDS_GRAPH_INTERFACES_ERROR  "無法查詢播放所需的介面"
     IDS_GRAPH_TARGET_WND_ERROR  "無法設定圖表通知的目標視窗"
     IDS_DVD_NAV_ALL_PINS_ERROR  "無法繪製 DVD 導覽篩選器的所有 Pin"
@@ -3050,6 +3049,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "建議"
     IDS_AG_NOTRECOMMENDED   "不建議"
     IDS_AG_ADVANCED         "進階"
+    IDS_AG_DEF_AUDIO_DEVICE "系統預設"
 END
 
 STRINGTABLE

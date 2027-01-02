@@ -2509,7 +2509,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "Režim zobrazení (Hz)"
     IDS_PPAGE_FS_DEFAULT    "Výchozí"
     IDS_PPAGE_FS_OTHER      "Ostatní"
-    IDS_PPAGE_OUTPUT_SYS_DEF "Systémový"
     IDS_GRAPH_INTERFACES_ERROR  "Hledání rozhraní potřebných pro přehrání skončilo neúspěchem"
     IDS_GRAPH_TARGET_WND_ERROR  "Nepodařilo se nastavit cílové okno pro upozornění grafu"
     IDS_DVD_NAV_ALL_PINS_ERROR  "Nepodařilo se propojit žádné z vývodů DVD navigátoru"
@@ -3052,6 +3051,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "recommended"
     IDS_AG_NOTRECOMMENDED   "not recommended"
     IDS_AG_ADVANCED         "Advanced"
+    IDS_AG_DEF_AUDIO_DEVICE "Systémový"
 END
 
 STRINGTABLE

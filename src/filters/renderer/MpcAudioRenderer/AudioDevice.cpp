@@ -1,5 +1,5 @@
 /*
- * (C) 2015-2021 see Authors.txt
+ * (C) 2015-2027 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -22,34 +22,7 @@
 #include "AudioDevice.h"
 #include <FunctionDiscoveryKeys_devpkey.h>
 #include "DSUtil/DSUtil.h"
-
-static BOOL CALLBACK DSEnumCallback(LPGUID lpGUID,
-	LPCWSTR lpszDesc,
-	LPCWSTR lpszDrvName,
-	LPVOID lpContext)
-{
-	auto device = (AudioDevices::device_t*)lpContext;
-	ASSERT(device);
-
-	if (lpGUID == nullptr) { // add only "Primary Sound Driver"
-		*device = {lpszDesc, L""};
-	}
-
-	return TRUE;
-}
-
-static HMODULE hModuleDSound = nullptr;
-HRESULT(__stdcall * pDirectSoundEnumerate)(__in LPDSENUMCALLBACKW pDSEnumCallback, __in_opt LPVOID pContext) = nullptr;
-static void InitDSound()
-{
-	if (!hModuleDSound) {
-		hModuleDSound = LoadLibraryW(L"dsound.dll");
-	}
-
-	if (hModuleDSound && !pDirectSoundEnumerate) {
-		(FARPROC &)pDirectSoundEnumerate = GetProcAddress(hModuleDSound, "DirectSoundEnumerateW");
-	}
-}
+#include "resource.h"
 
 namespace AudioDevices
 {
@@ -64,20 +37,12 @@ namespace AudioDevices
 		}
 
 		if (bIncludeDefault) {
-			InitDSound();
-			if (pDirectSoundEnumerate) {
-				device_t device;
-				pDirectSoundEnumerate((LPDSENUMCALLBACKW)DSEnumCallback, (LPVOID)&device);
-
-				if (!device.deviceName.IsEmpty()) {
-					if (deviceList) {
-						deviceList->emplace_back(device);
-					}
-
-					if (devicesCount) {
-						*devicesCount = 1;
-					}
-				}
+			device_t device = { ResStr(IDS_AG_DEF_AUDIO_DEVICE), L"" };
+			if (deviceList) {
+				deviceList->emplace_back(device);
+			}
+			if (devicesCount) {
+				*devicesCount = 1;
 			}
 		}
 

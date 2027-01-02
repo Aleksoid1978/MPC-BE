@@ -2506,7 +2506,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "Chế độ hiển thị (Hz)"
     IDS_PPAGE_FS_DEFAULT    "Mặc định"
     IDS_PPAGE_FS_OTHER      "Khác"
-    IDS_PPAGE_OUTPUT_SYS_DEF "Mặc định hệ thống"
     IDS_GRAPH_INTERFACES_ERROR  "Không truy vấn được các giao diện cần thiết để phát lại"
     IDS_GRAPH_TARGET_WND_ERROR  "Không thể đặt cửa sổ đích cho thông báo đồ thị"
     IDS_DVD_NAV_ALL_PINS_ERROR  "Không kết xuất được tất cả các pin của bộ lọc DVD Navigator"
@@ -3049,6 +3048,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "khuyến khích"
     IDS_AG_NOTRECOMMENDED   "không khuyến khích"
     IDS_AG_ADVANCED         "Nâng cao"
+    IDS_AG_DEF_AUDIO_DEVICE "Mặc định hệ thống"
 END
 
 STRINGTABLE

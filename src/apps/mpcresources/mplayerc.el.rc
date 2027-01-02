@@ -2509,7 +2509,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "Λειτουργία προβολής (Hz)"
     IDS_PPAGE_FS_DEFAULT    "Προεπιλογή"
     IDS_PPAGE_FS_OTHER      "Άλλη"
-    IDS_PPAGE_OUTPUT_SYS_DEF "Προεπιλογή συστήματος"
     IDS_GRAPH_INTERFACES_ERROR  "Απέτυχε το ερώτημα των απαραίτητων διασυνδέσεων για αναπαραγωγή"
     IDS_GRAPH_TARGET_WND_ERROR  "Δεν ήταν δυνατός ο ορισμός ενός παραθύρου προορισμού για κοινοποίηση του γραφήματος"
     IDS_DVD_NAV_ALL_PINS_ERROR  "Απέτυχε η απόδοση όλων των pins του φίλτρου περιήγησης DVD"
@@ -3052,6 +3051,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "συνιστάται"
     IDS_AG_NOTRECOMMENDED   "δεν συνιστάται"
     IDS_AG_ADVANCED         "Προηγμένα"
+    IDS_AG_DEF_AUDIO_DEVICE "Προεπιλογή συστήματος"
 END
 
 STRINGTABLE

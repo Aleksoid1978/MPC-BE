@@ -2509,7 +2509,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "Kijelző mód (Hz)"
     IDS_PPAGE_FS_DEFAULT    "Alapértelmezett"
     IDS_PPAGE_FS_OTHER      "Egyéb"
-    IDS_PPAGE_OUTPUT_SYS_DEF "Rendszer Alapértelmezett"
     IDS_GRAPH_INTERFACES_ERROR  "Nem sikerült lekérdezni a lejátszáshoz szükséges felületeket"
     IDS_GRAPH_TARGET_WND_ERROR  "Nem sikerült beállítani a célablakot a grafikon értesítéséhez"
     IDS_DVD_NAV_ALL_PINS_ERROR  "Nem sikerült a DVD Navigator szűrő összes pin-je "
@@ -3052,6 +3051,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "ajánlott"
     IDS_AG_NOTRECOMMENDED   "nem ajánlott"
     IDS_AG_ADVANCED         "Haladó"
+    IDS_AG_DEF_AUDIO_DEVICE "Rendszer Alapértelmezett"
 END
 
 STRINGTABLE

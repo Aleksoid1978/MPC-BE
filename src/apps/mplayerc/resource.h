@@ -1174,6 +1174,7 @@
 #define IDS_AG_RECOMMENDED              33003
 #define IDS_AG_NOTRECOMMENDED           33004
 #define IDS_AG_ADVANCED                 33005
+#define IDS_AG_DEF_AUDIO_DEVICE         33006
 #define IDS_MAINFRM_2                   33014
 #define IDS_AG_SUBTITLES_SAVED          33015
 #define IDS_MAINFRM_4                   33016
@@ -1719,7 +1720,6 @@
 #define IDS_PPAGE_FS_CLN_DISPLAY_MODE   41369
 #define IDS_PPAGE_FS_DEFAULT            41370
 #define IDS_PPAGE_FS_OTHER              41371
-#define IDS_PPAGE_OUTPUT_SYS_DEF        41372
 #define IDS_GRAPH_INTERFACES_ERROR      41373
 #define IDS_GRAPH_TARGET_WND_ERROR      41374
 #define IDS_DVD_NAV_ALL_PINS_ERROR      41375

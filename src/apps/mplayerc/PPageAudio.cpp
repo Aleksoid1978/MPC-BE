@@ -1,6 +1,6 @@
 /*
  * (C) 2003-2006 Gabest
- * (C) 2006-2026 see Authors.txt
+ * (C) 2006-2027 see Authors.txt
  *
  * This file is part of MPC-BE.
  *
@@ -96,7 +96,7 @@ BOOL CPPageAudio::OnInitDialog()
 	m_iSecAudioRendererCtrl.SetRedraw(FALSE);
 
 	m_audioDevices.emplace_back(audioDeviceInfo_t{ AUDRNDT_MPC, CLSID_MpcAudioRenderer, GUID_NULL, AUDRNDT_MPC });
-	str.Format(L"DirectSound: %s", ResStr(IDS_PPAGE_OUTPUT_SYS_DEF));
+	str.Format(L"DirectSound: %s", ResStr(IDS_AG_DEF_AUDIO_DEVICE));
 	m_audioDevices.emplace_back(audioDeviceInfo_t{ str, CLSID_DSoundRender, GUID_NULL, ""});
 
 	// other DirectSound devices

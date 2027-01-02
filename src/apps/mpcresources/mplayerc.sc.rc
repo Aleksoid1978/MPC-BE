@@ -2507,7 +2507,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "显示模式 (Hz)"
     IDS_PPAGE_FS_DEFAULT    "默认"
     IDS_PPAGE_FS_OTHER      "其它"
-    IDS_PPAGE_OUTPUT_SYS_DEF "系统默认"
     IDS_GRAPH_INTERFACES_ERROR  "查询回放所需的接口失败"
     IDS_GRAPH_TARGET_WND_ERROR  "无法为图形通知设置目标窗口"
     IDS_DVD_NAV_ALL_PINS_ERROR  "无法渲染 DVD 导航滤镜的所有接口"
@@ -3050,6 +3049,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "推荐"
     IDS_AG_NOTRECOMMENDED   "不推荐"
     IDS_AG_ADVANCED         "高级设置"
+    IDS_AG_DEF_AUDIO_DEVICE "系统默认"
 END
 
 STRINGTABLE

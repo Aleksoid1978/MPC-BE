@@ -2509,7 +2509,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "Modo de visualización (Hz)"
     IDS_PPAGE_FS_DEFAULT    "Predeterminado"
     IDS_PPAGE_FS_OTHER      "Otro"
-    IDS_PPAGE_OUTPUT_SYS_DEF "Predeterminado del Sistema"
     IDS_GRAPH_INTERFACES_ERROR  "Error al consultar las interfaces necesarias para la reproducción"
     IDS_GRAPH_TARGET_WND_ERROR  "No se pudo establecer la ventana de destino para la notificación de gráficos"
     IDS_DVD_NAV_ALL_PINS_ERROR  "Error al renderizar todos los conectores del filtro de Navegación del DVD"
@@ -3052,6 +3051,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "Recomendado"
     IDS_AG_NOTRECOMMENDED   "No recomendado"
     IDS_AG_ADVANCED         "Avanzado"
+    IDS_AG_DEF_AUDIO_DEVICE "Predeterminado del Sistema"
 END
 
 STRINGTABLE

@@ -2509,7 +2509,6 @@ BEGIN
     IDS_PPAGE_FS_CLN_DISPLAY_MODE "Anzeigemodus [Hz]"
     IDS_PPAGE_FS_DEFAULT    "Standard"
     IDS_PPAGE_FS_OTHER      "Andere"
-    IDS_PPAGE_OUTPUT_SYS_DEF "System Standard"
     IDS_GRAPH_INTERFACES_ERROR  "Problem bei der Abfrage der für die Wiedergabe benötigten Schnittstelle."
     IDS_GRAPH_TARGET_WND_ERROR  "Das Zielfenster für die Graph Benachrichtigung konnte nicht gesetzt werden."
     IDS_DVD_NAV_ALL_PINS_ERROR  "Das Rendern aller Pins des DVD-Navigator-Filters ist fehlgeschlagen."
@@ -3052,6 +3051,7 @@ BEGIN
     IDS_AG_RECOMMENDED      "empfohlen"
     IDS_AG_NOTRECOMMENDED   "nicht empfohlen"
     IDS_AG_ADVANCED         "Erweitert"
+    IDS_AG_DEF_AUDIO_DEVICE "System Standard"
 END
 
 STRINGTABLE

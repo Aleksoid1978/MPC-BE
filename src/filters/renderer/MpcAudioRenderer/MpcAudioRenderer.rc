@@ -109,11 +109,12 @@ BEGIN
     IDS_ARS_FORMAT                 "Format:"
     IDS_ARS_SAMPLERATE             "Sample rate:"
     IDS_ARS_CHANNELS               "Channels"
-    IDS_AG_DEFAULT                 "Default"
     IDS_ARS_PAUSE_KEEP_ACTIVE      "Keep audio device active when paused"
     IDS_ARS_TIP_BITEXACT_OUTPUT    "If possible, the audio will be sent out in its original format.\nOtherwise, the format specified in the system settings will be used."
     IDS_ARS_TIP_ALT_CHECK_FORMAT   "The renderer will try to initialize the device skipping some checks."
     IDS_ARS_TIP_PAUSE_KEEP_ACTIVE  "The renderer will send inaudible noise to the device."
+    IDS_AG_DEFAULT                 "Default"
+    IDS_AG_DEF_AUDIO_DEVICE        "default audio device"
 END
 
 #endif    // English (United States) resources
